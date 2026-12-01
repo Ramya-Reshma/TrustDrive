@@ -1,0 +1,303 @@
+'use client';
+
+import type { ExpenseView, InventoryUnitView, JournalEntryView, PayoutView, VehiclePnlView } from '@trust-drive/contracts';
+import { formatINR } from '@trust-drive/domain';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Alert, Button, Card, Field, Input, Select, Spinner, StatusBadge } from '@/components/ui';
+import { api, errorMessage } from '@/lib/api';
+import { useSession } from '@/lib/session';
+
+type Tab = 'payouts' | 'expenses' | 'pnl';
+
+function FinanceInner() {
+  const params = useSearchParams();
+  const { me } = useSession();
+  const [tab, setTab] = useState<Tab>(params.get('vehicle') ? 'pnl' : 'payouts');
+  const can = (p: string) => !!me?.permissions.includes(p);
+  const tabs: { id: Tab; label: string; show: boolean }[] = [
+    { id: 'payouts', label: 'Payouts', show: can('finance.ledger.read') },
+    { id: 'expenses', label: 'Expenses', show: can('finance.expense.create') },
+    { id: 'pnl', label: 'Car P&L', show: can('finance.ledger.read') },
+  ];
+  return (
+    <div className="space-y-3">
+      <h1 className="text-xl font-bold">Finance</h1>
+      <div className="flex gap-2">
+        {tabs
+          .filter((t) => t.show)
+          .map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className={`rounded-full border px-3 py-1.5 text-sm ${tab === t.id ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-surface'}`}
+            >
+              {t.label}
+            </button>
+          ))}
+      </div>
+      {tab === 'payouts' && <Payouts myId={me?.id ?? ''} canManage={can('finance.payout.manage')} />}
+      {tab === 'expenses' && <Expenses myId={me?.id ?? ''} canApprove={can('finance.expense.approve')} />}
+      {tab === 'pnl' && <Pnl initialVehicle={params.get('vehicle')} />}
+    </div>
+  );
+}
+
+export default function FinancePage() {
+  return (
+    <Suspense>
+      <FinanceInner />
+    </Suspense>
+  );
+}
+
+// ---------------------------------------------------------------- payouts
+function Payouts({ myId, canManage }: { myId: string; canManage: boolean }) {
+  const [status, setStatus] = useState('pending_approval');
+  const [rows, setRows] = useState<PayoutView[] | null>(null);
+  const [utr, setUtr] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    try {
+      setRows((await api<{ data: PayoutView[] }>(`/ops/finance/payouts${status ? `?status=${status}` : ''}`)).data);
+    } catch (err) {
+      setError(errorMessage(err));
+      setRows([]);
+    }
+  }, [status]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const act = async (fn: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await fn();
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+  return (
+    <div className="space-y-2">
+      <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Payout status">
+        <option value="pending_approval">Waiting for approval</option>
+        <option value="approved">Approved, not paid</option>
+        <option value="paid">Paid</option>
+        <option value="">All</option>
+      </Select>
+      {error && <Alert>{error}</Alert>}
+      {rows === null ? (
+        <Spinner />
+      ) : rows.length === 0 ? (
+        <Card className="text-sm text-muted">Nothing here.</Card>
+      ) : (
+        rows.map((p) => (
+          <Card key={p.id} className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold">{formatINR(p.amount_paise)}</span>
+              <StatusBadge status={p.status} />
+            </div>
+            <p className="text-sm">
+              {p.purpose.replace('_', ' ')} → {p.payee_name}
+            </p>
+            <p className="text-xs text-muted">
+              {p.payout_number}
+              {p.utr ? ` · UTR ${p.utr}` : ''}
+            </p>
+            {canManage && p.status === 'pending_approval' &&
+              (p.created_by === myId ? (
+                <p className="text-xs text-amber-700">You raised this payout, so another finance user must approve it.</p>
+              ) : (
+                <Button onClick={() => act(() => api(`/ops/finance/payouts/${p.id}/approve`, { method: 'POST', json: { version: p.version } }))}>Approve</Button>
+              ))}
+            {canManage && p.status === 'approved' && (
+              <div className="grid grid-cols-[1fr_auto] gap-2">
+                <Input placeholder="Bank UTR / reference" value={utr[p.id] ?? ''} onChange={(e) => setUtr((u) => ({ ...u, [p.id]: e.target.value.trim() }))} aria-label="UTR" />
+                <Button disabled={(utr[p.id] ?? '').length < 6} onClick={() => act(() => api(`/ops/finance/payouts/${p.id}/mark-paid`, { method: 'POST', json: { version: p.version, utr: utr[p.id] } }))}>
+                  Mark paid
+                </Button>
+              </div>
+            )}
+          </Card>
+        ))
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- expenses
+function Expenses({ myId, canApprove }: { myId: string; canApprove: boolean }) {
+  const [rows, setRows] = useState<ExpenseView[] | null>(null);
+  const [stock, setStock] = useState<InventoryUnitView[]>([]);
+  const [form, setForm] = useState({ category: 'refurb', vehicle_id: '', vendor_name: '', description: '', amount: '' });
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    try {
+      setRows((await api<{ data: ExpenseView[] }>('/ops/finance/expenses')).data);
+    } catch (err) {
+      setError(errorMessage(err));
+      setRows([]);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+    api<{ data: InventoryUnitView[] }>('/ops/inventory').then((r) => setStock(r.data)).catch(() => {});
+  }, [load]);
+  const act = async (fn: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await fn();
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+  return (
+    <div className="space-y-2">
+      <Card className="space-y-2">
+        <h2 className="font-semibold">New expense</h2>
+        <div className="grid grid-cols-2 gap-2">
+          <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} aria-label="Category">
+            {['refurb', 'inspection', 'logistics', 'rto', 'marketing', 'other'].map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </Select>
+          <Select value={form.vehicle_id} onChange={(e) => setForm({ ...form, vehicle_id: e.target.value })} aria-label="Car">
+            <option value="">No specific car</option>
+            {stock.map((u) => (
+              <option key={u.vehicle_id} value={u.vehicle_id}>
+                {u.registration}
+              </option>
+            ))}
+          </Select>
+          <Input placeholder="Vendor" value={form.vendor_name} onChange={(e) => setForm({ ...form, vendor_name: e.target.value })} aria-label="Vendor" />
+          <Input inputMode="numeric" placeholder="Amount (₹)" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value.replace(/\D/g, '') })} aria-label="Amount" />
+        </div>
+        <Input placeholder="What was it for?" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} aria-label="Description" />
+        <Button
+          disabled={!form.vendor_name || !form.amount || form.description.length < 3}
+          onClick={() =>
+            act(async () => {
+              await api('/ops/finance/expenses', {
+                method: 'POST',
+                json: { category: form.category, vendor_name: form.vendor_name, description: form.description, amount_paise: Number(form.amount) * 100, ...(form.vehicle_id ? { vehicle_id: form.vehicle_id } : {}) },
+              });
+              setForm({ ...form, vendor_name: '', description: '', amount: '' });
+            })
+          }
+        >
+          Submit for approval
+        </Button>
+      </Card>
+      {error && <Alert>{error}</Alert>}
+      {rows === null ? (
+        <Spinner />
+      ) : (
+        rows.map((e) => (
+          <Card key={e.id} className="space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold">{formatINR(e.amount_paise)}</span>
+              <StatusBadge status={e.status} />
+            </div>
+            <p className="text-sm">
+              {e.category} · {e.vendor_name} {e.registration ? `· ${e.registration}` : ''}
+            </p>
+            <p className="text-xs text-muted">
+              {e.expense_number} · {e.description}
+            </p>
+            {canApprove && e.status === 'submitted' && e.created_by !== myId && (
+              <div className="flex gap-2 pt-1">
+                <Button onClick={() => act(() => api(`/ops/finance/expenses/${e.id}/approve`, { method: 'POST', json: { version: e.version } }))}>Approve</Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    const reason = window.prompt('Reason for rejecting?');
+                    if (reason) void act(() => api(`/ops/finance/expenses/${e.id}/reject`, { method: 'POST', json: { version: e.version, reason } }));
+                  }}
+                >
+                  Reject
+                </Button>
+              </div>
+            )}
+          </Card>
+        ))
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- per-car P&L
+function Pnl({ initialVehicle }: { initialVehicle: string | null }) {
+  const [stock, setStock] = useState<InventoryUnitView[]>([]);
+  const [vehicle, setVehicle] = useState(initialVehicle ?? '');
+  const [pnl, setPnl] = useState<VehiclePnlView | null>(null);
+  const [journal, setJournal] = useState<JournalEntryView[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ data: InventoryUnitView[] }>('/ops/inventory').then((r) => setStock(r.data)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!vehicle) return;
+    setError(null);
+    Promise.all([api<{ data: VehiclePnlView }>(`/ops/finance/vehicles/${vehicle}/pnl`), api<{ data: JournalEntryView[] }>(`/ops/finance/journal?vehicle_id=${vehicle}`)])
+      .then(([p, j]) => {
+        setPnl(p.data);
+        setJournal(j.data);
+      })
+      .catch((err) => setError(errorMessage(err)));
+  }, [vehicle]);
+  return (
+    <div className="space-y-2">
+      <Field label="Car">
+        <Select value={vehicle} onChange={(e) => setVehicle(e.target.value)}>
+          <option value="">Choose a car in stock</option>
+          {stock.map((u) => (
+            <option key={u.vehicle_id} value={u.vehicle_id}>
+              {u.registration} {u.make_model ? `· ${u.make_model}` : ''}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {error && <Alert>{error}</Alert>}
+      {pnl && (
+        <Card className="space-y-1 text-sm">
+          <h2 className="font-semibold">{pnl.registration}</h2>
+          <dl className="grid grid-cols-2 gap-1">
+            <dt className="text-muted">Purchase cost</dt>
+            <dd>{formatINR(pnl.purchase_cost_paise)}</dd>
+            <dt className="text-muted">Refurbishment (capitalised)</dt>
+            <dd>{formatINR(pnl.capitalised_refurb_paise)}</dd>
+            <dt className="text-muted">Other direct costs</dt>
+            <dd>{formatINR(pnl.direct_expenses_paise)}</dd>
+            <dt className="font-semibold">Total invested</dt>
+            <dd className="font-semibold">{formatINR(pnl.purchase_cost_paise + pnl.capitalised_refurb_paise + pnl.direct_expenses_paise)}</dd>
+            <dt className="text-muted">Revenue</dt>
+            <dd>{pnl.sold ? formatINR(pnl.revenue_paise) : 'Not sold yet'}</dd>
+          </dl>
+        </Card>
+      )}
+      {journal.map((e) => (
+        <Card key={e.id} className="space-y-1 text-xs">
+          <p className="font-semibold">
+            {e.entry_number} · {e.entry_type}
+            {e.reversed_by ? ' · reversed' : ''}
+          </p>
+          <p className="text-muted">{e.description}</p>
+          <table className="w-full">
+            <tbody>
+              {e.lines.map((l, i) => (
+                <tr key={i}>
+                  <td>
+                    {l.account_code} {l.account_name}
+                  </td>
+                  <td className="text-right">{l.debit_paise ? formatINR(l.debit_paise) : ''}</td>
+                  <td className="text-right">{l.credit_paise ? formatINR(l.credit_paise) : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      ))}
+    </div>
+  );
+}

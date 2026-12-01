@@ -5,6 +5,7 @@ import { formatINR } from '@trust-drive/domain';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { EvaluationPanel } from '@/components/evaluation-panel';
+import { PurchasePanel } from '@/components/purchase-panel';
 import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -148,6 +149,8 @@ export default function OpsCaseDetailPage() {
           onChanged={load}
         />
       )}
+
+      <PurchasePanel caseId={c.id} vehicleId={c.vehicle.id} onChanged={load} />
 
       <Card className="space-y-2">
         <h2 className="font-semibold">Submissions ({c.submission_list.length})</h2>

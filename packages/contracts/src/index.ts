@@ -6,6 +6,7 @@
 import { z } from 'zod';
 
 export * from './inspection';
+export * from './purchase';
 
 // ---------------------------------------------------------------- common
 export const ERROR_CODES = [
@@ -35,6 +36,10 @@ export const ERROR_CODES = [
   'INSPECTION_INCOMPLETE',
   'QC_LEASE_HELD',
   'FOUR_EYES_VIOLATION',
+  'OFFER_EXPIRED',
+  'ROUTE_NOT_ELIGIBLE',
+  'ROUTE_NOT_AVAILABLE',
+  'LEDGER_UNBALANCED',
   'INTERNAL',
   'UPSTREAM_UNAVAILABLE',
 ] as const;
@@ -184,7 +189,7 @@ export interface ModelView {
 }
 
 // ---------------------------------------------------------------- media
-export const MEDIA_CONTEXTS = ['case_submission', 'vehicle_document', 'inspection'] as const;
+export const MEDIA_CONTEXTS = ['case_submission', 'vehicle_document', 'inspection', 'expense_invoice'] as const;
 export const ALLOWED_UPLOAD_MIME = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'video/mp4'] as const;
 
 export const uploadSlotBody = z

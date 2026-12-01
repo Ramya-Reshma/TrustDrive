@@ -8,6 +8,7 @@ import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import PgBoss from 'pg-boss';
+import { OffersService } from './acquisition/offers.service';
 import { AppModule } from './app.module';
 import { loadRootEnv, readConfig } from './config/env';
 import { DB, type Db } from './db/database';
@@ -34,6 +35,14 @@ async function main() {
     while ((await notify.deliverQueued()) > 0) {
       /* drain */
     }
+  });
+
+  // Every minute: purchase offers past their validity become expired (ops gets a task).
+  const offers = app.get(OffersService);
+  await boss.schedule('offers.expire', '* * * * *');
+  await boss.work('offers.expire', async () => {
+    const n = await offers.expireDue();
+    if (n) logger.log(`Expired ${n} purchase offer(s)`);
   });
 
   let running = true;

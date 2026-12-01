@@ -78,6 +78,8 @@ export interface OtpChallengesTable {
   id: Generated<string>;
   phone_e164: string;
   purpose: 'login' | 'confirm_action';
+  user_id: string | null;
+  action: string | null;
   code_hash: string;
   attempts: Generated<number>;
   max_attempts: Generated<number>;
@@ -494,7 +496,228 @@ export interface InspectionQuarantineTable {
   resolved_at: TimestampNullable;
 }
 
+// ---------------------------------------------------------------- phase 3 (0008)
+export interface VehicleDocumentsTable {
+  id: Generated<string>;
+  vehicle_id: string;
+  type: 'rc' | 'insurance' | 'puc' | 'noc' | 'form29' | 'form30' | 'service_record' | 'invoice' | 'other';
+  media_id: string;
+  doc_version: Generated<number>;
+  valid_from: TimestampNullable;
+  valid_to: TimestampNullable;
+  verification_status: Generated<'pending' | 'verified' | 'rejected'>;
+  verified_by: string | null;
+  verified_at: TimestampNullable;
+  created_at: Generated<Date>;
+}
+export interface VehicleOwnershipsTable {
+  id: Generated<string>;
+  vehicle_id: string;
+  owner_party_id: string;
+  owner_serial: number | null;
+  period: string; // tstzrange literal
+  source: 'manual' | 'registration_lookup' | 'purchase_order' | 'sale_order' | 'auction_result';
+  source_id: string | null;
+  rto_transfer_status: Generated<'not_required' | 'pending' | 'done'>;
+  created_at: Generated<Date>;
+}
+export interface ValuationsTable {
+  id: Generated<string>;
+  case_id: string;
+  vehicle_id: string;
+  inspection_report_id: string | null;
+  model_version: string;
+  source: 'model' | 'manual';
+  inputs: Json;
+  retail_estimate_paise: number;
+  refurb_estimate_paise: number;
+  holding_cost_paise: number;
+  target_margin_bps: number;
+  max_purchase_paise: number;
+  notes: string | null;
+  created_by: string;
+  created_at: Generated<Date>;
+}
+export interface RoutingRuleSetsTable {
+  id: Generated<string>;
+  version: number;
+  rules: Json;
+  active: Generated<boolean>;
+  created_at: Generated<Date>;
+}
+export interface RoutingEvaluationsTable {
+  id: Generated<string>;
+  case_id: string;
+  valuation_id: string;
+  rule_set_id: string;
+  results: Json;
+  recommended_route: string | null;
+  created_at: Generated<Date>;
+}
+export interface RouteDecisionsTable {
+  id: Generated<string>;
+  case_id: string;
+  route: 'direct_purchase' | 'dealer_auction' | 'owner_listing' | 'trade_listing';
+  routing_evaluation_id: string;
+  overridden: Generated<boolean>;
+  reason: string | null;
+  decided_by: string;
+  decided_at: Generated<Date>;
+  status: Generated<'active' | 'succeeded' | 'failed' | 'withdrawn'>;
+  ended_reason: string | null;
+  ended_at: TimestampNullable;
+}
+export interface PurchaseOffersTable {
+  id: Generated<string>;
+  offer_number: string;
+  case_id: string;
+  route_decision_id: string;
+  valuation_id: string;
+  amount_paise: number;
+  valid_until: Timestamp;
+  terms_version: Generated<string>;
+  conditions: Json;
+  status: Generated<string>;
+  supersedes_offer_id: string | null;
+  seller_counter_paise: number | null;
+  created_by: string;
+  approved_by: string | null;
+  approved_at: TimestampNullable;
+  sent_at: TimestampNullable;
+  responded_at: TimestampNullable;
+  response_meta: Json | null;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface PurchaseOrdersTable {
+  id: Generated<string>;
+  po_number: string;
+  case_id: string;
+  offer_id: string;
+  vehicle_id: string;
+  seller_party_id: string;
+  agreed_price_paise: number;
+  loan_payoff_paise: Generated<number>;
+  lender_name: string | null;
+  status: Generated<string>;
+  handover_km: number | null;
+  hub_id: string | null;
+  completed_at: TimestampNullable;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface PoDocumentChecklistTable {
+  po_id: string;
+  doc_type: 'rc' | 'insurance' | 'seller_id' | 'form29' | 'form30' | 'noc';
+  required: Generated<boolean>;
+  vehicle_document_id: string | null;
+  status: Generated<'missing' | 'uploaded' | 'verified' | 'rejected'>;
+  verified_by: string | null;
+  verified_at: TimestampNullable;
+  note: string | null;
+}
+export interface InventoryUnitsTable {
+  id: Generated<string>;
+  unit_number: string;
+  vehicle_id: string;
+  purchase_order_id: string | null;
+  hub_id: string;
+  status: Generated<string>;
+  acquired_at: Generated<Date>;
+  ready_at: TimestampNullable;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface LedgerAccountsTable {
+  code: string;
+  name: string;
+  type: 'asset' | 'liability' | 'equity' | 'income' | 'expense';
+  normal_side: 'debit' | 'credit';
+  active: Generated<boolean>;
+}
+export interface JournalEntriesTable {
+  id: Generated<string>;
+  entry_number: string;
+  fiscal_date: Generated<Date>;
+  entry_type: string;
+  source_type: string;
+  source_id: string;
+  description: string;
+  reverses_entry_id: string | null;
+  posted_by: string | null;
+  posted_at: Generated<Date>;
+  idempotency_key: string;
+}
+export interface JournalLinesTable {
+  id: Generated<string>;
+  entry_id: string;
+  account_code: string;
+  debit_paise: Generated<number>;
+  credit_paise: Generated<number>;
+  vehicle_id: string | null;
+  case_id: string | null;
+  route: string | null;
+  party_id: string | null;
+  inventory_unit_id: string | null;
+  memo: string | null;
+}
+export interface ExpensesTable {
+  id: Generated<string>;
+  expense_number: string;
+  category: 'inspection' | 'refurb' | 'logistics' | 'rto' | 'marketing' | 'other';
+  vehicle_id: string | null;
+  inventory_unit_id: string | null;
+  vendor_name: string;
+  description: string;
+  amount_paise: number;
+  invoice_media_id: string | null;
+  status: Generated<'submitted' | 'approved' | 'rejected'>;
+  created_by: string;
+  approved_by: string | null;
+  approved_at: TimestampNullable;
+  rejected_reason: string | null;
+  journal_entry_id: string | null;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface PayoutsTable {
+  id: Generated<string>;
+  payout_number: string;
+  purpose: 'seller_payment' | 'loan_payoff' | 'vendor';
+  purchase_order_id: string | null;
+  expense_id: string | null;
+  payee_party_id: string | null;
+  payee_name: string;
+  amount_paise: number;
+  status: Generated<'pending_approval' | 'approved' | 'paid' | 'cancelled'>;
+  method: Generated<string>;
+  utr: string | null;
+  created_by: string | null;
+  approved_by: string | null;
+  approved_at: TimestampNullable;
+  paid_by: string | null;
+  paid_at: TimestampNullable;
+  journal_entry_id: string | null;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+
 export interface Database {
+  'vehicle.vehicle_documents': VehicleDocumentsTable;
+  'vehicle.vehicle_ownerships': VehicleOwnershipsTable;
+  'acquisition.valuations': ValuationsTable;
+  'acquisition.routing_rule_sets': RoutingRuleSetsTable;
+  'acquisition.routing_evaluations': RoutingEvaluationsTable;
+  'acquisition.route_decisions': RouteDecisionsTable;
+  'acquisition.purchase_offers': PurchaseOffersTable;
+  'acquisition.purchase_orders': PurchaseOrdersTable;
+  'acquisition.po_document_checklist': PoDocumentChecklistTable;
+  'inventory.inventory_units': InventoryUnitsTable;
+  'finance.ledger_accounts': LedgerAccountsTable;
+  'finance.journal_entries': JournalEntriesTable;
+  'finance.journal_lines': JournalLinesTable;
+  'finance.expenses': ExpensesTable;
+  'finance.payouts': PayoutsTable;
   'inspection.checklist_templates': ChecklistTemplatesTable;
   'inspection.checklist_sections': ChecklistSectionsTable;
   'inspection.checklist_items': ChecklistItemsTable;

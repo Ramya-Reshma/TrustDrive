@@ -13,7 +13,8 @@ export interface TestApp {
 }
 
 export async function bootApp(): Promise<TestApp> {
-  const app = await createApp({ logger: false });
+  // Set TD_TEST_LOGS=1 to see server logs (e.g. stack traces behind a 500) while debugging a test.
+  const app = await createApp(process.env.TD_TEST_LOGS ? {} : { logger: false });
   await app.init();
   const http = request(app.getHttpServer());
   return { app, http, db: app.get<Db>(DB), close: () => app.close() };

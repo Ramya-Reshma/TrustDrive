@@ -18,6 +18,17 @@ export class CatalogService {
     return city;
   }
 
+  async hubs(): Promise<{ id: string; name: string; city_id: string; city: string }[]> {
+    return this.db
+      .selectFrom('vehicle.hubs as h')
+      .innerJoin('vehicle.cities as c', 'c.id', 'h.city_id')
+      .select(['h.id', 'h.name', 'h.city_id', 'c.name as city'])
+      .where('h.active', '=', true)
+      .orderBy('c.name')
+      .orderBy('h.name')
+      .execute();
+  }
+
   async makes(): Promise<MakeView[]> {
     return this.db.selectFrom('vehicle.makes').select(['id', 'name', 'slug']).orderBy('name').execute();
   }
@@ -42,6 +53,12 @@ export class CatalogController {
   @Get('cities')
   async cities() {
     return { data: await this.catalog.cities() };
+  }
+
+  @Public()
+  @Get('hubs')
+  async hubs() {
+    return { data: await this.catalog.hubs() };
   }
 
   @Public()

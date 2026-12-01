@@ -28,6 +28,8 @@ export default function OpsLayout({ children }: { children: ReactNode }) {
     { href: '/ops/cases', label: 'Seller leads', perm: 'acquisition.case.read' },
     { href: '/ops/jobs', label: 'Inspections', perm: 'inspection.job.read' },
     { href: '/ops/qc', label: 'QC queue', perm: 'inspection.qc.review' },
+    { href: '/ops/inventory', label: 'Stock', perm: 'inventory.manage' },
+    { href: '/ops/finance', label: 'Finance', perm: 'finance.expense.create' },
     { href: '/ops/tasks', label: 'My tasks', perm: 'ops.task.read' },
   ].filter((l) => me.permissions.includes(l.perm));
 

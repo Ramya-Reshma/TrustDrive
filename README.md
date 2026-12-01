@@ -4,7 +4,8 @@ A mobile-first used-car marketplace and vehicle acquisition platform for India: 
 Trust Drive inspects them, and each car is routed to the right channel (direct purchase, dealer auction,
 owner listing or trade marketplace).
 
-> **Status: Phase 0 (foundations), Phase 1 (seller intake) and Phase 2 (inspection & QC) implemented.**
+> **Status: Phases 0–3 implemented**: foundations, seller intake, inspection & QC, and
+> valuation → routing → direct purchase → stock, with a double-entry ledger.
 > Inspection, valuation/routing, marketplace, payments and the ledger follow the roadmap in
 > [docs/architecture/10-roadmap-risks-decisions.md](docs/architecture/10-roadmap-risks-decisions.md).
 
@@ -19,9 +20,12 @@ owner listing or trade marketplace).
 | **Seller intake (Phase 1)** | Sell-your-car flow, vehicle de-duplication by registration (race-safe), one open case per vehicle (DB-enforced), linking repeat submissions + ownership-conflict flag, ops task queue, WhatsApp notification via outbox |
 | **Back office** | Seller-lead list/filters, lead detail with history, assign / qualify / reject / close / mark-duplicate, task list; staff, role and device approval APIs |
 | **Inspection & QC (Phase 2)** | Versioned checklist templates (26 items, 23 photo shots), evaluation job scheduling and assignment, offline sync API (per-device mutation ids, job device lease, last-write-wins, quarantine of late data), photo uploads that can finish after submission, completeness rules, QC queue with review lease, four-eyes rule, targeted reshoots, QC adjustments, rejection → reinspection job, immutable versioned reports with scores and red flags, case → *evaluated* |
+| **Valuation & routing (Phase 3)** | Vehicle details; valuation from a retail estimate plus refurbishment computed from the inspection (QC adjustments included); versioned routing rules with eligibility + reasons; admin route decision (override needs a reason) |
+| **Direct purchase (Phase 3)** | Offers with approval above the maximum price or ₹15 L (approver ≠ creator), validity window and automatic expiry; seller accepts with a step-up OTP bound to that offer, rejects or counters; purchase order with document checklist (verifier ≠ uploader, lender NOC when there is a loan), payouts to seller and lender, handover → stock unit, ownership transfer, case completed; cancellation reverses the ledger |
+| **Finance (Phase 3)** | Double-entry, append-only ledger (DB-enforced balance and immutability, reversals only); expenses and payouts with maker-checker; vehicle P&L; refurbishment capitalised into the car's cost. **No GST lines yet**: pending a chartered accountant's confirmation (decision D2) |
 | **Web** | Next.js mobile-first site in the Trust Drive brand (green / black / white): home, login + MFA, sell, account; back office: leads, inspection scheduling, jobs board, QC queue and review |
 | **Inspector app** | Expo: OTP login, device approval, jobs list, guided in-app camera, checklist, tyres, offline SQLite store with mutation + photo upload queue (see `apps/inspector/README.md`; type-checked and bundled, **not yet run on a device**) |
-| **Tests** | 45 API integration tests against real PostgreSQL + 20 domain unit tests (concurrency, idempotency, permissions, append-only enforcement, MFA replay, uploads, offline sync, QC loop) |
+| **Tests** | 55 API integration tests against real PostgreSQL + 28 domain unit tests (concurrency, idempotency, permissions, append-only enforcement, MFA replay, uploads, offline sync, QC loop, offer expiry, four-eyes rules, ledger balance and reversal) |
 
 ### Brand
 

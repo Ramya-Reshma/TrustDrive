@@ -1,0 +1,112 @@
+/** Shared multi-step fixtures for integration tests (Phase 2+). */
+import { createHash, randomUUID } from 'node:crypto';
+import type { SyncMutation, TemplateView } from '@trust-drive/contracts';
+import { expect } from 'vitest';
+import { OutboxService } from '../platform/outbox.service';
+import { login, loginStaff, migratorQuery, randomPhone, randomRegistration, type Session, type TestApp } from './helpers';
+
+export interface Inspector {
+  session: Session;
+  deviceId: string;
+}
+
+export async function makeInspector(t: TestApp): Promise<Inspector> {
+  const session = await loginStaff(t, 'inspector');
+  const [d] = await migratorQuery<{ id: string }>(
+    `insert into identity.staff_devices (user_id, device_fingerprint, platform, status, approved_at)
+     values ($1, $2, 'android', 'approved', now()) returning id`,
+    [session.userId, `fp-${randomUUID()}`],
+  );
+  return { session, deviceId: d!.id };
+}
+
+export const now = () => new Date().toISOString();
+export const mut = (type: SyncMutation['type'], payload: Record<string, unknown>) => ({ client_mutation_id: randomUUID(), type, payload }) as SyncMutation;
+
+export async function drainOutbox(t: TestApp) {
+  const outbox = t.app.get(OutboxService);
+  while ((await outbox.dispatchBatch(t.db)) > 0) {
+    /* drain */
+  }
+}
+
+/** Uploads a small file for the given media context and returns its id. */
+export async function uploadFile(t: TestApp, s: Session, context: 'inspection' | 'vehicle_document' | 'expense_invoice', mime = 'image/jpeg'): Promise<string> {
+  const bytes = Buffer.from(`${context}-${randomUUID()}`);
+  const id = randomUUID();
+  const slot = await s
+    .auth(t.http.post('/v1/media/upload-slots'))
+    .send({ client_media_id: id, context_type: context, mime, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') })
+    .expect(200);
+  const url = new URL(slot.body.data.upload.url);
+  await t.http.put(url.pathname + url.search).set('content-type', mime).send(bytes).expect(200);
+  await s.auth(t.http.post(`/v1/media/${id}/complete`)).expect(200);
+  return id;
+}
+
+export interface EvaluatedCase {
+  caseId: string;
+  vehicleId: string;
+  registration: string;
+  seller: Session;
+}
+
+/**
+ * Seller submission → qualify → evaluation job → full offline inspection (all OK, 42,100 km)
+ * → QC approval. Returns a case in status `evaluated`.
+ */
+export async function evaluatedCase(t: TestApp, ops: Session, qc: Session, opts: { expectedPricePaise?: number } = {}): Promise<EvaluatedCase> {
+  const seller = await login(t, randomPhone());
+  const registration = randomRegistration();
+  const created = await seller
+    .auth(t.http.post('/v1/me/sell-requests'))
+    .set('Idempotency-Key', randomUUID())
+    .send({ registration, km_driven: 42000, city_slug: 'bengaluru', ...(opts.expectedPricePaise ? { expected_price_paise: opts.expectedPricePaise } : {}) })
+    .expect(201);
+  const caseId = created.body.data.case_id as string;
+  const q = await ops.auth(t.http.post(`/v1/ops/cases/${caseId}/qualify`)).send({ version: 1 }).expect(200);
+
+  const ins = await makeInspector(t);
+  const job = await ops
+    .auth(t.http.post(`/v1/ops/cases/${caseId}/evaluation-jobs`))
+    .send({ case_version: q.body.data.version, scheduled_start: new Date(Date.now() + 3600_000).toISOString(), address: '12 MG Road, Bengaluru', assignee_id: ins.session.userId })
+    .expect(201);
+  const pull = await ins.session.auth(t.http.get('/v1/inspector/sync')).set('X-Device-Id', ins.deviceId).expect(200);
+  const template = pull.body.data.templates[0] as TemplateView;
+
+  const inspectionId = randomUUID();
+  const mutations: SyncMutation[] = [
+    mut('START_INSPECTION', { inspection_id: inspectionId, job_id: job.body.data.id, template_id: template.id, started_at: now() }),
+    mut('CHECK_IN', { inspection_id: inspectionId, at: now(), lat: 12.97, lng: 77.59, accuracy_m: 8 }),
+    mut('SET_IDENTITY', { inspection_id: inspectionId, registration_seen: registration, odometer_km: 42100 }),
+  ];
+  for (const item of template.items) {
+    const answer = item.input_type === 'flag' ? { severity: null, value: false } : item.input_type === 'condition' ? { severity: 'ok' } : { value: 'n/a' };
+    mutations.push(mut('UPSERT_ANSWER', { inspection_id: inspectionId, answer_id: randomUUID(), item_code: item.code, ...answer, updated_at: now() }));
+  }
+  for (const position of ['fl', 'fr', 'rl', 'rr']) mutations.push(mut('UPSERT_TYRE', { inspection_id: inspectionId, position, tread_mm: 6.5 }));
+  for (const shot of template.shots.filter((s) => s.required)) {
+    const mediaId = await uploadFile(t, ins.session, 'inspection');
+    mutations.push(mut('ATTACH_MEDIA', { inspection_id: inspectionId, media_id: mediaId, shot_code: shot.code, captured_at: now() }));
+  }
+  mutations.push(mut('SUBMIT_INSPECTION', { inspection_id: inspectionId, submitted_at: now() }));
+  const pushed = await ins.session.auth(t.http.post('/v1/inspector/sync/mutations')).set('X-Device-Id', ins.deviceId).send({ mutations }).expect(200);
+  expect(pushed.body.data.results.every((r: { status: string }) => r.status === 'applied')).toBe(true);
+
+  const claimed = await qc.auth(t.http.post(`/v1/ops/inspections/${inspectionId}/qc/claim`)).expect(200);
+  await qc.auth(t.http.post(`/v1/ops/inspections/${inspectionId}/qc/decision`)).send({ version: claimed.body.data.version, outcome: 'approved' }).expect(200);
+  const [c] = await migratorQuery<{ status: string; vehicle_id: string }>(`select status, vehicle_id from acquisition.acquisition_cases where id = $1`, [caseId]);
+  expect(c!.status).toBe('evaluated');
+  return { caseId, vehicleId: c!.vehicle_id, registration, seller };
+}
+
+/** Fills in the vehicle details routing needs (year etc.). */
+export async function setVehicleYear(t: TestApp, ops: Session, vehicleId: string, year: number) {
+  const v = await ops.auth(t.http.get(`/v1/ops/vehicles/${vehicleId}`)).expect(200);
+  const models = await t.http.get('/v1/public/catalog/makes/hyundai/models').expect(200);
+  const creta = models.body.data.find((m: { slug: string }) => m.slug === 'creta');
+  await ops
+    .auth(t.http.patch(`/v1/ops/vehicles/${vehicleId}`))
+    .send({ version: v.body.data.version, model_id: creta.id, mfg_year: year, fuel: 'petrol', transmission: 'manual' })
+    .expect(200);
+}

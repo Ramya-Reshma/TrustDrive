@@ -27,7 +27,7 @@ export class MediaService {
   ) {}
 
   async createSlot(actor: Actor, body: UploadSlotBody): Promise<UploadSlotResult> {
-    const sensitivity = body.context_type === 'vehicle_document' ? 'restricted' : 'internal';
+    const sensitivity = body.context_type === 'vehicle_document' || body.context_type === 'expense_invoice' ? 'restricted' : 'internal';
     const now = new Date();
     const key = `${body.context_type}/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${body.client_media_id}`;
 

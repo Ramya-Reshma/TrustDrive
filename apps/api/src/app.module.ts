@@ -7,7 +7,9 @@ import { AllExceptionsFilter } from './common/http-exception.filter';
 import { Public, RequestIdMiddleware } from './common/request-context';
 import { DB, type Db } from './db/database';
 import { AuthGuard } from './identity/auth.guard';
+import { FinanceModule } from './finance/finance.module';
 import { IdentityModule } from './identity/identity.module';
+import { InventoryModule } from './inventory/inventory.module';
 import { InspectionModule } from './inspection/inspection.module';
 import { MediaModule } from './media/media.module';
 import { NotifyModule } from './notify/notify.module';
@@ -35,7 +37,19 @@ export class HealthController {
 }
 
 @Module({
-  imports: [PlatformModule, IdentityModule, NotifyModule, MediaModule, OpsModule, CatalogModule, VehicleModule, AcquisitionModule, InspectionModule],
+  imports: [
+    PlatformModule,
+    IdentityModule,
+    NotifyModule,
+    MediaModule,
+    OpsModule,
+    FinanceModule,
+    CatalogModule,
+    VehicleModule,
+    AcquisitionModule,
+    InspectionModule,
+    InventoryModule,
+  ],
   controllers: [HealthController],
   providers: [
     { provide: APP_GUARD, useExisting: AuthGuard },

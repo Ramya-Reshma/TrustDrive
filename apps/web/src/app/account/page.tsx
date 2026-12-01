@@ -1,6 +1,7 @@
 'use client';
 
-import type { SellerCaseView } from '@trust-drive/contracts';
+import type { SellerCaseView, SellerOfferView } from '@trust-drive/contracts';
+import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -12,10 +13,14 @@ export default function AccountPage() {
   const router = useRouter();
   const { me, loading, logout } = useSession();
   const [requests, setRequests] = useState<SellerCaseView[] | null>(null);
+  const [offers, setOffers] = useState<SellerOfferView[]>([]);
 
   useEffect(() => {
     if (!loading && !me) router.replace('/login?next=/account');
-    if (me) api<{ data: SellerCaseView[] }>('/me/sell-requests').then((r) => setRequests(r.data)).catch(() => setRequests([]));
+    if (me) {
+      api<{ data: SellerCaseView[] }>('/me/sell-requests').then((r) => setRequests(r.data)).catch(() => setRequests([]));
+      api<{ data: SellerOfferView[] }>('/me/offers').then((r) => setOffers(r.data)).catch(() => setOffers([]));
+    }
   }, [loading, me, router]);
 
   if (loading || !me) return <Spinner />;
@@ -38,6 +43,25 @@ export default function AccountPage() {
           Sign out
         </Button>
       </Card>
+
+      {offers.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Offers for my car</h2>
+          {offers.map((o) => (
+            <Link key={o.id} href={`/offers/${o.id}`}>
+              <Card className="flex items-center justify-between hover:border-brand-500">
+                <div>
+                  <p className="text-lg font-bold text-brand-700">{formatINR(o.amount_paise)}</p>
+                  <p className="text-xs text-muted">
+                    {o.registration} · valid until {new Date(o.valid_until).toLocaleString('en-IN')}
+                  </p>
+                </div>
+                <StatusBadge status={o.status} />
+              </Card>
+            </Link>
+          ))}
+        </section>
+      )}
 
       <section className="space-y-2">
         <h2 className="font-semibold">My sell requests</h2>
