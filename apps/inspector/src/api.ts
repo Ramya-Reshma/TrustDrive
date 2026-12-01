@@ -9,42 +9,59 @@ import { Platform } from 'react-native';
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000');
 
 const TOKEN_KEY = 'td_session_token';
-const DEVICE_KEY = 'td_device_fingerprint';
+const FINGERPRINT_KEY = 'td_device_fingerprint';
+const DEVICE_ID_KEY = 'td_device_id';
 
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly details?: unknown,
   ) {
     super(message);
   }
 }
 
-export async function getToken(): Promise<string | null> {
-  return SecureStore.getItemAsync(TOKEN_KEY);
-}
+let cachedToken: string | null | undefined;
+let cachedDeviceId: string | null | undefined;
 
+export async function getToken(): Promise<string | null> {
+  if (cachedToken === undefined) cachedToken = await SecureStore.getItemAsync(TOKEN_KEY);
+  return cachedToken;
+}
 export async function setToken(token: string | null): Promise<void> {
+  cachedToken = token;
   if (token) await SecureStore.setItemAsync(TOKEN_KEY, token);
   else await SecureStore.deleteItemAsync(TOKEN_KEY);
 }
 
+/** Server-side id of this registered device (sent as X-Device-Id on inspector calls). */
+export async function getDeviceId(): Promise<string | null> {
+  if (cachedDeviceId === undefined) cachedDeviceId = await SecureStore.getItemAsync(DEVICE_ID_KEY);
+  return cachedDeviceId;
+}
+export async function setDeviceId(id: string | null): Promise<void> {
+  cachedDeviceId = id;
+  if (id) await SecureStore.setItemAsync(DEVICE_ID_KEY, id);
+  else await SecureStore.deleteItemAsync(DEVICE_ID_KEY);
+}
+
 /** Stable per-install identifier stored in the Keystore/Keychain (not a hardware id). */
 export async function deviceFingerprint(): Promise<string> {
-  const existing = await SecureStore.getItemAsync(DEVICE_KEY);
+  const existing = await SecureStore.getItemAsync(FINGERPRINT_KEY);
   if (existing) return existing;
   const id = `td-${Crypto.randomUUID()}`;
-  await SecureStore.setItemAsync(DEVICE_KEY, id);
+  await SecureStore.setItemAsync(FINGERPRINT_KEY, id);
   return id;
 }
 
-export async function api<T>(path: string, init: { method?: string; json?: unknown; idempotencyKey?: string } = {}): Promise<T> {
-  const token = await getToken();
+export async function api<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
+  const [token, deviceId] = await Promise.all([getToken(), getDeviceId()]);
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (deviceId) headers['X-Device-Id'] = deviceId;
   if (init.json !== undefined) headers['content-type'] = 'application/json';
-  if (init.idempotencyKey) headers['Idempotency-Key'] = init.idempotencyKey;
   let res: Response;
   try {
     res = await fetch(`${API_URL}/v1${path}`, {
@@ -57,6 +74,8 @@ export async function api<T>(path: string, init: { method?: string; json?: unkno
   }
   const text = await res.text();
   const body = text ? JSON.parse(text) : null;
-  if (!res.ok) throw new ApiError(res.status, body?.error?.code ?? 'INTERNAL', body?.error?.message ?? `Request failed (${res.status})`);
+  if (!res.ok) {
+    throw new ApiError(res.status, body?.error?.code ?? 'INTERNAL', body?.error?.message ?? `Request failed (${res.status})`, body?.error?.details);
+  }
   return body as T;
 }

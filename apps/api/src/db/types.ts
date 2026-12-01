@@ -311,7 +311,205 @@ export interface CaseSubmissionsTable {
   submitted_at: Generated<Date>;
 }
 
+// ---------------------------------------------------------------- inspection (0007)
+export interface ChecklistTemplatesTable {
+  id: Generated<string>;
+  code: string;
+  version: number;
+  status: Generated<'draft' | 'published' | 'retired'>;
+  created_at: Generated<Date>;
+}
+export interface ChecklistSectionsTable {
+  id: Generated<string>;
+  template_id: string;
+  code: string;
+  label: string;
+  weight: ColumnType<number, number | undefined, number>;
+  position: number;
+}
+export interface ChecklistItemsTable {
+  id: Generated<string>;
+  template_id: string;
+  section_id: string;
+  code: string;
+  label: string;
+  input_type: 'condition' | 'flag' | 'number' | 'text';
+  required: Generated<boolean>;
+  weight: ColumnType<number, number | undefined, number>;
+  red_flag: Generated<boolean>;
+  requires_photo_on: Generated<string[]>;
+  position: number;
+}
+export interface ShotRequirementsTable {
+  id: Generated<string>;
+  template_id: string;
+  code: string;
+  label: string;
+  required: Generated<boolean>;
+  position: number;
+}
+export interface InspectionJobsTable {
+  id: Generated<string>;
+  job_number: string;
+  purpose: 'evaluation' | 'certification' | 'pickup_check' | 'reinspection';
+  vehicle_id: string;
+  case_id: string | null;
+  city_id: string;
+  template_code: Generated<string>;
+  address: string;
+  scheduled_start: Timestamp;
+  scheduled_end: Timestamp;
+  assignee_id: string | null;
+  status: Generated<string>;
+  lock_device_id: string | null;
+  lock_expires_at: TimestampNullable;
+  cancel_reason: string | null;
+  created_by: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface InspectionsTable {
+  id: string;
+  job_id: string;
+  template_id: string;
+  inspector_id: string;
+  device_id: string;
+  status: Generated<string>;
+  started_at: Timestamp;
+  received_at: Generated<Date>;
+  device_submitted_at: TimestampNullable;
+  submitted_at: TimestampNullable;
+  checkin_at: TimestampNullable;
+  checkin_lat: number | null;
+  checkin_lng: number | null;
+  checkin_accuracy_m: number | null;
+  registration_seen: string | null;
+  vin_entered: string | null;
+  odometer_km: number | null;
+  test_drive_skipped_reason: string | null;
+  notes: string | null;
+  flags: Generated<string[]>;
+  qc_lease_user_id: string | null;
+  qc_lease_expires_at: TimestampNullable;
+  version: Generated<number>;
+}
+export interface InspectionAnswersTable {
+  id: string;
+  inspection_id: string;
+  item_id: string;
+  severity: 'ok' | 'minor' | 'major' | 'na' | null;
+  value: Json | null;
+  note: string | null;
+  device_updated_at: Timestamp;
+  updated_at: Generated<Date>;
+}
+export interface DamageMarksTable {
+  id: string;
+  inspection_id: string;
+  panel_code: string;
+  x: number | null;
+  y: number | null;
+  damage_type: string;
+  severity: number;
+  repair_estimate_paise: number | null;
+  note: string | null;
+  deleted: Generated<boolean>;
+  device_updated_at: Timestamp;
+}
+export interface TyreReadingsTable {
+  inspection_id: string;
+  position: 'fl' | 'fr' | 'rl' | 'rr' | 'spare';
+  tread_mm: ColumnType<number, number, number>;
+  brand: string | null;
+  dot_week_year: string | null;
+  condition: string | null;
+}
+export interface ObdCodesTable {
+  id: string;
+  inspection_id: string;
+  code: string;
+  description: string | null;
+  status: Generated<'stored' | 'pending' | 'permanent'>;
+}
+export interface InspectionMediaTable {
+  id: Generated<string>;
+  inspection_id: string;
+  media_id: string;
+  shot_code: string | null;
+  item_code: string | null;
+  damage_mark_id: string | null;
+  captured_at: Timestamp;
+  lat: number | null;
+  lng: number | null;
+  created_at: Generated<Date>;
+}
+export interface QcReviewsTable {
+  id: Generated<string>;
+  inspection_id: string;
+  reviewer_id: string;
+  outcome: 'approved' | 'reshoot' | 'rejected';
+  notes: string | null;
+  created_at: Generated<Date>;
+}
+export interface QcFindingsTable {
+  id: Generated<string>;
+  qc_review_id: string;
+  inspection_id: string;
+  target_type: 'shot' | 'item' | 'damage';
+  target_ref: string;
+  finding: 'reshoot' | 'adjust';
+  reason_code: string;
+  original_value: Json | null;
+  adjusted_value: Json | null;
+  resolved_at: TimestampNullable;
+}
+export interface InspectionReportsTable {
+  id: Generated<string>;
+  vehicle_id: string;
+  inspection_id: string;
+  job_id: string;
+  case_id: string | null;
+  version: number;
+  overall_score: ColumnType<number, number, number>;
+  section_scores: Json;
+  red_flags: Generated<string[]>;
+  retail_eligible: boolean;
+  public_payload: Json;
+  internal_payload: Json;
+  generated_at: Generated<Date>;
+  superseded_by: string | null;
+}
+export interface InspectionQuarantineTable {
+  id: Generated<string>;
+  job_id: string | null;
+  inspection_id: string | null;
+  user_id: string;
+  device_id: string | null;
+  mutation: Json;
+  reason: string;
+  created_at: Generated<Date>;
+  resolved_by: string | null;
+  resolution: string | null;
+  resolved_at: TimestampNullable;
+}
+
 export interface Database {
+  'inspection.checklist_templates': ChecklistTemplatesTable;
+  'inspection.checklist_sections': ChecklistSectionsTable;
+  'inspection.checklist_items': ChecklistItemsTable;
+  'inspection.shot_requirements': ShotRequirementsTable;
+  'inspection.inspection_jobs': InspectionJobsTable;
+  'inspection.inspections': InspectionsTable;
+  'inspection.inspection_answers': InspectionAnswersTable;
+  'inspection.damage_marks': DamageMarksTable;
+  'inspection.tyre_readings': TyreReadingsTable;
+  'inspection.obd_codes': ObdCodesTable;
+  'inspection.inspection_media': InspectionMediaTable;
+  'inspection.qc_reviews': QcReviewsTable;
+  'inspection.qc_findings': QcFindingsTable;
+  'inspection.inspection_reports': InspectionReportsTable;
+  'inspection.inspection_quarantine': InspectionQuarantineTable;
   'platform.audit_log': AuditLogTable;
   'platform.status_transitions': StatusTransitionsTable;
   'platform.outbox_events': OutboxEventsTable;

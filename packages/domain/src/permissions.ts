@@ -20,6 +20,11 @@ export const PERMISSIONS = [
   // catalog / config
   'catalog.manage',
   'settings.manage',
+  // inspection
+  'inspection.job.read',
+  'inspection.job.manage',
+  'inspection.perform',
+  'inspection.qc.review',
   // media
   'media.restricted.read',
   // audit
@@ -66,12 +71,20 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   customer: [],
   seller: [],
   dealer_member: [],
-  inspector: [],
-  senior_inspector: [],
-  qc_reviewer: ['acquisition.case.read'],
-  qc_lead: ['acquisition.case.read', 'identity.device.manage'],
-  ops: ['acquisition.case.read', 'acquisition.case.manage', 'ops.task.read', 'ops.task.manage', 'media.restricted.read'],
-  pricing_manager: ['acquisition.case.read', 'ops.task.read'],
+  inspector: ['inspection.perform'],
+  senior_inspector: ['inspection.perform'],
+  qc_reviewer: ['acquisition.case.read', 'inspection.job.read', 'inspection.qc.review'],
+  qc_lead: ['acquisition.case.read', 'identity.device.manage', 'inspection.job.read', 'inspection.qc.review', 'inspection.job.manage'],
+  ops: [
+    'acquisition.case.read',
+    'acquisition.case.manage',
+    'ops.task.read',
+    'ops.task.manage',
+    'media.restricted.read',
+    'inspection.job.read',
+    'inspection.job.manage',
+  ],
+  pricing_manager: ['acquisition.case.read', 'ops.task.read', 'inspection.job.read'],
   admin: [
     'identity.staff.manage',
     'identity.role.assign',
@@ -86,6 +99,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'settings.manage',
     'media.restricted.read',
     'audit.read',
+    'inspection.job.read',
+    'inspection.job.manage',
+    'inspection.qc.review',
   ],
   finance: ['acquisition.case.read', 'audit.read'],
   super_admin: [

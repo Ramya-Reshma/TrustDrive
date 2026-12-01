@@ -1,0 +1,328 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { InspectionJobView, InspectorView } from '@trust-drive/contracts';
+import { inspectionJobMachine, maskPhone } from '@trust-drive/domain';
+import { sql } from 'kysely';
+import { z } from 'zod';
+import type { createEvaluationJobBody, jobListQuery } from '@trust-drive/contracts';
+import { CasesService } from '../acquisition/cases.service';
+import { DB, isUniqueViolation, type Db, type DbOrTrx, type Trx } from '../db/database';
+import { AppError, Errors } from '../common/errors';
+import type { RequestMeta } from '../common/request-context';
+import type { Actor } from '../identity/actor';
+import { AuthzService } from '../identity/authz.service';
+import { OpsTaskService } from '../ops/ops.module';
+import { AuditService } from '../platform/audit.service';
+import { OutboxService } from '../platform/outbox.service';
+import { TransitionService } from '../platform/transition.service';
+
+const DEFAULT_WINDOW_MINUTES = 90;
+const INSPECTOR_ROLES = ['inspector', 'senior_inspector'];
+
+/** Scheduling and assignment of inspection jobs (docs/architecture/04-inspection-qc-offline.md §3). */
+@Injectable()
+export class JobsService {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly cases: CasesService,
+    private readonly authz: AuthzService,
+    private readonly transitions: TransitionService,
+    private readonly audit: AuditService,
+    private readonly outbox: OutboxService,
+    private readonly tasks: OpsTaskService,
+  ) {}
+
+  async createEvaluationJob(actor: Actor, caseId: string, body: z.infer<typeof createEvaluationJobBody>, meta: RequestMeta) {
+    const start = new Date(body.scheduled_start);
+    const end = body.scheduled_end ? new Date(body.scheduled_end) : new Date(start.getTime() + DEFAULT_WINDOW_MINUTES * 60_000);
+    if (end <= start) throw Errors.validation('scheduled_end must be after scheduled_start');
+    try {
+      const jobId = await this.db.transaction().execute(async (trx) => {
+        const c = await this.cases.prepareEvaluation(trx, actor, caseId, body.case_version);
+        this.authz.require(actor, 'inspection.job.manage', { cityId: c.cityId });
+        if (body.assignee_id) await this.assertInspector(trx, body.assignee_id);
+        const n = (await sql<{ n: string }>`select platform.next_number('INSP') as n`.execute(trx)).rows[0]!.n;
+        const status = body.assignee_id ? 'assigned' : 'unassigned';
+        const job = await trx
+          .insertInto('inspection.inspection_jobs')
+          .values({
+            job_number: n,
+            purpose: 'evaluation',
+            vehicle_id: c.vehicleId,
+            case_id: caseId,
+            city_id: c.cityId,
+            address: body.address,
+            scheduled_start: start,
+            scheduled_end: end,
+            assignee_id: body.assignee_id ?? null,
+            status,
+            created_by: actor.userId,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        await this.transitions.recordInitial(trx, inspectionJobMachine.name, job.id, status, actor.userId);
+        if (!body.assignee_id) {
+          await this.tasks.create(trx, {
+            type: 'assign_inspector',
+            entityType: 'inspection_job',
+            entityId: job.id,
+            title: `${n} (${c.caseNumber}): assign an inspector`,
+            cityId: c.cityId,
+            dueInMinutes: 60,
+            priority: 2,
+          });
+        }
+        await this.outbox.add(trx, {
+          aggregateType: 'inspection_job',
+          aggregateId: job.id,
+          eventType: 'inspection_job.created',
+          payload: { job_id: job.id, case_id: caseId, assignee_id: body.assignee_id ?? null },
+        });
+        await this.audit.record(trx, {
+          actorUserId: actor.userId,
+          action: 'inspection_job.created',
+          entityType: 'inspection_job',
+          entityId: job.id,
+          after: { case_id: caseId, scheduled_start: start, assignee_id: body.assignee_id ?? null },
+          meta,
+        });
+        return job.id;
+      });
+      return this.getView(jobId);
+    } catch (err) {
+      if (isUniqueViolation(err, 'inspection_jobs_active_case_uq')) {
+        throw new AppError('INVALID_TRANSITION', 409, 'This case already has an active evaluation job. Cancel it before scheduling another.');
+      }
+      throw err;
+    }
+  }
+
+  async assign(actor: Actor, jobId: string, input: { version: number; inspector_id: string }, meta: RequestMeta) {
+    await this.db.transaction().execute(async (trx) => {
+      const job = await this.getScoped(trx, actor, jobId, 'inspection.job.manage');
+      if (job.status === 'in_progress' && job.lock_device_id) {
+        throw new AppError('INVALID_TRANSITION', 409, 'The inspector has started this job. Release the device lease before reassigning.');
+      }
+      await this.assertInspector(trx, input.inspector_id);
+      const r = await this.transitions.apply(trx, {
+        machine: inspectionJobMachine,
+        table: ['inspection', 'inspection_jobs'],
+        id: jobId,
+        event: 'assign',
+        actorUserId: actor.userId,
+        expectedVersion: input.version,
+        set: { assignee_id: input.inspector_id, updated_at: new Date() },
+      });
+      await this.tasks.closeOpen(trx, jobId, ['assign_inspector'], actor.userId);
+      await this.outbox.add(trx, {
+        aggregateType: 'inspection_job',
+        aggregateId: jobId,
+        eventType: 'inspection_job.assigned',
+        payload: { job_id: jobId, assignee_id: input.inspector_id, previous_assignee_id: job.assignee_id },
+      });
+      await this.audit.record(trx, {
+        actorUserId: actor.userId,
+        action: 'inspection_job.assigned',
+        entityType: 'inspection_job',
+        entityId: jobId,
+        before: { assignee_id: job.assignee_id },
+        after: { assignee_id: input.inspector_id, version: r.version },
+        meta,
+      });
+    });
+    return this.getView(jobId);
+  }
+
+  async cancel(actor: Actor, jobId: string, input: { version: number; reason: string }, meta: RequestMeta) {
+    await this.db.transaction().execute(async (trx) => {
+      await this.getScoped(trx, actor, jobId, 'inspection.job.manage');
+      await this.transitions.apply(trx, {
+        machine: inspectionJobMachine,
+        table: ['inspection', 'inspection_jobs'],
+        id: jobId,
+        event: 'cancel',
+        actorUserId: actor.userId,
+        expectedVersion: input.version,
+        reason: input.reason,
+        set: { cancel_reason: input.reason, lock_device_id: null, lock_expires_at: null, updated_at: new Date() },
+      });
+      await this.tasks.closeOpen(trx, jobId, ['assign_inspector'], actor.userId);
+      await this.audit.record(trx, { actorUserId: actor.userId, action: 'inspection_job.cancelled', entityType: 'inspection_job', entityId: jobId, after: input, meta });
+    });
+    return this.getView(jobId);
+  }
+
+  /** For lost/broken devices: lets the job be continued or reassigned. Data already synced is kept. */
+  async releaseLease(actor: Actor, jobId: string, meta: RequestMeta) {
+    await this.db.transaction().execute(async (trx) => {
+      const job = await this.getScoped(trx, actor, jobId, 'inspection.job.manage');
+      await trx
+        .updateTable('inspection.inspection_jobs')
+        .set({ lock_device_id: null, lock_expires_at: null, updated_at: sql`now()`, version: sql`version + 1` })
+        .where('id', '=', jobId)
+        .execute();
+      await this.audit.record(trx, {
+        actorUserId: actor.userId,
+        action: 'inspection_job.lease_released',
+        entityType: 'inspection_job',
+        entityId: jobId,
+        before: { lock_device_id: job.lock_device_id },
+        meta,
+      });
+    });
+    return this.getView(jobId);
+  }
+
+  async list(actor: Actor, q: z.infer<typeof jobListQuery>): Promise<InspectionJobView[]> {
+    const scope = this.authz.cityScope(actor, 'inspection.job.read');
+    if (scope !== 'all' && scope.length === 0) throw Errors.forbidden();
+    let query = this.viewQuery();
+    if (scope !== 'all') query = query.where('j.city_id', 'in', scope);
+    if (q.status) query = query.where('j.status', '=', q.status);
+    if (q.assignee === 'me') query = query.where('j.assignee_id', '=', actor.userId);
+    else if (q.assignee === 'unassigned') query = query.where('j.assignee_id', 'is', null);
+    else if (q.assignee) query = query.where('j.assignee_id', '=', q.assignee);
+    const rows = await query.orderBy('j.scheduled_start').limit(q.limit).execute();
+    return rows.map((r) => this.toView(r));
+  }
+
+  async listInspectors(actor: Actor): Promise<InspectorView[]> {
+    if (!this.authz.hasAnywhere(actor, 'inspection.job.manage')) throw Errors.forbidden();
+    const rows = await this.db
+      .selectFrom('identity.role_assignments as ra')
+      .innerJoin('identity.roles as r', 'r.id', 'ra.role_id')
+      .innerJoin('identity.users as u', 'u.id', 'ra.user_id')
+      .select(['u.id', 'u.name', 'u.phone_e164'])
+      .distinct()
+      .where('r.code', 'in', INSPECTOR_ROLES)
+      .where('ra.revoked_at', 'is', null)
+      .where('u.status', '=', 'active')
+      .orderBy('u.name')
+      .execute();
+    return rows.map((r) => ({ id: r.id, name: r.name, phone_masked: maskPhone(r.phone_e164) }));
+  }
+
+  async getView(jobId: string): Promise<InspectionJobView> {
+    const row = await this.viewQuery().where('j.id', '=', jobId).executeTakeFirst();
+    if (!row) throw Errors.notFound('Inspection job');
+    return this.toView(row);
+  }
+
+  async evaluationForCase(actor: Actor, caseId: string) {
+    const c = await this.db.selectFrom('acquisition.acquisition_cases').select('city_id').where('id', '=', caseId).executeTakeFirst();
+    if (!c || !this.authz.can(actor, 'inspection.job.read', { cityId: c.city_id })) throw Errors.notFound('Case');
+    return this.forCase(this.db, caseId);
+  }
+
+  /** Latest job + report for a case (shown on the case page). */
+  async forCase(db: DbOrTrx, caseId: string) {
+    const job = await this.viewQuery(db).where('j.case_id', '=', caseId).orderBy('j.created_at', 'desc').limit(1).executeTakeFirst();
+    const report = await db
+      .selectFrom('inspection.inspection_reports')
+      .select(['id', 'overall_score', 'retail_eligible', 'red_flags', 'version', 'generated_at'])
+      .where('case_id', '=', caseId)
+      .where('superseded_by', 'is', null)
+      .orderBy('version', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return {
+      job: job ? this.toView(job) : null,
+      report: report
+        ? { id: report.id, overall_score: report.overall_score, retail_eligible: report.retail_eligible, red_flags: report.red_flags, version: report.version, generated_at: report.generated_at.toISOString() }
+        : null,
+    };
+  }
+
+  // ------------------------------------------------------------------ helpers
+  private async getScoped(trx: Trx, actor: Actor, jobId: string, permission: 'inspection.job.manage' | 'inspection.job.read') {
+    const job = await trx.selectFrom('inspection.inspection_jobs').selectAll().where('id', '=', jobId).forUpdate().executeTakeFirst();
+    if (!job || !this.authz.can(actor, 'inspection.job.read', { cityId: job.city_id })) throw Errors.notFound('Inspection job');
+    this.authz.require(actor, permission, { cityId: job.city_id });
+    return job;
+  }
+
+  private async assertInspector(db: DbOrTrx, userId: string): Promise<void> {
+    const ok = await db
+      .selectFrom('identity.role_assignments as ra')
+      .innerJoin('identity.roles as r', 'r.id', 'ra.role_id')
+      .innerJoin('identity.users as u', 'u.id', 'ra.user_id')
+      .select('ra.id')
+      .where('ra.user_id', '=', userId)
+      .where('r.code', 'in', INSPECTOR_ROLES)
+      .where('ra.revoked_at', 'is', null)
+      .where('u.status', '=', 'active')
+      .executeTakeFirst();
+    if (!ok) throw Errors.validation('Jobs can only be assigned to an active inspector');
+  }
+
+  private viewQuery(db: DbOrTrx = this.db) {
+    return db
+      .selectFrom('inspection.inspection_jobs as j')
+      .innerJoin('vehicle.vehicles as v', 'v.id', 'j.vehicle_id')
+      .innerJoin('vehicle.cities as ct', 'ct.id', 'j.city_id')
+      .leftJoin('acquisition.acquisition_cases as c', 'c.id', 'j.case_id')
+      .leftJoin('identity.users as u', 'u.id', 'j.assignee_id')
+      .select([
+        'j.id',
+        'j.job_number',
+        'j.purpose',
+        'j.status',
+        'j.vehicle_id',
+        'j.case_id',
+        'j.address',
+        'j.scheduled_start',
+        'j.scheduled_end',
+        'j.assignee_id',
+        'j.lock_device_id',
+        'j.lock_expires_at',
+        'j.version',
+        'v.registration_normalized',
+        'ct.name as city',
+        'c.case_number',
+        'u.name as assignee_name',
+        sql<{ id: string; status: string } | null>`(select json_build_object('id', i.id, 'status', i.status)
+          from inspection.inspections i where i.job_id = j.id order by i.received_at desc limit 1)`.as('latest_inspection'),
+      ]);
+  }
+
+  private toView(r: {
+    id: string;
+    job_number: string;
+    purpose: string;
+    status: string;
+    vehicle_id: string;
+    case_id: string | null;
+    address: string;
+    scheduled_start: Date;
+    scheduled_end: Date;
+    assignee_id: string | null;
+    lock_device_id: string | null;
+    lock_expires_at: Date | null;
+    version: number;
+    registration_normalized: string | null;
+    city: string;
+    case_number: string | null;
+    assignee_name: string | null;
+    latest_inspection: { id: string; status: string } | null;
+  }): InspectionJobView {
+    return {
+      id: r.id,
+      job_number: r.job_number,
+      purpose: r.purpose,
+      status: r.status,
+      vehicle_id: r.vehicle_id,
+      registration: r.registration_normalized,
+      case_id: r.case_id,
+      case_number: r.case_number,
+      city: r.city,
+      address: r.address,
+      scheduled_start: r.scheduled_start.toISOString(),
+      scheduled_end: r.scheduled_end.toISOString(),
+      assignee_id: r.assignee_id,
+      assignee_name: r.assignee_name,
+      lock_device_id: r.lock_device_id,
+      lock_expires_at: r.lock_expires_at?.toISOString() ?? null,
+      latest_inspection: r.latest_inspection,
+      version: r.version,
+    };
+  }
+}

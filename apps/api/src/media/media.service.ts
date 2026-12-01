@@ -6,6 +6,7 @@ import type { MediaRow } from '../db/types';
 import { AppError, Errors } from '../common/errors';
 import type { Actor } from '../identity/actor';
 import { AuthzService } from '../identity/authz.service';
+import { OutboxService } from '../platform/outbox.service';
 import { STORAGE, type Storage } from './storage';
 
 const UPLOAD_TTL_SECONDS = 600;
@@ -22,6 +23,7 @@ export class MediaService {
     @Inject(DB) private readonly db: Db,
     @Inject(STORAGE) private readonly storage: Storage,
     private readonly authz: AuthzService,
+    private readonly outbox: OutboxService,
   ) {}
 
   async createSlot(actor: Actor, body: UploadSlotBody): Promise<UploadSlotResult> {
@@ -72,13 +74,24 @@ export class MediaService {
     if (stat.bytes !== row.bytes || (stat.sha256Hex !== null && stat.sha256Hex !== row.sha256)) {
       throw new AppError('UPLOAD_MISMATCH', 422, 'Uploaded file does not match the declared size or checksum. Upload it again.');
     }
-    const updated = await this.db
-      .updateTable('media.media_objects')
-      .set({ status: 'uploaded', uploaded_at: sql`now()`, version: sql`version + 1` })
-      .where('id', '=', mediaId)
-      .where('status', '=', 'pending')
-      .returningAll()
-      .executeTakeFirst();
+    const updated = await this.db.transaction().execute(async (trx) => {
+      const u = await trx
+        .updateTable('media.media_objects')
+        .set({ status: 'uploaded', uploaded_at: sql`now()`, version: sql`version + 1` })
+        .where('id', '=', mediaId)
+        .where('status', '=', 'pending')
+        .returningAll()
+        .executeTakeFirst();
+      if (u) {
+        await this.outbox.add(trx, {
+          aggregateType: 'media',
+          aggregateId: u.id,
+          eventType: 'media.uploaded',
+          payload: { media_id: u.id, context_type: u.owner_context_type, context_id: u.owner_context_id },
+        });
+      }
+      return u;
+    });
     return this.toView(updated ?? row);
   }
 

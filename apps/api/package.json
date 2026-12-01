@@ -12,6 +12,7 @@
     "start:worker": "node dist/worker.js",
     "db:migrate": "tsx src/scripts/migrate.ts",
     "db:seed-staff": "tsx src/scripts/seed-staff.ts",
+    "simulate:inspection": "tsx src/scripts/simulate-inspection.ts",
     "test": "vitest run"
   },
   "dependencies": {

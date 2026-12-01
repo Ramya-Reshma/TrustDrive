@@ -53,3 +53,21 @@ jobs:
         run: |
           pnpm --filter @trust-drive/api run build
           pnpm --filter @trust-drive/web run build
+
+  inspector-app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/inspector
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/inspector/package-lock.json
+      - run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Bundle for Android (catches Metro / import errors)
+        run: npx expo export --platform android --output-dir /tmp/expo-export

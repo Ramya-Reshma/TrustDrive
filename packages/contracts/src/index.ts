@@ -5,6 +5,8 @@
  */
 import { z } from 'zod';
 
+export * from './inspection';
+
 // ---------------------------------------------------------------- common
 export const ERROR_CODES = [
   'MALFORMED_REQUEST',
@@ -26,6 +28,13 @@ export const ERROR_CODES = [
   'RATE_LIMITED',
   'UPLOAD_INCOMPLETE',
   'UPLOAD_MISMATCH',
+  'DEVICE_NOT_APPROVED',
+  'JOB_NOT_ACTIVE',
+  'LEASE_HELD_BY_OTHER_DEVICE',
+  'ITEM_LOCKED',
+  'INSPECTION_INCOMPLETE',
+  'QC_LEASE_HELD',
+  'FOUR_EYES_VIOLATION',
   'INTERNAL',
   'UPSTREAM_UNAVAILABLE',
 ] as const;

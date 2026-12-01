@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { useSession } from '@/lib/session';
+import { Logo } from './logo';
 
 const tabs = [
   { href: '/', label: 'Home', icon: 'M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
@@ -21,11 +22,10 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col">
-      <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b border-line bg-white">
         <div className="flex h-14 items-center gap-3 px-4">
-          <Link href="/" className="flex items-center gap-2 font-bold tracking-tight">
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-500 text-sm text-white">TD</span>
-            <span>Trust Drive</span>
+          <Link href="/" className="flex items-center" aria-label="Trust Drive home">
+            <Logo className="h-10" />
           </Link>
           {isOps && <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Back office</span>}
           <nav className="ml-auto hidden items-center gap-1 text-sm md:flex">

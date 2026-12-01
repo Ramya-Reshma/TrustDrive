@@ -9,6 +9,9 @@ pg.types.setTypeParser(20, (v: string) => {
   return n;
 });
 
+// numeric → number. Only used for small decimals (weights, tread depth, scores, coordinates); money is bigint paise.
+pg.types.setTypeParser(1700, (v: string) => Number(v));
+
 export type Db = Kysely<Database>;
 export type Trx = Transaction<Database>;
 /** Either the root connection or a transaction: services accept both. */

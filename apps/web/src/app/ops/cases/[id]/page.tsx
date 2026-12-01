@@ -4,6 +4,7 @@ import type { OpsCaseDetail } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { EvaluationPanel } from '@/components/evaluation-panel';
 import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -137,6 +138,16 @@ export default function OpsCaseDetailPage() {
         </Card>
       )}
       {error && <Alert>{error}</Alert>}
+
+      {me?.permissions.includes('inspection.job.read') && (
+        <EvaluationPanel
+          caseId={c.id}
+          caseStatus={c.status}
+          caseVersion={c.version}
+          canManage={me.permissions.includes('inspection.job.manage') && me.permissions.includes('acquisition.case.manage')}
+          onChanged={load}
+        />
+      )}
 
       <Card className="space-y-2">
         <h2 className="font-semibold">Submissions ({c.submission_list.length})</h2>

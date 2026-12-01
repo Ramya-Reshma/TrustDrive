@@ -4,7 +4,7 @@
   "description": "Buy and sell inspected used cars",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f6f8fb",
-  "theme_color": "#1f6fe5",
+  "background_color": "#ffffff",
+  "theme_color": "#1f9d3a",
   "icons": []
 }

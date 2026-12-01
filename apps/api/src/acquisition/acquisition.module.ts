@@ -98,6 +98,7 @@ export class OpsCasesController {
   imports: [CatalogModule, VehicleModule],
   controllers: [SellRequestsController, OpsCasesController],
   providers: [CasesService],
+  exports: [CasesService],
 })
 export class AcquisitionModule implements OnModuleInit {
   constructor(

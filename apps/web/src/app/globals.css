@@ -1,35 +1,31 @@
 @import "tailwindcss";
 
+/*
+ * Brand colours taken from the Trust Drive logo: green (car outline, "DRIVE", check mark),
+ * near-black ("TRUST") and white. Light theme only for now, so the logo (black lettering) always
+ * sits on white.
+ */
 @theme {
-  --color-brand-50: #eef6ff;
-  --color-brand-100: #d9eaff;
-  --color-brand-500: #1f6fe5;
-  --color-brand-600: #155bc4;
-  --color-brand-700: #124a9e;
-  --color-ink: #0f172a;
-  --color-muted: #64748b;
-  --color-line: #e2e8f0;
+  --color-brand-50: #edfaf0;
+  --color-brand-100: #d3f2da;
+  --color-brand-200: #a9e5b6;
+  --color-brand-500: #1f9d3a; /* primary green */
+  --color-brand-600: #17842f; /* hover / pressed */
+  --color-brand-700: #0f6624; /* deep green for text on light green */
+  --color-brand-900: #083d16;
+  --color-ink: #111111; /* logo black */
+  --color-muted: #5b6470;
+  --color-line: #e3e7eb;
   --color-surface: #ffffff;
-  --color-canvas: #f6f8fb;
+  --color-canvas: #f5f7f5;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-ink: #e5e7eb;
-    --color-muted: #94a3b8;
-    --color-line: #263142;
-    --color-surface: #111827;
-    --color-canvas: #0b1220;
-    --color-brand-50: #0f2342;
-    --color-brand-100: #15305a;
-  }
 }
 
 html,
 body {
   background: var(--color-canvas);
   color: var(--color-ink);
+  color-scheme: light;
 }
 
 /* Bottom navigation clears the iPhone home indicator. */

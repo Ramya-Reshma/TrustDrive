@@ -8,6 +8,7 @@ import { Public, RequestIdMiddleware } from './common/request-context';
 import { DB, type Db } from './db/database';
 import { AuthGuard } from './identity/auth.guard';
 import { IdentityModule } from './identity/identity.module';
+import { InspectionModule } from './inspection/inspection.module';
 import { MediaModule } from './media/media.module';
 import { NotifyModule } from './notify/notify.module';
 import { OpsModule } from './ops/ops.module';
@@ -34,7 +35,7 @@ export class HealthController {
 }
 
 @Module({
-  imports: [PlatformModule, IdentityModule, NotifyModule, MediaModule, OpsModule, CatalogModule, VehicleModule, AcquisitionModule],
+  imports: [PlatformModule, IdentityModule, NotifyModule, MediaModule, OpsModule, CatalogModule, VehicleModule, AcquisitionModule, InspectionModule],
   controllers: [HealthController],
   providers: [
     { provide: APP_GUARD, useExisting: AuthGuard },
