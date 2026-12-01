@@ -27,11 +27,11 @@ export function formatINR(paise: Paise): string {
   return `${negative ? '-' : ''}₹${grouped}${rem ? `.${String(rem).padStart(2, '0')}` : ''}`;
 }
 
-/** Short form used on cards: 840000 rupees → "8.40 Lakh", 15000000 → "1.50 Crore". */
+/** Short form used on cards: 840000 rupees → "₹8.40 Lakh", 15000000 → "₹1.50 Crore". */
 export function formatLakh(paise: Paise): string {
   const rupees = paise / 100;
-  if (rupees >= 1_00_00_000) return `${(rupees / 1_00_00_000).toFixed(2)} Crore`;
-  if (rupees >= 1_00_000) return `${(rupees / 1_00_000).toFixed(2)} Lakh`;
+  if (rupees >= 1_00_00_000) return `₹${(rupees / 1_00_00_000).toFixed(2)} Crore`;
+  if (rupees >= 1_00_000) return `₹${(rupees / 1_00_000).toFixed(2)} Lakh`;
   return formatINR(paise);
 }
 

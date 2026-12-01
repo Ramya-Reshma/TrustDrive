@@ -96,6 +96,63 @@ export class JobsService {
     }
   }
 
+  /**
+   * Certification inspection of a car in Trust Drive stock (after refurbishment), at its hub.
+   * Its approved report is what the retail listing shows (docs/architecture/03 §8).
+   */
+  async createCertificationJob(actor: Actor, unitId: string, body: { scheduled_start: string; assignee_id?: string }, meta: RequestMeta) {
+    const start = new Date(body.scheduled_start);
+    try {
+      const jobId = await this.db.transaction().execute(async (trx) => {
+        const unit = await trx
+          .selectFrom('inventory.inventory_units as u')
+          .innerJoin('vehicle.hubs as h', 'h.id', 'u.hub_id')
+          .select(['u.id', 'u.vehicle_id', 'u.status', 'u.unit_number', 'h.city_id', 'h.name as hub_name', 'h.address'])
+          .where('u.id', '=', unitId)
+          .executeTakeFirst();
+        if (!unit) throw Errors.notFound('Stock unit');
+        this.authz.require(actor, 'inspection.job.manage', { cityId: unit.city_id });
+        if (!['received', 'refurbishing', 'ready'].includes(unit.status)) throw Errors.invalidTransition(unit.status, 'certify');
+        if (body.assignee_id) await this.assertInspector(trx, body.assignee_id);
+        const n = (await sql<{ n: string }>`select platform.next_number('INSP') as n`.execute(trx)).rows[0]!.n;
+        const status = body.assignee_id ? 'assigned' : 'unassigned';
+        const job = await trx
+          .insertInto('inspection.inspection_jobs')
+          .values({
+            job_number: n,
+            purpose: 'certification',
+            vehicle_id: unit.vehicle_id,
+            case_id: null,
+            inventory_unit_id: unit.id,
+            city_id: unit.city_id,
+            address: unit.address ?? `${unit.hub_name} (Trust Drive hub)`,
+            scheduled_start: start,
+            scheduled_end: new Date(start.getTime() + DEFAULT_WINDOW_MINUTES * 60_000),
+            assignee_id: body.assignee_id ?? null,
+            status,
+            created_by: actor.userId,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        await this.transitions.recordInitial(trx, inspectionJobMachine.name, job.id, status, actor.userId);
+        await this.outbox.add(trx, {
+          aggregateType: 'inspection_job',
+          aggregateId: job.id,
+          eventType: 'inspection_job.created',
+          payload: { job_id: job.id, inventory_unit_id: unitId, assignee_id: body.assignee_id ?? null },
+        });
+        await this.audit.record(trx, { actorUserId: actor.userId, action: 'inspection_job.created', entityType: 'inspection_job', entityId: job.id, after: { inventory_unit_id: unitId, purpose: 'certification' }, meta });
+        return job.id;
+      });
+      return this.getView(jobId);
+    } catch (err) {
+      if (isUniqueViolation(err, 'inspection_jobs_active_unit_uq')) {
+        throw new AppError('INVALID_TRANSITION', 409, 'This car already has an active certification inspection');
+      }
+      throw err;
+    }
+  }
+
   async assign(actor: Actor, jobId: string, input: { version: number; inspector_id: string }, meta: RequestMeta) {
     await this.db.transaction().execute(async (trx) => {
       const job = await this.getScoped(trx, actor, jobId, 'inspection.job.manage');

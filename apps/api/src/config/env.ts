@@ -28,6 +28,13 @@ const schema = z.object({
   MSG91_AUTH_KEY: z.string().optional(),
   MSG91_OTP_TEMPLATE_ID: z.string().optional(),
   WHATSAPP_DRIVER: z.enum(['console']).default('console'),
+  /** simulated: local test payments (refused in production). razorpay: real gateway (test or live keys). */
+  PAYMENT_PROVIDER: z.enum(['simulated', 'razorpay']).default('simulated'),
+  RAZORPAY_KEY_ID: z.string().optional(),
+  RAZORPAY_KEY_SECRET: z.string().optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  /** Base URL for published (public bucket) photos, e.g. the CDN in front of R2. Defaults to the local dev route. */
+  PUBLIC_MEDIA_BASE_URL: z.string().url().optional(),
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('.storage'),
   STORAGE_SIGNING_SECRET: z.string().min(16),
@@ -51,6 +58,10 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const isProduction = cfg.NODE_ENV === 'production';
   if (isProduction && cfg.STORAGE_DRIVER === 'local') throw new Error('STORAGE_DRIVER=local is not allowed in production');
   if (isProduction && cfg.SMS_DRIVER === 'console') throw new Error('SMS_DRIVER=console is not allowed in production');
+  if (isProduction && cfg.PAYMENT_PROVIDER === 'simulated') throw new Error('PAYMENT_PROVIDER=simulated is not allowed in production');
+  if (cfg.PAYMENT_PROVIDER === 'razorpay' && (!cfg.RAZORPAY_KEY_ID || !cfg.RAZORPAY_KEY_SECRET || !cfg.RAZORPAY_WEBHOOK_SECRET)) {
+    throw new Error('RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET are required for PAYMENT_PROVIDER=razorpay');
+  }
   return { ...cfg, otpDevEcho: !isProduction && cfg.OTP_DEV_ECHO === true, isProduction };
 }
 

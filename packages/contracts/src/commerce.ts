@@ -1,0 +1,170 @@
+/** Phase 4 contracts: certification jobs, listings, search, wishlist, test drives, reservations, payments, sales. */
+import { z } from 'zod';
+
+const uuid = z.string().uuid();
+const version = z.number().int().min(1);
+const paise = z.number().int().min(1).max(100_00_00_000_00);
+const isoTime = z.string().datetime({ offset: true });
+
+// ---------------------------------------------------------------- certification inspection (stock car)
+export const createCertificationJobBody = z
+  .object({ scheduled_start: isoTime, assignee_id: uuid.optional() })
+  .strict();
+
+// ---------------------------------------------------------------- listings (back office)
+export const createListingBody = z
+  .object({
+    inventory_unit_id: uuid,
+    price_paise: paise,
+    highlights: z.array(z.string().trim().min(2).max(80)).max(6).default([]),
+  })
+  .strict();
+export const publishListingBody = z
+  .object({
+    version,
+    /** Media ids (approved inspection photos) in display order. */
+    photo_media_ids: z.array(uuid).min(4).max(30),
+    /** Staff confirm number plates are not readable in the chosen photos (automatic blurring arrives later). */
+    plates_checked: z.literal(true),
+  })
+  .strict();
+export const changePriceBody = z.object({ version, price_paise: paise, reason: z.string().trim().min(3).max(300) }).strict();
+export const withdrawListingBody = z.object({ version, reason: z.string().trim().min(3).max(300) }).strict();
+
+export interface ListingAdminView {
+  id: string;
+  listing_number: string;
+  slug: string;
+  title: string;
+  status: string;
+  vehicle_id: string;
+  inventory_unit_id: string | null;
+  price_paise: number;
+  photos: { media_id: string; url: string; label: string | null }[];
+  candidate_photos: { media_id: string; label: string }[];
+  report_id: string;
+  published_at: string | null;
+  version: number;
+}
+
+// ---------------------------------------------------------------- public search & detail
+export const listingSearchQuery = z.object({
+  city: z.string().max(60).optional(),
+  make: z.string().max(60).optional(),
+  fuel: z.string().max(20).optional(),
+  transmission: z.enum(['manual', 'automatic']).optional(),
+  price_min: z.coerce.number().int().min(0).optional(),
+  price_max: z.coerce.number().int().min(0).optional(),
+  sort: z.enum(['newest', 'price_asc', 'price_desc', 'km_asc', 'year_desc']).default('newest'),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  offset: z.coerce.number().int().min(0).max(5000).default(0),
+});
+
+export interface ListingCard {
+  id: string;
+  slug: string;
+  title: string;
+  price_paise: number;
+  year: number | null;
+  km: number | null;
+  fuel: string | null;
+  transmission: string | null;
+  city: string;
+  hub: string | null;
+  score: number;
+  status: 'published' | 'reserved';
+  cover_url: string | null;
+  highlights: string[];
+}
+
+export interface ListingDetail extends ListingCard {
+  registration_masked: string | null;
+  photos: { url: string; label: string | null }[];
+  report: {
+    version: number;
+    overall_score: number;
+    sections: { code: string; label: string; score: number }[];
+    red_flags: string[];
+    tyres: { position: string; tread_mm: number }[];
+    damages: { panel: string; type: string; severity: number }[];
+    inspected_at: string;
+  };
+  hub_id: string | null;
+  in_wishlist: boolean;
+}
+
+export const enquiryBody = z.object({ message: z.string().trim().min(5).max(1000) }).strict();
+
+// ---------------------------------------------------------------- test drives
+export const bookTestDriveBody = z.object({ slot_start: isoTime }).strict();
+export const testDriveCommandBody = z.object({ version, reason: z.string().trim().max(300).optional() }).strict();
+
+export interface TestDriveView {
+  id: string;
+  listing_id: string;
+  listing_title: string;
+  listing_slug: string;
+  customer_phone_masked: string;
+  hub: string | null;
+  slot_start: string;
+  slot_end: string;
+  status: string;
+  version: number;
+}
+
+// ---------------------------------------------------------------- reservations & payments
+export const reserveBody = z.object({}).strict();
+
+export interface CheckoutView {
+  payment_id: string;
+  provider: 'razorpay' | 'simulated';
+  provider_order_id: string;
+  amount_paise: number;
+  currency: 'INR';
+  /** Razorpay only: public key id for Checkout. */
+  key_id?: string;
+}
+
+export interface ReservationView {
+  id: string;
+  reservation_number: string;
+  listing_id: string;
+  listing_title: string;
+  listing_slug: string;
+  price_snapshot_paise: number;
+  deposit_paise: number;
+  status: string;
+  hold_expires_at: string;
+  checkout: CheckoutView | null;
+  created_at: string;
+  version: number;
+}
+
+export const razorpayCheckoutResultBody = z
+  .object({ razorpay_order_id: z.string().min(5).max(64), razorpay_payment_id: z.string().min(5).max(64), razorpay_signature: z.string().regex(/^[a-f0-9]{64}$/) })
+  .strict();
+export const cancelReservationBody = z.object({ reason: z.string().trim().max(300).optional() }).strict();
+
+// ---------------------------------------------------------------- sale orders
+export const createSaleOrderBody = z.object({ reservation_id: uuid }).strict();
+export const recordPaymentBody = z
+  .object({ amount_paise: paise, bank_reference: z.string().trim().min(6).max(40) })
+  .strict();
+export const deliverBody = z.object({ version, delivery_km: z.number().int().min(0).max(2_000_000) }).strict();
+
+export interface SaleOrderView {
+  id: string;
+  so_number: string;
+  listing_id: string;
+  listing_title: string;
+  vehicle_id: string;
+  registration: string | null;
+  buyer_phone_masked: string;
+  agreed_price_paise: number;
+  paid_paise: number;
+  balance_paise: number;
+  status: string;
+  payments: { id: string; purpose: string; provider: string; amount_paise: number; status: string; reference: string | null }[];
+  delivered_at: string | null;
+  version: number;
+}

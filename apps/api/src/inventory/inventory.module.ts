@@ -89,7 +89,7 @@ export class InventoryController {
   }
 
   @RequirePermission('inventory.manage')
-  @Post(':id/:event')
+  @Post(':id/actions/:event')
   @HttpCode(200)
   async transition(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Param('event') event: string, @Body(zp(inventoryCommandBody)) b: { version: number }, @Meta() m: RequestMeta) {
     const map: Record<string, 'start_refurb' | 'mark_ready' | 'reopen_refurb'> = { 'start-refurb': 'start_refurb', 'mark-ready': 'mark_ready', 'reopen-refurb': 'reopen_refurb' };

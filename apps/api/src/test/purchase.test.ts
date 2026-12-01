@@ -190,7 +190,7 @@ describe('valuation, routing, direct purchase, ledger (Phase 3)', () => {
     const stock = await ops.auth(t.http.get('/v1/ops/inventory')).expect(200);
     const unit = stock.body.data.find((u: { vehicle_id: string }) => u.vehicle_id === ec.vehicleId);
     expect(unit).toMatchObject({ status: 'received', cost_paise: 61250000 });
-    const ready = await ops.auth(t.http.post(`/v1/ops/inventory/${unit.id}/mark-ready`)).send({ version: unit.version }).expect(200);
+    const ready = await ops.auth(t.http.post(`/v1/ops/inventory/${unit.id}/actions/mark-ready`)).send({ version: unit.version }).expect(200);
     expect(ready.body.data.status).toBe('ready');
 
     // Ledger integrity: every entry balances.

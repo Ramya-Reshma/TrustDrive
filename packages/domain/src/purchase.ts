@@ -67,7 +67,10 @@ export const expenseMachine = defineMachine<'submitted' | 'approved' | 'rejected
 
 export const INVENTORY_UNIT_STATES = ['received', 'refurbishing', 'ready', 'listed', 'reserved', 'sold', 'closed'] as const;
 export type InventoryUnitStatus = (typeof INVENTORY_UNIT_STATES)[number];
-export const inventoryUnitMachine = defineMachine<InventoryUnitStatus, 'start_refurb' | 'mark_ready' | 'reopen_refurb'>({
+export const inventoryUnitMachine = defineMachine<
+  InventoryUnitStatus,
+  'start_refurb' | 'mark_ready' | 'reopen_refurb' | 'list' | 'unlist' | 'reserve' | 'release' | 'sell'
+>({
   name: 'inventory_unit',
   initial: 'received',
   states: INVENTORY_UNIT_STATES,
@@ -76,6 +79,12 @@ export const inventoryUnitMachine = defineMachine<InventoryUnitStatus, 'start_re
     { from: 'received', event: 'start_refurb', to: 'refurbishing', permission: 'inventory.manage' },
     { from: ['received', 'refurbishing'], event: 'mark_ready', to: 'ready', permission: 'inventory.manage' },
     { from: 'ready', event: 'reopen_refurb', to: 'refurbishing', permission: 'inventory.manage' },
+    // driven by the listing / reservation / sale workflows
+    { from: 'ready', event: 'list', to: 'listed' },
+    { from: 'listed', event: 'unlist', to: 'ready' },
+    { from: 'listed', event: 'reserve', to: 'reserved' },
+    { from: 'reserved', event: 'release', to: 'listed' },
+    { from: 'reserved', event: 'sell', to: 'sold' },
   ],
 });
 

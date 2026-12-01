@@ -4,9 +4,10 @@ A mobile-first used-car marketplace and vehicle acquisition platform for India: 
 Trust Drive inspects them, and each car is routed to the right channel (direct purchase, dealer auction,
 owner listing or trade marketplace).
 
-> **Status: Phases 0–3 implemented**: foundations, seller intake, inspection & QC, and
-> valuation → routing → direct purchase → stock, with a double-entry ledger.
-> Inspection, valuation/routing, marketplace, payments and the ledger follow the roadmap in
+> **Status: Phases 0–4 implemented**: foundations, seller intake, inspection & QC,
+> valuation → routing → direct purchase → stock with a double-entry ledger, and the retail marketplace
+> (certified listings, test drives, reservations with payments, sale and delivery).
+> Dealer auctions, owner listings and the trade marketplace follow the roadmap in
 > [docs/architecture/10-roadmap-risks-decisions.md](docs/architecture/10-roadmap-risks-decisions.md).
 
 ## What works today
@@ -23,9 +24,12 @@ owner listing or trade marketplace).
 | **Valuation & routing (Phase 3)** | Vehicle details; valuation from a retail estimate plus refurbishment computed from the inspection (QC adjustments included); versioned routing rules with eligibility + reasons; admin route decision (override needs a reason) |
 | **Direct purchase (Phase 3)** | Offers with approval above the maximum price or ₹15 L (approver ≠ creator), validity window and automatic expiry; seller accepts with a step-up OTP bound to that offer, rejects or counters; purchase order with document checklist (verifier ≠ uploader, lender NOC when there is a loan), payouts to seller and lender, handover → stock unit, ownership transfer, case completed; cancellation reverses the ledger |
 | **Finance (Phase 3)** | Double-entry, append-only ledger (DB-enforced balance and immutability, reversals only); expenses and payouts with maker-checker; vehicle P&L; refurbishment capitalised into the car's cost. **No GST lines yet**: pending a chartered accountant's confirmation (decision D2) |
-| **Web** | Next.js mobile-first site in the Trust Drive brand (green / black / white): home, login + MFA, sell, account; back office: leads, inspection scheduling, jobs board, QC queue and review |
+| **Marketplace (Phase 4)** | Certification inspection of stock; listings (photos copied to a public bucket, plates check, price history, withdraw); one sales channel per car (DB lock); public search with filters/sort, car page with gallery, EMI, inspection report; wishlist, enquiries; hub test drives with DB-enforced no double booking |
+| **Reservations & payments (Phase 4)** | ₹10,000 refundable deposit with a 30-minute hold and one live reservation per car; Razorpay (Orders, Checkout signature, signed webhooks with replay protection) or a simulated gateway in development; reconciliation + hold expiry job; automatic refund of late or cancelled payments |
+| **Sale (Phase 4)** | Sale order from a paid reservation, balance by bank transfer (finance, unique UTR), delivery → revenue, cost of sale, ownership to the buyer, listing and stock sold, channel lock released |
+| **Web** | Next.js mobile-first site in the Trust Drive brand (green / black / white): home, buy (search), car page, reservation checkout, login + MFA, sell, account (reservations, test drives, wishlist); back office: leads, inspection scheduling, jobs board, QC queue and review, stock, listings, test drives, sales, finance |
 | **Inspector app** | Expo: OTP login, device approval, jobs list, guided in-app camera, checklist, tyres, offline SQLite store with mutation + photo upload queue (see `apps/inspector/README.md`; type-checked and bundled, **not yet run on a device**) |
-| **Tests** | 55 API integration tests against real PostgreSQL + 28 domain unit tests (concurrency, idempotency, permissions, append-only enforcement, MFA replay, uploads, offline sync, QC loop, offer expiry, four-eyes rules, ledger balance and reversal) |
+| **Tests** | 59 API integration tests against real PostgreSQL + 32 domain unit tests (concurrency, idempotency, permissions, append-only enforcement, MFA replay, uploads, offline sync, QC loop, offer expiry, four-eyes rules, ledger balance and reversal, slot clashes, reservation races, webhook signatures and replays, late-payment refunds, full sale P&L) |
 
 ### Brand
 
@@ -78,6 +82,18 @@ pnpm --filter @trust-drive/api run simulate:inspection -- --phone 9000000003 --m
 ```
 
 The inspection then appears in **Back office → QC queue**.
+
+**Try the marketplace:** put a demo car straight into stock (development only), then certify and list it from
+the back office:
+
+```bash
+pnpm --filter @trust-drive/api run seed:demo-stock -- --reg KA03NB7316 --year 2022 --model creta
+```
+
+Back office → **Stock → Certify**, assign the inspector under **Inspections**, run the simulator above, approve
+in **QC**, then **Stock → Create listing** → choose photos → **Publish**. The car appears under **Buy**; reserve
+it and pay with the test gateway (`PAYMENT_PROVIDER=simulated`, no real money). Then **Sales → Start sale**;
+a user with the `finance` role records the balance, and ops marks it delivered.
 
 ### Tests
 

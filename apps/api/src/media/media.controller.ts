@@ -70,6 +70,17 @@ export class DevStorageController {
     return { ok: true };
   }
 
+  /** Public bucket (published listing photos): no signature, like a CDN. */
+  @Public()
+  @Get('public/:key')
+  getPublic(@Param('key') key: string, @Res() res: Response) {
+    const s = this.local();
+    const path = s.pathFor('public', key);
+    if (!existsSync(path)) throw Errors.notFound('Object');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    createReadStream(path).pipe(res);
+  }
+
   @Public()
   @Get(':key')
   get(@Param('key') key: string, @Query() q: Record<string, string>, @Res() res: Response) {

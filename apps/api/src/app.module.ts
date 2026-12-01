@@ -3,6 +3,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { sql } from 'kysely';
 import { AcquisitionModule } from './acquisition/acquisition.module';
 import { CatalogModule } from './catalog/catalog.module';
+import { CommerceModule } from './commerce/commerce.module';
 import { AllExceptionsFilter } from './common/http-exception.filter';
 import { Public, RequestIdMiddleware } from './common/request-context';
 import { DB, type Db } from './db/database';
@@ -11,6 +12,7 @@ import { FinanceModule } from './finance/finance.module';
 import { IdentityModule } from './identity/identity.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { InspectionModule } from './inspection/inspection.module';
+import { ListingModule } from './listing/listing.module';
 import { MediaModule } from './media/media.module';
 import { NotifyModule } from './notify/notify.module';
 import { OpsModule } from './ops/ops.module';
@@ -49,6 +51,8 @@ export class HealthController {
     AcquisitionModule,
     InspectionModule,
     InventoryModule,
+    ListingModule,
+    CommerceModule,
   ],
   controllers: [HealthController],
   providers: [

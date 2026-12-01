@@ -10,6 +10,7 @@ import { NestFactory } from '@nestjs/core';
 import PgBoss from 'pg-boss';
 import { OffersService } from './acquisition/offers.service';
 import { AppModule } from './app.module';
+import { ReservationsService } from './commerce/reservations.service';
 import { loadRootEnv, readConfig } from './config/env';
 import { DB, type Db } from './db/database';
 import { NotifyService } from './notify/notify.module';
@@ -43,6 +44,14 @@ async function main() {
   await boss.work('offers.expire', async () => {
     const n = await offers.expireDue();
     if (n) logger.log(`Expired ${n} purchase offer(s)`);
+  });
+
+  // Every minute: match open gateway orders (lost webhooks), lapse unpaid reservation holds, retry refunds.
+  const reservations = app.get(ReservationsService);
+  await boss.schedule('payments.reconcile', '* * * * *');
+  await boss.work('payments.reconcile', async () => {
+    const r = await reservations.reconcileAndExpire();
+    if (r.captured || r.expired || r.refunds) logger.log(`Payments: ${r.captured} matched, ${r.expired} hold(s) lapsed, ${r.refunds} refund retry(ies)`);
   });
 
   let running = true;

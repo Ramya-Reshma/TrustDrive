@@ -19,6 +19,8 @@ export async function createApp(options: { logger?: false } = {}): Promise<INest
   app.use(cookieParser());
   // Local dev storage receives raw file bytes; everything else is JSON (1 MB cap).
   app.use('/v1/dev-storage', express.raw({ type: () => true, limit: '210mb' }));
+  // Payment webhooks are verified against the exact bytes received, so keep them raw.
+  app.use('/v1/webhooks', express.raw({ type: () => true, limit: '1mb' }));
   app.use(express.json({ limit: '1mb' }));
   app.use((_req: express.Request, res: express.Response, next: express.NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');

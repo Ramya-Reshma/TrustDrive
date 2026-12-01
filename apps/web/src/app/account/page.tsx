@@ -1,10 +1,11 @@
 'use client';
 
-import type { SellerCaseView, SellerOfferView } from '@trust-drive/contracts';
+import type { ListingCard, ReservationView, SellerCaseView, SellerOfferView, TestDriveView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { CarCard } from '@/components/car-card';
 import { Button, Card, Spinner, StatusBadge } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -14,12 +15,18 @@ export default function AccountPage() {
   const { me, loading, logout } = useSession();
   const [requests, setRequests] = useState<SellerCaseView[] | null>(null);
   const [offers, setOffers] = useState<SellerOfferView[]>([]);
+  const [reservations, setReservations] = useState<ReservationView[]>([]);
+  const [drives, setDrives] = useState<TestDriveView[]>([]);
+  const [wishlist, setWishlist] = useState<ListingCard[]>([]);
 
   useEffect(() => {
     if (!loading && !me) router.replace('/login?next=/account');
     if (me) {
       api<{ data: SellerCaseView[] }>('/me/sell-requests').then((r) => setRequests(r.data)).catch(() => setRequests([]));
       api<{ data: SellerOfferView[] }>('/me/offers').then((r) => setOffers(r.data)).catch(() => setOffers([]));
+      api<{ data: ReservationView[] }>('/me/reservations').then((r) => setReservations(r.data)).catch(() => {});
+      api<{ data: TestDriveView[] }>('/me/test-drives').then((r) => setDrives(r.data)).catch(() => {});
+      api<{ data: ListingCard[] }>('/me/wishlist').then((r) => setWishlist(r.data)).catch(() => {});
     }
   }, [loading, me, router]);
 
@@ -43,6 +50,58 @@ export default function AccountPage() {
           Sign out
         </Button>
       </Card>
+
+      {reservations.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">My reservations</h2>
+          {reservations.map((r) => (
+            <Link key={r.id} href={`/reservations/${r.id}`}>
+              <Card className="flex items-center justify-between hover:border-brand-500">
+                <div>
+                  <p className="font-semibold">{r.listing_title}</p>
+                  <p className="text-xs text-muted">
+                    {r.reservation_number} · {formatINR(r.price_snapshot_paise)}
+                  </p>
+                </div>
+                <StatusBadge status={r.status} />
+              </Card>
+            </Link>
+          ))}
+        </section>
+      )}
+
+      {drives.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Test drives</h2>
+          {drives.map((d) => (
+            <Card key={d.id} className="flex items-center justify-between">
+              <div>
+                <Link href={`/cars/${d.listing_slug}`} className="font-semibold text-brand-700">
+                  {d.listing_title}
+                </Link>
+                <p className="text-xs text-muted">
+                  {new Date(d.slot_start).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}
+                  {d.hub ? ` · ${d.hub}` : ''}
+                </p>
+              </div>
+              <StatusBadge status={d.status} />
+            </Card>
+          ))}
+        </section>
+      )}
+
+      {wishlist.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Wishlist</h2>
+          <ul className="grid gap-3">
+            {wishlist.map((c) => (
+              <li key={c.id}>
+                <CarCard car={c} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {offers.length > 0 && (
         <section className="space-y-2">

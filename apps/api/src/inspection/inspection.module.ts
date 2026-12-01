@@ -2,6 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, Inject, Module, OnModuleInit,
 import {
   assignJobBody,
   cancelJobBody,
+  createCertificationJobBody,
   createEvaluationJobBody,
   jobListQuery,
   qcDecisionBody,
@@ -38,6 +39,17 @@ export class OpsInspectionController {
     @Meta() m: RequestMeta,
   ) {
     return { data: await this.jobs.createEvaluationJob(a, caseId, b, m) };
+  }
+
+  @RequirePermission('inspection.job.manage')
+  @Post('inventory/:id/certification-jobs')
+  async createCertification(
+    @CurrentActor() a: Actor,
+    @Param('id', ParseUUIDPipe) unitId: string,
+    @Body(zp(createCertificationJobBody)) b: z.infer<typeof createCertificationJobBody>,
+    @Meta() m: RequestMeta,
+  ) {
+    return { data: await this.jobs.createCertificationJob(a, unitId, b, m) };
   }
 
   /** Latest evaluation job and current report for a case (case page). */

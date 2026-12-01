@@ -32,6 +32,12 @@ export const PERMISSIONS = [
   'acquisition.offer.approve',
   'acquisition.po.manage',
   'inventory.manage',
+  // listings & commerce
+  'listing.manage',
+  'listing.price.manage',
+  'commerce.test_drive.manage',
+  'commerce.sale.manage',
+  'commerce.payment.record',
   // finance
   'finance.ledger.read',
   'finance.expense.create',
@@ -101,6 +107,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'acquisition.po.manage',
     'inventory.manage',
     'finance.expense.create',
+    'listing.manage',
+    'commerce.test_drive.manage',
+    'commerce.sale.manage',
   ],
   pricing_manager: [
     'acquisition.case.read',
@@ -110,6 +119,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'acquisition.offer.manage',
     'acquisition.offer.approve',
     'vehicle.manage',
+    'listing.price.manage',
+    'listing.manage',
   ],
   admin: [
     'identity.staff.manage',
@@ -136,6 +147,10 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'inventory.manage',
     'finance.ledger.read',
     'finance.expense.create',
+    'listing.manage',
+    'listing.price.manage',
+    'commerce.test_drive.manage',
+    'commerce.sale.manage',
   ],
   finance: [
     'acquisition.case.read',
@@ -145,6 +160,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'finance.expense.approve',
     'finance.payout.manage',
     'finance.journal.adjust',
+    'commerce.payment.record',
   ],
   super_admin: [
     'identity.staff.manage',

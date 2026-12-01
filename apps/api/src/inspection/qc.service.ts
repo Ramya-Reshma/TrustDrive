@@ -402,6 +402,7 @@ export class QcService {
         purpose: 'reinspection',
         vehicle_id: old.vehicle_id,
         case_id: old.case_id,
+        inventory_unit_id: old.inventory_unit_id,
         city_id: old.city_id,
         template_code: old.template_code,
         address: old.address,

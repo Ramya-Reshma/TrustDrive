@@ -74,7 +74,7 @@ export class VehicleService {
    * Ownership: closes the current owner's open period and opens the new owner's period, in one
    * transaction. The exclusion constraint guarantees periods never overlap.
    */
-  async transferOwnership(trx: Trx, vehicleId: string, fromPartyId: string, toPartyId: string, source: 'purchase_order', sourceId: string, since: Date) {
+  async transferOwnership(trx: Trx, vehicleId: string, fromPartyId: string, toPartyId: string, source: 'purchase_order' | 'sale_order', sourceId: string, since: Date) {
     const open = await trx
       .selectFrom('vehicle.vehicle_ownerships')
       .select(['id', 'owner_party_id'])

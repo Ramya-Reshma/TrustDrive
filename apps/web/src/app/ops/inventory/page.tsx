@@ -3,8 +3,9 @@
 import type { InventoryUnitView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Spinner, StatusBadge } from '@/components/ui';
+import { Alert, Button, Card, Input, Spinner, StatusBadge } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
@@ -12,7 +13,12 @@ export default function InventoryPage() {
   const { me } = useSession();
   const [units, setUnits] = useState<InventoryUnitView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pricing, setPricing] = useState<{ unitId: string; rupees: string } | null>(null);
+  const router = useRouter();
   const canManage = !!me?.permissions.includes('inventory.manage');
+  const canCertify = !!me?.permissions.includes('inspection.job.manage');
+  const canList = !!me?.permissions.includes('listing.manage');
 
   const load = useCallback(async () => {
     try {
@@ -28,8 +34,32 @@ export default function InventoryPage() {
 
   async function act(u: InventoryUnitView, action: string) {
     try {
-      await api(`/ops/inventory/${u.id}/${action}`, { method: 'POST', json: { version: u.version } });
+      await api(`/ops/inventory/${u.id}/actions/${action}`, { method: 'POST', json: { version: u.version } });
       await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function certify(u: InventoryUnitView) {
+    setError(null);
+    try {
+      // Next full hour tomorrow at the hub; ops can reassign/reschedule from the inspections screen.
+      const start = new Date(Date.now() + 86_400_000);
+      start.setMinutes(0, 0, 0);
+      await api(`/ops/inventory/${u.id}/certification-jobs`, { method: 'POST', json: { scheduled_start: start.toISOString() } });
+      setNotice(`Certification inspection scheduled for ${u.registration}. Assign an inspector under Inspections.`);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function createListing() {
+    if (!pricing) return;
+    setError(null);
+    try {
+      const r = await api<{ data: { id: string } }>('/ops/listings', { method: 'POST', json: { inventory_unit_id: pricing.unitId, price_paise: Math.round(Number(pricing.rupees) * 100) } });
+      router.push(`/ops/listings/${r.data.id}`);
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -39,6 +69,7 @@ export default function InventoryPage() {
     <div className="space-y-3">
       <h1 className="text-xl font-bold">Stock</h1>
       {error && <Alert>{error}</Alert>}
+      {notice && <Alert kind="success">{notice}</Alert>}
       {units === null ? (
         <Spinner />
       ) : units.length === 0 ? (
@@ -63,12 +94,30 @@ export default function InventoryPage() {
                     </Button>
                   )}
                   {canManage && (u.status === 'received' || u.status === 'refurbishing') && <Button onClick={() => act(u, 'mark-ready')}>Ready for sale</Button>}
+                  {canCertify && ['received', 'refurbishing', 'ready'].includes(u.status) && (
+                    <Button variant="secondary" onClick={() => certify(u)}>
+                      Certify
+                    </Button>
+                  )}
+                  {canList && u.status === 'ready' && pricing?.unitId !== u.id && (
+                    <Button variant="secondary" onClick={() => setPricing({ unitId: u.id, rupees: '' })}>
+                      Create listing
+                    </Button>
+                  )}
                   {me?.permissions.includes('finance.ledger.read') && (
                     <Link href={`/ops/finance?vehicle=${u.vehicle_id}`} className="inline-flex min-h-11 items-center px-3 text-sm font-semibold text-brand-600">
                       Profit &amp; loss
                     </Link>
                   )}
                 </div>
+                {pricing?.unitId === u.id && (
+                  <div className="flex gap-2 pt-2">
+                    <Input inputMode="numeric" placeholder="Retail price in ₹" value={pricing.rupees} onChange={(e) => setPricing({ unitId: u.id, rupees: e.target.value.replace(/\D/g, '') })} aria-label="Retail price in rupees" />
+                    <Button onClick={createListing} disabled={!pricing.rupees}>
+                      Create
+                    </Button>
+                  </div>
+                )}
               </Card>
             </li>
           ))}

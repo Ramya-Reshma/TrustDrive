@@ -63,7 +63,7 @@ export function StatusBadge({ status }: { status: string }) {
       ? 'bg-brand-50 text-brand-700'
       : status === 'rejected' || status === 'closed_lost' || status === 'duplicate'
         ? 'bg-slate-100 text-slate-600'
-        : status === 'completed' || status === 'done'
+        : ['completed', 'done', 'published', 'confirmed', 'paid', 'delivered', 'sold'].includes(status)
           ? 'bg-emerald-50 text-emerald-700'
           : 'bg-amber-50 text-amber-700';
   return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{status.replace(/_/g, ' ')}</span>;

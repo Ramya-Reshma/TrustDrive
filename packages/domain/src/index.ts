@@ -5,3 +5,4 @@ export * from './money';
 export * from './permissions';
 export * from './inspection';
 export * from './purchase';
+export * from './commerce';

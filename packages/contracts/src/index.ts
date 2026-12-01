@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 export * from './inspection';
 export * from './purchase';
+export * from './commerce';
 
 // ---------------------------------------------------------------- common
 export const ERROR_CODES = [
@@ -40,6 +41,12 @@ export const ERROR_CODES = [
   'ROUTE_NOT_ELIGIBLE',
   'ROUTE_NOT_AVAILABLE',
   'LEDGER_UNBALANCED',
+  'SLOT_TAKEN',
+  'ALREADY_RESERVED',
+  'VEHICLE_CHANNEL_LOCKED',
+  'LISTING_NOT_ELIGIBLE',
+  'PAYMENT_FAILED',
+  'WEBHOOK_SIGNATURE_INVALID',
   'INTERNAL',
   'UPSTREAM_UNAVAILABLE',
 ] as const;

@@ -71,12 +71,31 @@ export async function evaluatedCase(t: TestApp, ops: Session, qc: Session, opts:
     .auth(t.http.post(`/v1/ops/cases/${caseId}/evaluation-jobs`))
     .send({ case_version: q.body.data.version, scheduled_start: new Date(Date.now() + 3600_000).toISOString(), address: '12 MG Road, Bengaluru', assignee_id: ins.session.userId })
     .expect(201);
+  await inspectAndApprove(t, qc, ins, job.body.data.id, registration);
+  const [c] = await migratorQuery<{ status: string; vehicle_id: string }>(`select status, vehicle_id from acquisition.acquisition_cases where id = $1`, [caseId]);
+  expect(c!.status).toBe('evaluated');
+  return { caseId, vehicleId: c!.vehicle_id, registration, seller };
+}
+
+/** Fills in the vehicle details routing needs (year etc.). */
+export async function setVehicleYear(t: TestApp, ops: Session, vehicleId: string, year: number) {
+  const v = await ops.auth(t.http.get(`/v1/ops/vehicles/${vehicleId}`)).expect(200);
+  const models = await t.http.get('/v1/public/catalog/makes/hyundai/models').expect(200);
+  const creta = models.body.data.find((m: { slug: string }) => m.slug === 'creta');
+  await ops
+    .auth(t.http.patch(`/v1/ops/vehicles/${vehicleId}`))
+    .send({ version: v.body.data.version, model_id: creta.id, mfg_year: year, fuel: 'petrol', transmission: 'manual' })
+    .expect(200);
+}
+
+/** Inspector completes the job offline (all OK, 42,100 km, every required shot), then QC approves. Returns the inspection id. */
+export async function inspectAndApprove(t: TestApp, qc: Session, ins: Inspector, jobId: string, registration: string): Promise<string> {
   const pull = await ins.session.auth(t.http.get('/v1/inspector/sync')).set('X-Device-Id', ins.deviceId).expect(200);
   const template = pull.body.data.templates[0] as TemplateView;
 
   const inspectionId = randomUUID();
   const mutations: SyncMutation[] = [
-    mut('START_INSPECTION', { inspection_id: inspectionId, job_id: job.body.data.id, template_id: template.id, started_at: now() }),
+    mut('START_INSPECTION', { inspection_id: inspectionId, job_id: jobId, template_id: template.id, started_at: now() }),
     mut('CHECK_IN', { inspection_id: inspectionId, at: now(), lat: 12.97, lng: 77.59, accuracy_m: 8 }),
     mut('SET_IDENTITY', { inspection_id: inspectionId, registration_seen: registration, odometer_km: 42100 }),
   ];
@@ -95,18 +114,48 @@ export async function evaluatedCase(t: TestApp, ops: Session, qc: Session, opts:
 
   const claimed = await qc.auth(t.http.post(`/v1/ops/inspections/${inspectionId}/qc/claim`)).expect(200);
   await qc.auth(t.http.post(`/v1/ops/inspections/${inspectionId}/qc/decision`)).send({ version: claimed.body.data.version, outcome: 'approved' }).expect(200);
-  const [c] = await migratorQuery<{ status: string; vehicle_id: string }>(`select status, vehicle_id from acquisition.acquisition_cases where id = $1`, [caseId]);
-  expect(c!.status).toBe('evaluated');
-  return { caseId, vehicleId: c!.vehicle_id, registration, seller };
+  return inspectionId;
 }
 
-/** Fills in the vehicle details routing needs (year etc.). */
-export async function setVehicleYear(t: TestApp, ops: Session, vehicleId: string, year: number) {
-  const v = await ops.auth(t.http.get(`/v1/ops/vehicles/${vehicleId}`)).expect(200);
-  const models = await t.http.get('/v1/public/catalog/makes/hyundai/models').expect(200);
-  const creta = models.body.data.find((m: { slug: string }) => m.slug === 'creta');
-  await ops
-    .auth(t.http.patch(`/v1/ops/vehicles/${vehicleId}`))
-    .send({ version: v.body.data.version, model_id: creta.id, mfg_year: year, fuel: 'petrol', transmission: 'manual' })
-    .expect(200);
+export interface StockCar {
+  unitId: string;
+  vehicleId: string;
+  registration: string;
+  costPaise: number;
+}
+
+/**
+ * A Trust Drive-owned car ready for sale with an approved certification report. The purchase
+ * itself is seeded directly (the purchase flow is covered by purchase.test.ts): stock unit,
+ * ownership and a ₹6,00,000 + ₹12,500 refurb cost in the ledger.
+ */
+export async function certifiedStockCar(t: TestApp, ops: Session, qc: Session): Promise<StockCar> {
+  const ec = await evaluatedCase(t, ops, qc);
+  await setVehicleYear(t, ops, ec.vehicleId, 2021);
+  const [hub] = await migratorQuery<{ id: string }>(`select h.id from vehicle.hubs h join vehicle.cities c on c.id = h.city_id where c.slug = 'bengaluru' limit 1`);
+  const [unit] = await migratorQuery<{ id: string }>(
+    `insert into inventory.inventory_units (unit_number, vehicle_id, hub_id, status, ready_at)
+     values ('STK-TEST-' || substr(md5(random()::text), 1, 8), $1, $2, 'ready', now()) returning id`,
+    [ec.vehicleId, hub!.id],
+  );
+  await migratorQuery(
+    `insert into vehicle.vehicle_ownerships (vehicle_id, owner_party_id, period, source) values ($1, '7d000000-0000-4000-8000-000000000001', tstzrange(now(), null), 'manual')`,
+    [ec.vehicleId],
+  );
+  await migratorQuery(
+    `with e as (
+       insert into finance.journal_entries (entry_number, entry_type, source_type, source_id, description, idempotency_key)
+       values ('JE-TEST-' || substr(md5(random()::text), 1, 10), 'purchase_committed', 'test', $1::uuid, 'Seeded purchase', 'test:' || $1::uuid::text) returning id)
+     insert into finance.journal_lines (entry_id, account_code, debit_paise, credit_paise, vehicle_id)
+     select e.id, x.code, x.dr, x.cr, $2 from e, (values ('1200', 60000000, 0), ('1210', 1250000, 0), ('2200', 0, 61250000)) as x(code, dr, cr)`,
+    [unit!.id, ec.vehicleId],
+  );
+  const ins = await makeInspector(t);
+  const job = await ops
+    .auth(t.http.post(`/v1/ops/inventory/${unit!.id}/certification-jobs`))
+    .send({ scheduled_start: new Date(Date.now() + 3600_000).toISOString(), assignee_id: ins.session.userId })
+    .expect(201);
+  expect(job.body.data.purpose).toBe('certification');
+  await inspectAndApprove(t, qc, ins, job.body.data.id, ec.registration);
+  return { unitId: unit!.id, vehicleId: ec.vehicleId, registration: ec.registration, costPaise: 61250000 };
 }
