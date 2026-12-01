@@ -1,0 +1,27 @@
+{
+  "name": "trust-drive",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Trust Drive: mobile-first used-car marketplace and vehicle acquisition platform",
+  "packageManager": "pnpm@11.5.2",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build:packages": "pnpm --filter @trust-drive/domain --filter @trust-drive/contracts run build",
+    "build": "pnpm run build:packages && pnpm --filter @trust-drive/api --filter @trust-drive/web run build",
+    "typecheck": "pnpm run build:packages && pnpm -r --filter=!@trust-drive/inspector run typecheck",
+    "test": "pnpm run build:packages && pnpm -r --filter=!@trust-drive/inspector run test",
+    "db:start": "node tools/db/start.mjs",
+    "db:setup": "node tools/db/setup.mjs",
+    "db:migrate": "pnpm --filter @trust-drive/api run db:migrate",
+    "db:seed-staff": "pnpm --filter @trust-drive/api run db:seed-staff",
+    "dev:api": "pnpm --filter @trust-drive/api run dev",
+    "dev:worker": "pnpm --filter @trust-drive/api run dev:worker",
+    "dev:web": "pnpm --filter @trust-drive/web run dev"
+  },
+  "devDependencies": {
+    "embedded-postgres": "16.16.0-beta.19",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,68 @@
+/**
+ * Worker process: dispatches the transactional outbox and delivers notifications.
+ * Same codebase and modules as the API, no HTTP listener. pg-boss provides scheduling and
+ * retries for recurring jobs; the outbox loop itself is a simple poller using SKIP LOCKED so
+ * several workers can run side by side.
+ */
+import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import PgBoss from 'pg-boss';
+import { AppModule } from './app.module';
+import { loadRootEnv, readConfig } from './config/env';
+import { DB, type Db } from './db/database';
+import { NotifyService } from './notify/notify.module';
+import { OutboxService } from './platform/outbox.service';
+
+async function main() {
+  loadRootEnv();
+  const cfg = readConfig();
+  const logger = new Logger('Worker');
+  const app = await NestFactory.createApplicationContext(AppModule);
+  app.enableShutdownHooks();
+  const db = app.get<Db>(DB);
+  const outbox = app.get(OutboxService);
+  const notify = app.get(NotifyService);
+
+  // migrate:false: the schema and queues are installed by `db:migrate` (the app role has no DDL rights).
+  const boss = new PgBoss({ connectionString: cfg.DATABASE_URL, schema: 'pgboss', migrate: false });
+  boss.on('error', (err) => logger.error(`pg-boss: ${err.message}`));
+  await boss.start();
+  // Safety net: every minute, sweep queued notifications (covers crashes between enqueue and send).
+  await boss.schedule('notifications.deliver', '* * * * *');
+  await boss.work('notifications.deliver', async () => {
+    while ((await notify.deliverQueued()) > 0) {
+      /* drain */
+    }
+  });
+
+  let running = true;
+  const loop = async () => {
+    while (running) {
+      try {
+        const n = await outbox.dispatchBatch(db);
+        if (n > 0) await notify.deliverQueued();
+        if (n === 0) await new Promise((r) => setTimeout(r, 1000));
+      } catch (err) {
+        logger.error(`Outbox loop error: ${(err as Error).message}`);
+        await new Promise((r) => setTimeout(r, 5000));
+      }
+    }
+  };
+  void loop();
+  logger.log('Worker started: outbox dispatcher + notification delivery');
+
+  const shutdown = async () => {
+    running = false;
+    await boss.stop({ graceful: true, wait: true });
+    await app.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Trust Drive Inspector",
+    "slug": "trust-drive-inspector",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.trustdrive.inspector"
+    },
+    "ios": {
+      "bundleIdentifier": "com.trustdrive.inspector",
+      "supportsTablet": false
+    },
+    "plugins": ["expo-secure-store"]
+  }
+}

@@ -1,0 +1,76 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import type { ReactNode } from 'react';
+import { useSession } from '@/lib/session';
+
+const tabs = [
+  { href: '/', label: 'Home', icon: 'M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
+  { href: '/buy', label: 'Buy', icon: 'M5 16h14l-1.5-6.5A2 2 0 0 0 15.6 8H8.4a2 2 0 0 0-1.9 1.5zM7 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm10 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z' },
+  { href: '/sell', label: 'Sell', icon: 'M12 3v12m0 0-4-4m4 4 4-4M5 21h14' },
+  { href: '/account', label: 'Account', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0' },
+];
+
+/** Mobile-first shell: compact top bar + bottom tab bar (hidden on desktop widths, where the top bar shows links). */
+export function Shell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const { me } = useSession();
+  const isOps = pathname.startsWith('/ops');
+  const showOpsLink = me?.is_staff;
+
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col">
+      <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur">
+        <div className="flex h-14 items-center gap-3 px-4">
+          <Link href="/" className="flex items-center gap-2 font-bold tracking-tight">
+            <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-500 text-sm text-white">TD</span>
+            <span>Trust Drive</span>
+          </Link>
+          {isOps && <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Back office</span>}
+          <nav className="ml-auto hidden items-center gap-1 text-sm md:flex">
+            {tabs.map((t) => (
+              <Link key={t.href} href={t.href} className="rounded-lg px-3 py-2 hover:bg-canvas">
+                {t.label}
+              </Link>
+            ))}
+            {showOpsLink && (
+              <Link href="/ops/cases" className="rounded-lg px-3 py-2 font-medium text-brand-600 hover:bg-brand-50">
+                Ops
+              </Link>
+            )}
+          </nav>
+          {showOpsLink && (
+            <Link href="/ops/cases" className="ml-auto rounded-lg px-2 py-1 text-sm font-medium text-brand-600 md:hidden">
+              Ops
+            </Link>
+          )}
+        </div>
+      </header>
+
+      <main className="flex-1 px-4 pb-28 pt-4 md:pb-10">{children}</main>
+
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface md:hidden" aria-label="Main">
+        <ul className="mx-auto grid max-w-md grid-cols-4">
+          {tabs.map((t) => {
+            const active = t.href === '/' ? pathname === '/' : pathname.startsWith(t.href);
+            return (
+              <li key={t.href}>
+                <Link
+                  href={t.href}
+                  className={`flex flex-col items-center gap-0.5 py-2 text-xs ${active ? 'font-semibold text-brand-600' : 'text-muted'}`}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d={t.icon} />
+                  </svg>
+                  {t.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </div>
+  );
+}

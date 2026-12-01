@@ -1,0 +1,57 @@
+import { config as loadDotenv } from 'dotenv';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { z } from 'zod';
+
+/** Loads the repository-root .env (once). Real environment variables always win. */
+export function loadRootEnv(): void {
+  const candidates = [resolve(__dirname, '../../../../.env'), resolve(process.cwd(), '.env'), resolve(process.cwd(), '../../.env')];
+  const found = candidates.find((p) => existsSync(p));
+  if (found) loadDotenv({ path: found, override: false, quiet: true } as never);
+}
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  API_PORT: z.coerce.number().int().default(4000),
+  DATABASE_URL: z.string().url(),
+  WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
+  PUBLIC_API_BASE_URL: z.string().url().default('http://localhost:4000'),
+  OTP_HMAC_SECRET: z.string().min(16),
+  MFA_ENCRYPTION_KEY: z.string().refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64'),
+  OTP_DEV_ECHO: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
+  /** Per-IP hourly OTP cap (docs/architecture/06-security.md §5). Raised only in automated tests. */
+  OTP_MAX_PER_IP_PER_HOUR: z.coerce.number().int().min(1).default(20),
+  SMS_DRIVER: z.enum(['console', 'msg91']).default('console'),
+  MSG91_AUTH_KEY: z.string().optional(),
+  MSG91_OTP_TEMPLATE_ID: z.string().optional(),
+  WHATSAPP_DRIVER: z.enum(['console']).default('console'),
+  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  STORAGE_LOCAL_DIR: z.string().default('.storage'),
+  STORAGE_SIGNING_SECRET: z.string().min(16),
+  S3_ENDPOINT: z.string().optional(),
+  S3_REGION: z.string().default('auto'),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+  S3_BUCKET_PRIVATE: z.string().default('td-private'),
+  S3_BUCKET_PUBLIC: z.string().default('td-public'),
+});
+
+export type AppConfig = z.infer<typeof schema> & { otpDevEcho: boolean; isProduction: boolean };
+
+export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    throw new Error(`Invalid configuration: ${issues}`);
+  }
+  const cfg = parsed.data;
+  const isProduction = cfg.NODE_ENV === 'production';
+  if (isProduction && cfg.STORAGE_DRIVER === 'local') throw new Error('STORAGE_DRIVER=local is not allowed in production');
+  if (isProduction && cfg.SMS_DRIVER === 'console') throw new Error('SMS_DRIVER=console is not allowed in production');
+  return { ...cfg, otpDevEcho: !isProduction && cfg.OTP_DEV_ECHO === true, isProduction };
+}
+
+export const APP_CONFIG = Symbol('APP_CONFIG');

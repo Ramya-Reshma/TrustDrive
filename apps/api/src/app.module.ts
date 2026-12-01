@@ -1,0 +1,49 @@
+import { Controller, Get, Inject, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { sql } from 'kysely';
+import { AcquisitionModule } from './acquisition/acquisition.module';
+import { CatalogModule } from './catalog/catalog.module';
+import { AllExceptionsFilter } from './common/http-exception.filter';
+import { Public, RequestIdMiddleware } from './common/request-context';
+import { DB, type Db } from './db/database';
+import { AuthGuard } from './identity/auth.guard';
+import { IdentityModule } from './identity/identity.module';
+import { MediaModule } from './media/media.module';
+import { NotifyModule } from './notify/notify.module';
+import { OpsModule } from './ops/ops.module';
+import { IdempotencyInterceptor } from './platform/idempotency.interceptor';
+import { PlatformModule } from './platform/platform.module';
+import { VehicleModule } from './vehicle/vehicle.module';
+
+@Controller()
+export class HealthController {
+  constructor(@Inject(DB) private readonly db: Db) {}
+
+  @Public()
+  @Get('healthz')
+  live() {
+    return { status: 'ok' };
+  }
+
+  @Public()
+  @Get('readyz')
+  async ready() {
+    await sql`select 1`.execute(this.db);
+    return { status: 'ready' };
+  }
+}
+
+@Module({
+  imports: [PlatformModule, IdentityModule, NotifyModule, MediaModule, OpsModule, CatalogModule, VehicleModule, AcquisitionModule],
+  controllers: [HealthController],
+  providers: [
+    { provide: APP_GUARD, useExisting: AuthGuard },
+    { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+  ],
+})
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestIdMiddleware).forRoutes('*path');
+  }
+}

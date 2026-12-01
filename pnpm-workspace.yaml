@@ -1,0 +1,16 @@
+packages:
+  - "packages/*"
+  - "apps/api"
+  - "apps/web"
+# apps/inspector (Expo) is installed separately: React Native's Metro bundler and
+# the Next.js app pin different React versions, so it is kept out of the shared install.
+
+# Only these dependencies may run install scripts (native binaries / compilers).
+allowBuilds:
+  '@embedded-postgres/windows-x64': true
+  '@embedded-postgres/linux-x64': true
+  '@embedded-postgres/darwin-arm64': true
+  '@swc/core': true
+  esbuild: true
+  sharp: true
+  unrs-resolver: true

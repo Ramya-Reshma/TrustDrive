@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-postgres
+          POSTGRES_DB: trust_drive_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      NODE_ENV: test
+      TEST_DATABASE_URL_MIGRATOR: postgres://postgres:ci-postgres@127.0.0.1:5432/trust_drive_test
+      TEST_DATABASE_URL: postgres://td_app:ci-app@127.0.0.1:5432/trust_drive_test
+      DATABASE_URL: postgres://td_app:ci-app@127.0.0.1:5432/trust_drive_test
+      OTP_HMAC_SECRET: ci-only-otp-secret-not-for-production
+      MFA_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      STORAGE_SIGNING_SECRET: ci-only-storage-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Create application database role
+        run: |
+          PGPASSWORD=ci-postgres psql -h 127.0.0.1 -U postgres -d trust_drive_test \
+            -c "create role td_app login password 'ci-app'" \
+            -c "grant connect on database trust_drive_test to td_app"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build:packages
+      - name: Typecheck
+        run: pnpm --filter @trust-drive/api --filter @trust-drive/web --filter @trust-drive/domain --filter @trust-drive/contracts run typecheck
+      - name: Unit and integration tests
+        run: |
+          pnpm --filter @trust-drive/domain run test
+          pnpm --filter @trust-drive/api run test
+      - name: Build
+        run: |
+          pnpm --filter @trust-drive/api run build
+          pnpm --filter @trust-drive/web run build

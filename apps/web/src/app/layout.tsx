@@ -1,0 +1,30 @@
+import type { Metadata, Viewport } from 'next';
+import type { ReactNode } from 'react';
+import { Shell } from '@/components/shell';
+import { SessionProvider } from '@/lib/session';
+import './globals.css';
+
+export const metadata: Metadata = {
+  title: { default: 'Trust Drive: buy and sell inspected used cars', template: '%s · Trust Drive' },
+  description: 'Sell your car in minutes or buy a thoroughly inspected used car.',
+  manifest: '/manifest.webmanifest',
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#1f6fe5',
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en-IN">
+      <body className="font-sans antialiased">
+        <SessionProvider>
+          <Shell>{children}</Shell>
+        </SessionProvider>
+      </body>
+    </html>
+  );
+}
