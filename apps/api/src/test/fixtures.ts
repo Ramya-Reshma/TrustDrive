@@ -31,7 +31,7 @@ export async function drainOutbox(t: TestApp) {
 }
 
 /** Uploads a small file for the given media context and returns its id. */
-export async function uploadFile(t: TestApp, s: Session, context: 'inspection' | 'vehicle_document' | 'expense_invoice', mime = 'image/jpeg'): Promise<string> {
+export async function uploadFile(t: TestApp, s: Session, context: 'inspection' | 'vehicle_document' | 'expense_invoice' | 'dealer_document', mime = 'image/jpeg'): Promise<string> {
   const bytes = Buffer.from(`${context}-${randomUUID()}`);
   const id = randomUUID();
   const slot = await s

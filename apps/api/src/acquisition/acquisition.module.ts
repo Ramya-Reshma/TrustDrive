@@ -102,7 +102,7 @@ export class OpsCasesController {
   imports: [CatalogModule, VehicleModule],
   controllers: [SellRequestsController, OpsCasesController, OpsPurchaseController, SellerOffersController],
   providers: [CasesService, RoutingService, OffersService, PurchaseOrdersService],
-  exports: [CasesService, OffersService, PurchaseOrdersService],
+  exports: [CasesService, OffersService, PurchaseOrdersService, RoutingService],
 })
 export class AcquisitionModule implements OnModuleInit {
   constructor(

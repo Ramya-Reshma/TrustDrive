@@ -10,6 +10,7 @@ import { NestFactory } from '@nestjs/core';
 import PgBoss from 'pg-boss';
 import { OffersService } from './acquisition/offers.service';
 import { AppModule } from './app.module';
+import { AuctionsService } from './auction/auctions.service';
 import { ReservationsService } from './commerce/reservations.service';
 import { loadRootEnv, readConfig } from './config/env';
 import { DB, type Db } from './db/database';
@@ -52,6 +53,14 @@ async function main() {
   await boss.work('payments.reconcile', async () => {
     const r = await reservations.reconcileAndExpire();
     if (r.captured || r.expired || r.refunds) logger.log(`Payments: ${r.captured} matched, ${r.expired} hold(s) lapsed, ${r.refunds} refund retry(ies)`);
+  });
+
+  // Every minute: auctions go live / close by the clock, seller windows lapse, unconfirmed winners default.
+  const auctions = app.get(AuctionsService);
+  await boss.schedule('auctions.tick', '* * * * *');
+  await boss.work('auctions.tick', async () => {
+    const r = await auctions.tick();
+    if (r.live || r.closed || r.expired || r.defaulted) logger.log(`Auctions: ${r.live} live, ${r.closed} closed, ${r.expired} expired, ${r.defaulted} defaulted`);
   });
 
   let running = true;

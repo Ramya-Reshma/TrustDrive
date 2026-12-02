@@ -1,6 +1,6 @@
 'use client';
 
-import type { ListingCard, ReservationView, SellerCaseView, SellerOfferView, TestDriveView } from '@trust-drive/contracts';
+import type { ListingCard, ReservationView, SellerAuctionView, SellerCaseView, SellerOfferView, TestDriveView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -18,6 +18,7 @@ export default function AccountPage() {
   const [reservations, setReservations] = useState<ReservationView[]>([]);
   const [drives, setDrives] = useState<TestDriveView[]>([]);
   const [wishlist, setWishlist] = useState<ListingCard[]>([]);
+  const [auctions, setAuctions] = useState<SellerAuctionView[]>([]);
 
   useEffect(() => {
     if (!loading && !me) router.replace('/login?next=/account');
@@ -27,6 +28,7 @@ export default function AccountPage() {
       api<{ data: ReservationView[] }>('/me/reservations').then((r) => setReservations(r.data)).catch(() => {});
       api<{ data: TestDriveView[] }>('/me/test-drives').then((r) => setDrives(r.data)).catch(() => {});
       api<{ data: ListingCard[] }>('/me/wishlist').then((r) => setWishlist(r.data)).catch(() => {});
+      api<{ data: SellerAuctionView[] }>('/me/auctions').then((r) => setAuctions(r.data)).catch(() => {});
     }
   }, [loading, me, router]);
 
@@ -102,6 +104,32 @@ export default function AccountPage() {
           </ul>
         </section>
       )}
+
+      {auctions.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Dealer auctions for my car</h2>
+          {auctions.map((a) => (
+            <Link key={a.id} href={`/auctions/${a.id}`}>
+              <Card className="flex items-center justify-between hover:border-brand-500">
+                <div>
+                  <p className="font-mono font-semibold">{a.registration}</p>
+                  <p className="text-xs text-muted">
+                    {a.auction_number}
+                    {a.top_bid_paise ? ` · best bid ${formatINR(a.top_bid_paise)}` : ''}
+                  </p>
+                </div>
+                <StatusBadge status={a.status === 'awaiting_seller' ? 'your_decision' : a.status} />
+              </Card>
+            </Link>
+          ))}
+        </section>
+      )}
+
+      <Link href="/dealer">
+        <Card className="text-sm hover:border-brand-500">
+          <span className="font-semibold text-brand-700">Dealer partner?</span> Apply or bid on auctions →
+        </Card>
+      </Link>
 
       {offers.length > 0 && (
         <section className="space-y-2">

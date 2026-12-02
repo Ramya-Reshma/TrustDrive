@@ -135,6 +135,7 @@ export interface PartiesTable {
   type: 'person' | 'organisation';
   display_name: string | null;
   user_id: string | null;
+  organisation_id: Generated<string | null>;
   kyc_status: Generated<'none' | 'pending' | 'verified' | 'rejected'>;
   created_at: Generated<Date>;
 }
@@ -852,7 +853,159 @@ export interface WebhookEventsTable {
   error: string | null;
 }
 
+// ---------------------------------------------------------------- phase 5 (0010)
+export interface OrganisationsTable {
+  id: Generated<string>;
+  legal_name: string;
+  trade_name: string | null;
+  gstin: string | null;
+  pan_last4: string | null;
+  city_id: string;
+  address: string;
+  created_at: Generated<Date>;
+}
+export interface OrganisationMembersTable {
+  organisation_id: string;
+  user_id: string;
+  member_role: 'owner' | 'buyer';
+  added_at: Generated<Date>;
+}
+export interface DealerProfilesTable {
+  organisation_id: string;
+  id: ColumnType<string, never, never>;
+  status: Generated<string>;
+  deposit_required_paise: number;
+  strikes: Generated<number>;
+  operating_city_ids: string[];
+  applied_by: string;
+  decided_by: string | null;
+  decided_at: TimestampNullable;
+  status_reason: string | null;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface DealerDocumentsTable {
+  organisation_id: string;
+  doc_type: string;
+  media_id: string;
+  status: Generated<'uploaded' | 'verified' | 'rejected'>;
+  uploaded_by: string;
+  verified_by: string | null;
+  verified_at: TimestampNullable;
+  note: string | null;
+}
+export interface CommissionRulesTable {
+  id: Generated<string>;
+  code: string;
+  version: number;
+  route: string;
+  payer_side: 'buyer' | 'seller';
+  basis: 'slab' | 'percent' | 'flat';
+  slabs: Json | null;
+  rate_bps: number | null;
+  flat_paise: number | null;
+  min_paise: number | null;
+  max_paise: number | null;
+  gst_rate_bps: number;
+  active: Generated<boolean>;
+  effective_from: Generated<Date>;
+}
+export interface CommissionPostingsTable {
+  id: Generated<string>;
+  source_type: 'auction_result' | 'sale_order' | 'trade';
+  source_id: string;
+  rule_id: string;
+  base_paise: number;
+  commission_paise: number;
+  gst_paise: Generated<number>;
+  payer_party_id: string;
+  journal_entry_id: string;
+  created_at: Generated<Date>;
+}
+export interface DealerReceiptsTable {
+  id: Generated<string>;
+  receipt_number: string;
+  organisation_id: string;
+  purpose: 'deposit' | 'commission' | 'vehicle_payment';
+  amount_paise: number;
+  bank_reference: string;
+  recorded_by: string;
+  journal_entry_id: string;
+  created_at: Generated<Date>;
+}
+export interface AuctionsTable {
+  id: Generated<string>;
+  auction_number: string;
+  type: Generated<'sealed'>;
+  vehicle_id: string;
+  case_id: string | null;
+  inventory_unit_id: string | null;
+  route_decision_id: string | null;
+  inspection_report_id: string;
+  city_id: string;
+  start_price_paise: number;
+  reserve_price_paise: number | null;
+  min_increment_paise: number;
+  start_at: Timestamp;
+  end_at: Timestamp;
+  decision_deadline: Timestamp;
+  confirm_hours: Generated<number>;
+  status: Generated<string>;
+  commission_rule_id: string;
+  cancel_reason: string | null;
+  created_by: string;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface AuctionInvitationsTable {
+  auction_id: string;
+  dealer_org_id: string;
+  eligibility_snapshot: Json;
+  invited_at: Generated<Date>;
+}
+export interface BidsTable {
+  id: Generated<string>;
+  auction_id: string;
+  dealer_org_id: string;
+  placed_by_user_id: string;
+  amount_paise: number;
+  placed_at: Generated<Date>;
+  status: Generated<'active' | 'outbid' | 'won' | 'lost' | 'void'>;
+  idempotency_key: string | null;
+}
+export interface AuctionResultsTable {
+  id: Generated<string>;
+  auction_id: string;
+  winning_bid_id: string;
+  dealer_org_id: string;
+  amount_paise: number;
+  below_reserve: boolean;
+  seller_decided_by: string;
+  seller_decided_at: Generated<Date>;
+  confirm_deadline: Timestamp;
+  dealer_confirmed_at: TimestampNullable;
+  dealer_confirmed_by: string | null;
+  status: Generated<'awarded' | 'completed' | 'defaulted'>;
+  buyer_premium_paise: number;
+  rule_snapshot: Json;
+  payment_reference: string | null;
+  completed_at: TimestampNullable;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+
 export interface Database {
+  'identity.organisations': OrganisationsTable;
+  'identity.organisation_members': OrganisationMembersTable;
+  'identity.dealer_profiles': DealerProfilesTable;
+  'identity.dealer_documents': DealerDocumentsTable;
+  'finance.commission_rules': CommissionRulesTable;
+  'finance.commission_postings': CommissionPostingsTable;
+  'finance.dealer_receipts': DealerReceiptsTable;
+  'auction.auctions': AuctionsTable;
+  'auction.auction_invitations': AuctionInvitationsTable;
+  'auction.bids': BidsTable;
+  'auction.auction_results': AuctionResultsTable;
   'vehicle.vehicle_channel_locks': VehicleChannelLocksTable;
   'listing.listings': ListingsTable;
   'listing.listing_prices': ListingPricesTable;

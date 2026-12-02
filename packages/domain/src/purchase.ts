@@ -65,11 +65,11 @@ export const expenseMachine = defineMachine<'submitted' | 'approved' | 'rejected
   ],
 });
 
-export const INVENTORY_UNIT_STATES = ['received', 'refurbishing', 'ready', 'listed', 'reserved', 'sold', 'closed'] as const;
+export const INVENTORY_UNIT_STATES = ['received', 'refurbishing', 'ready', 'listed', 'reserved', 'in_auction', 'sold', 'closed'] as const;
 export type InventoryUnitStatus = (typeof INVENTORY_UNIT_STATES)[number];
 export const inventoryUnitMachine = defineMachine<
   InventoryUnitStatus,
-  'start_refurb' | 'mark_ready' | 'reopen_refurb' | 'list' | 'unlist' | 'reserve' | 'release' | 'sell'
+  'start_refurb' | 'mark_ready' | 'reopen_refurb' | 'list' | 'unlist' | 'reserve' | 'release' | 'sell' | 'auction' | 'auction_ended' | 'sell_to_dealer'
 >({
   name: 'inventory_unit',
   initial: 'received',
@@ -85,6 +85,10 @@ export const inventoryUnitMachine = defineMachine<
     { from: 'listed', event: 'reserve', to: 'reserved' },
     { from: 'reserved', event: 'release', to: 'listed' },
     { from: 'reserved', event: 'sell', to: 'sold' },
+    // aged stock disposed of through a dealer auction
+    { from: 'ready', event: 'auction', to: 'in_auction' },
+    { from: 'in_auction', event: 'auction_ended', to: 'ready' },
+    { from: 'in_auction', event: 'sell_to_dealer', to: 'sold' },
   ],
 });
 
@@ -138,6 +142,15 @@ export function marginBps(retailPaise: number, refurbPaise: number, holdingPaise
 }
 
 // ------------------------------------------------------------------ routing
+function auctionRoute(cfg: RoutingRules['dealer_auction'], f: RoutingFacts): RouteResult {
+  const failed: string[] = [];
+  if (!f.report) failed.push('No approved inspection report');
+  else if (f.report.overallScore < (cfg.min_overall_score ?? 0)) failed.push(`Score ${f.report.overallScore} below ${cfg.min_overall_score}`);
+  const needed = cfg.min_active_dealers ?? 1;
+  if ((f.activeDealers ?? 0) < needed) failed.push(`Needs at least ${needed} active dealers in this city (${f.activeDealers ?? 0} now)`);
+  return { route: 'dealer_auction', eligible: failed.length === 0, failed };
+}
+
 export const ROUTES = ['direct_purchase', 'dealer_auction', 'owner_listing', 'trade_listing'] as const;
 export type Route = (typeof ROUTES)[number];
 
@@ -150,7 +163,7 @@ export interface RoutingRules {
     min_margin_bps: number;
     seller_expectation_tolerance_bps: number;
   };
-  dealer_auction: { available: boolean; available_note?: string; min_overall_score?: number };
+  dealer_auction: { available: boolean; available_note?: string; min_overall_score?: number; min_active_dealers?: number };
   owner_listing: { available: boolean; available_note?: string };
   trade_listing: { available: boolean; available_note?: string };
   valuation: ValuationConfig;
@@ -166,6 +179,8 @@ export interface RoutingFacts {
   holdingPaise: number;
   maxPurchasePaise: number;
   sellerExpectationPaise: number | null;
+  /** Active, eligible dealers operating in the case's city (dealer auctions). */
+  activeDealers?: number;
 }
 
 export interface RouteResult {
@@ -214,7 +229,7 @@ export function evaluateRoutes(rules: RoutingRules, f: RoutingFacts): { results:
 
   const results: RouteResult[] = [
     { route: 'direct_purchase', eligible: failed.length === 0, failed, margin_bps: margin },
-    unavailable('dealer_auction', rules.dealer_auction),
+    rules.dealer_auction.available ? auctionRoute(rules.dealer_auction, f) : unavailable('dealer_auction', rules.dealer_auction),
     unavailable('owner_listing', rules.owner_listing),
     unavailable('trade_listing', rules.trade_listing),
   ];

@@ -19,6 +19,7 @@ export default function InventoryPage() {
   const canManage = !!me?.permissions.includes('inventory.manage');
   const canCertify = !!me?.permissions.includes('inspection.job.manage');
   const canList = !!me?.permissions.includes('listing.manage');
+  const canAuction = !!me?.permissions.includes('auction.manage');
 
   const load = useCallback(async () => {
     try {
@@ -97,6 +98,26 @@ export default function InventoryPage() {
                   {canCertify && ['received', 'refurbishing', 'ready'].includes(u.status) && (
                     <Button variant="secondary" onClick={() => certify(u)}>
                       Certify
+                    </Button>
+                  )}
+                  {canAuction && u.status === 'ready' && (
+                    <Button
+                      variant="secondary"
+                      onClick={async () => {
+                        const rupees = prompt('Dealer auction start price (₹)?');
+                        if (!rupees || !/^\d+$/.test(rupees)) return;
+                        try {
+                          const r = await api<{ data: { id: string } }>('/ops/auctions', {
+                            method: 'POST',
+                            json: { inventory_unit_id: u.id, start_price_paise: Number(rupees) * 100, start_at: new Date().toISOString(), duration_hours: 24 },
+                          });
+                          router.push(`/ops/auctions/${r.data.id}`);
+                        } catch (err) {
+                          setError(errorMessage(err));
+                        }
+                      }}
+                    >
+                      Dealer auction
                     </Button>
                   )}
                   {canList && u.status === 'ready' && pricing?.unitId !== u.id && (

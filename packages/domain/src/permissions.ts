@@ -38,6 +38,10 @@ export const PERMISSIONS = [
   'commerce.test_drive.manage',
   'commerce.sale.manage',
   'commerce.payment.record',
+  // dealers & auctions
+  'dealer.manage',
+  'auction.manage',
+  'auction.bid.place',
   // finance
   'finance.ledger.read',
   'finance.expense.create',
@@ -89,7 +93,7 @@ export const PRIVILEGED_ROLES: readonly Role[] = ['admin', 'finance', 'super_adm
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   customer: [],
   seller: [],
-  dealer_member: [],
+  dealer_member: ['auction.bid.place'],
   inspector: ['inspection.perform'],
   senior_inspector: ['inspection.perform'],
   qc_reviewer: ['acquisition.case.read', 'inspection.job.read', 'inspection.qc.review'],
@@ -110,6 +114,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'listing.manage',
     'commerce.test_drive.manage',
     'commerce.sale.manage',
+    'dealer.manage',
+    'auction.manage',
   ],
   pricing_manager: [
     'acquisition.case.read',
@@ -151,6 +157,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'listing.price.manage',
     'commerce.test_drive.manage',
     'commerce.sale.manage',
+    'dealer.manage',
+    'auction.manage',
   ],
   finance: [
     'acquisition.case.read',

@@ -19,6 +19,7 @@ import { AuditService } from '../platform/audit.service';
 import { OutboxService } from '../platform/outbox.service';
 import { TransitionService } from '../platform/transition.service';
 import { VehicleService } from '../vehicle/vehicle.module';
+import { eligibleDealers } from '../dealer/eligibility';
 
 const MODEL_VERSION = 'v1-manual-retail'; // retail price entered by pricing staff (decision D7 open)
 
@@ -95,6 +96,7 @@ export class RoutingService {
         holdingPaise: cfg.holding_cost_paise,
         maxPurchasePaise: maxPurchase,
         sellerExpectationPaise: c.expected_price_paise,
+        activeDealers: (await eligibleDealers(trx, c.city_id)).length,
       });
       await trx
         .insertInto('acquisition.routing_evaluations')
@@ -182,11 +184,13 @@ export class RoutingService {
   }
 
   /** Shared by withdraw and purchase-order cancellation. */
-  async endActiveRoute(trx: Trx, actorUserId: string, caseId: string, caseStatus: string, status: 'withdrawn' | 'failed', reason: string) {
+  async endActiveRoute(trx: Trx, actorUserId: string | null, caseId: string, caseStatus: string, status: 'withdrawn' | 'failed', reason: string) {
     const decision = await trx.selectFrom('acquisition.route_decisions').select('id').where('case_id', '=', caseId).where('status', '=', 'active').executeTakeFirst();
     if (!decision || caseStatus !== 'route_active') throw Errors.invalidTransition(caseStatus, 'route_ended');
     const po = await trx.selectFrom('acquisition.purchase_orders').select('status').where('case_id', '=', caseId).executeTakeFirst();
     if (po && po.status !== 'cancelled') throw new AppError('INVALID_TRANSITION', 409, 'Cancel the purchase order before ending this route');
+    const auction = await trx.selectFrom('auction.auctions').select('auction_number').where('case_id', '=', caseId).where('status', 'not in', ['completed', 'no_sale', 'cancelled']).executeTakeFirst();
+    if (auction) throw new AppError('INVALID_TRANSITION', 409, `Cancel auction ${auction.auction_number} before ending this route`);
     const live = await trx.selectFrom('acquisition.purchase_offers').select('id').where('case_id', '=', caseId).where('status', 'in', ['draft', 'pending_approval', 'sent']).execute();
     for (const o of live) {
       await this.transitions.apply(trx, { machine: purchaseOfferMachine, table: ['acquisition', 'purchase_offers'], id: o.id, event: 'withdraw', actorUserId, reason });

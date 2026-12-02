@@ -4,10 +4,11 @@ A mobile-first used-car marketplace and vehicle acquisition platform for India: 
 Trust Drive inspects them, and each car is routed to the right channel (direct purchase, dealer auction,
 owner listing or trade marketplace).
 
-> **Status: Phases 0–4 implemented**: foundations, seller intake, inspection & QC,
-> valuation → routing → direct purchase → stock with a double-entry ledger, and the retail marketplace
-> (certified listings, test drives, reservations with payments, sale and delivery).
-> Dealer auctions, owner listings and the trade marketplace follow the roadmap in
+> **Status: Phases 0–5 implemented**: foundations, seller intake, inspection & QC,
+> valuation → routing → direct purchase → stock with a double-entry ledger, the retail marketplace
+> (certified listings, test drives, reservations with payments, sale and delivery), and dealer auctions
+> (dealer onboarding, sealed bids, seller acceptance, commission).
+> Owner listings and the trade marketplace follow the roadmap in
 > [docs/architecture/10-roadmap-risks-decisions.md](docs/architecture/10-roadmap-risks-decisions.md).
 
 ## What works today
@@ -27,9 +28,11 @@ owner listing or trade marketplace).
 | **Marketplace (Phase 4)** | Certification inspection of stock; listings (photos copied to a public bucket, plates check, price history, withdraw); one sales channel per car (DB lock); public search with filters/sort, car page with gallery, EMI, inspection report; wishlist, enquiries; hub test drives with DB-enforced no double booking |
 | **Reservations & payments (Phase 4)** | ₹10,000 refundable deposit with a 30-minute hold and one live reservation per car; Razorpay (Orders, Checkout signature, signed webhooks with replay protection) or a simulated gateway in development; reconciliation + hold expiry job; automatic refund of late or cancelled payments |
 | **Sale (Phase 4)** | Sale order from a paid reservation, balance by bank transfer (finance, unique UTR), delivery → revenue, cost of sale, ownership to the buyer, listing and stock sold, channel lock released |
-| **Web** | Next.js mobile-first site in the Trust Drive brand (green / black / white): home, buy (search), car page, reservation checkout, login + MFA, sell, account (reservations, test drives, wishlist); back office: leads, inspection scheduling, jobs board, QC queue and review, stock, listings, test drives, sales, finance |
+| **Dealers (Phase 5)** | Self-service dealer application with KYC documents, staff verification (not the uploader), activation with organisation-scoped roles, members, security deposit and amounts owed derived from the ledger, strikes and automatic suspension |
+| **Dealer auctions (Phase 5)** | Route 2 for seller cars and disposal of Trust Drive stock: sealed bids checked against the database clock, one current bid per dealer, invitations frozen at scheduling, no dealer ever sees another's bid, seller accepts the top bid with an OTP (dealer stays anonymous), winner confirms or defaults (penalty, next bidder), completion moves ownership and posts the buyer's premium; scheduled job runs the clock |
+| **Web** | Next.js mobile-first site in the Trust Drive brand (green / black / white): home, buy (search), car page, reservation checkout, login + MFA, sell, account (reservations, test drives, wishlist); dealer portal (apply, auctions, sealed bidding, confirm win), seller auction decision; back office: leads, inspection scheduling, jobs board, QC queue and review, stock, listings, test drives, sales, auctions, dealers, finance |
 | **Inspector app** | Expo: OTP login, device approval, jobs list, guided in-app camera, checklist, tyres, offline SQLite store with mutation + photo upload queue (see `apps/inspector/README.md`; type-checked and bundled, **not yet run on a device**) |
-| **Tests** | 59 API integration tests against real PostgreSQL + 32 domain unit tests (concurrency, idempotency, permissions, append-only enforcement, MFA replay, uploads, offline sync, QC loop, offer expiry, four-eyes rules, ledger balance and reversal, slot clashes, reservation races, webhook signatures and replays, late-payment refunds, full sale P&L) |
+| **Tests** | 65 API integration tests against real PostgreSQL + 40 domain unit tests (sealed-bid privacy, late bids, concurrent bids, winner default, commission, concurrency, idempotency, permissions, append-only enforcement, MFA replay, uploads, offline sync, QC loop, offer expiry, four-eyes rules, ledger balance and reversal, slot clashes, reservation races, webhook signatures and replays, late-payment refunds, full sale P&L) |
 
 ### Brand
 
@@ -94,6 +97,13 @@ Back office → **Stock → Certify**, assign the inspector under **Inspections*
 in **QC**, then **Stock → Create listing** → choose photos → **Publish**. The car appears under **Buy**; reserve
 it and pay with the test gateway (`PAYMENT_PROVIDER=simulated`, no real money). Then **Sales → Start sale**;
 a user with the `finance` role records the balance, and ops marks it delivered.
+
+**Try dealer auctions:** sign in with a new number and open **/dealer** to apply (upload any PDFs as the KYC
+documents). In the back office, **Dealers** → verify the documents → **Activate**; a `finance` user records the
+₹25,000 deposit. Then **Stock → Dealer auction** (or choose *dealer auction* as the route on a seller lead),
+**Schedule**, and bid from the dealer portal. Bidding closes on the clock (the worker must be running); accept
+the top bid (ops for our stock, the seller in their account for their car), the dealer confirms, and ops completes
+the handover.
 
 ### Tests
 

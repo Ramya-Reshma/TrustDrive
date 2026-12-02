@@ -83,6 +83,7 @@ export function PurchasePanel({ caseId, vehicleId, onChanged }: { caseId: string
           onWithdraw={(reason) => run(() => api(`/ops/cases/${caseId}/route-decisions/withdraw`, { method: 'POST', json: { reason } }))}
         />
       )}
+      {routing.decision?.route === 'dealer_auction' && <AuctionLauncher caseId={caseId} active={routing.decision.status === 'active'} canCreate={can('auction.manage')} />}
       {routing.decision?.route === 'direct_purchase' && (routing.decision.status === 'active' || offers.length > 0) && (
         <OffersCard
           offers={offers}
@@ -273,6 +274,9 @@ function RouteCard({ routing, canDecide, busy, onDecide, onWithdraw }: { routing
           <Button className="w-full" disabled={busy} onClick={() => onDecide('direct_purchase', reason)}>
             Choose: Trust Drive buys the car
           </Button>
+          <Button variant="secondary" className="w-full" disabled={busy} onClick={() => onDecide('dealer_auction', reason)}>
+            Choose: dealer auction
+          </Button>
         </div>
       )}
       {canDecide && routing.decision?.status === 'active' && (
@@ -356,6 +360,77 @@ function OffersCard({
           </Field>
           <Button className="col-span-2" disabled={busy || !amount} onClick={() => onCreate(rupeesToPaise(amount), Math.min(168, Math.max(1, Number(hours) || 48)), [])}>
             Create offer
+          </Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** Route 2 on the lead page: link to the case's auctions, or create one. */
+function AuctionLauncher({ caseId, active, canCreate }: { caseId: string; active: boolean; canCreate: boolean }) {
+  const [auctions, setAuctions] = useState<{ id: string; auction_number: string; status: string; case_id: string | null }[] | null>(null);
+  const [start, setStart] = useState('');
+  const [reserve, setReserve] = useState('');
+  const [hours, setHours] = useState('24');
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!canCreate) return;
+    api<{ data: { id: string; auction_number: string; status: string; case_id: string | null }[] }>('/ops/auctions')
+      .then((r) => setAuctions(r.data.filter((a) => a.case_id === caseId)))
+      .catch(() => setAuctions([]));
+  }, [caseId, canCreate]);
+  if (!canCreate || !auctions) return null;
+  const open = auctions.find((a) => !['completed', 'no_sale', 'cancelled'].includes(a.status));
+  async function create() {
+    setError(null);
+    try {
+      const r = await api<{ data: { id: string } }>('/ops/auctions', {
+        method: 'POST',
+        json: {
+          case_id: caseId,
+          start_price_paise: rupeesToPaise(start),
+          ...(reserve ? { reserve_price_paise: rupeesToPaise(reserve) } : {}),
+          start_at: new Date().toISOString(),
+          duration_hours: Number(hours),
+        },
+      });
+      window.location.href = `/ops/auctions/${r.data.id}`;
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+  return (
+    <Card className="space-y-3">
+      <h2 className="font-semibold">Dealer auction</h2>
+      {auctions.map((a) => (
+        <Link key={a.id} href={`/ops/auctions/${a.id}`} className="flex items-center justify-between text-sm">
+          <span className="font-semibold text-brand-600">{a.auction_number}</span>
+          <StatusBadge status={a.status} />
+        </Link>
+      ))}
+      {active && !open && (
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Start price (₹)">
+              <Input inputMode="numeric" value={start} onChange={(e) => setStart(e.target.value.replace(/\D/g, ''))} />
+            </Field>
+            <Field label="Hidden reserve (₹)" hint="Optional">
+              <Input inputMode="numeric" value={reserve} onChange={(e) => setReserve(e.target.value.replace(/\D/g, ''))} />
+            </Field>
+          </div>
+          <Field label="Bidding hours">
+            <Select value={hours} onChange={(e) => setHours(e.target.value)}>
+              {['2', '6', '12', '24', '48', '72'].map((h) => (
+                <option key={h} value={h}>
+                  {h} hours
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {error && <Alert>{error}</Alert>}
+          <Button className="w-full" disabled={!start} onClick={create}>
+            Create auction (starts now)
           </Button>
         </div>
       )}

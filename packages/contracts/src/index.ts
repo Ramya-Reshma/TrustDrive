@@ -8,6 +8,7 @@ import { z } from 'zod';
 export * from './inspection';
 export * from './purchase';
 export * from './commerce';
+export * from './auction';
 
 // ---------------------------------------------------------------- common
 export const ERROR_CODES = [
@@ -47,6 +48,10 @@ export const ERROR_CODES = [
   'LISTING_NOT_ELIGIBLE',
   'PAYMENT_FAILED',
   'WEBHOOK_SIGNATURE_INVALID',
+  'AUCTION_NOT_LIVE',
+  'BID_TOO_LOW',
+  'BID_INVALID',
+  'DEALER_NOT_ELIGIBLE',
   'INTERNAL',
   'UPSTREAM_UNAVAILABLE',
 ] as const;
@@ -196,7 +201,7 @@ export interface ModelView {
 }
 
 // ---------------------------------------------------------------- media
-export const MEDIA_CONTEXTS = ['case_submission', 'vehicle_document', 'inspection', 'expense_invoice'] as const;
+export const MEDIA_CONTEXTS = ['case_submission', 'vehicle_document', 'inspection', 'expense_invoice', 'dealer_document'] as const;
 export const ALLOWED_UPLOAD_MIME = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'video/mp4'] as const;
 
 export const uploadSlotBody = z
