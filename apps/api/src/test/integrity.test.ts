@@ -8,21 +8,37 @@ import { bootApp, login, loginStaff, migratorQuery, randomPhone, randomRegistrat
 const HERE = { lat: 12.9716, lng: 77.5946 };
 const iso = (d: Date) => d.toISOString();
 
-/** A real JPEG with a blocky pattern unique to the seed (survives re-encoding with the same picture hash). */
+/**
+ * A real JPEG whose picture hash is stable across re-encoding on any platform: a grey 9×8 grid (the hash's
+ * own sampling grid) where every cell differs from its right-hand neighbour by at least 24 levels, so JPEG
+ * noise can never flip a comparison. The pattern is unique to the seed.
+ */
 async function picture(seed: number, quality = 90): Promise<Buffer> {
-  const w = 96;
-  const h = 64;
-  const px = Buffer.alloc(w * h * 3);
-  let s = seed * 9301 + 49297;
-  const blocks: number[] = [];
-  for (let i = 0; i < 48; i++) {
-    s = (s * 9301 + 49297) % 233280;
-    blocks.push(Math.floor((s / 233280) * 255));
+  const cols = 9;
+  const rows = 8;
+  const cw = 12;
+  const ch = 8;
+  const w = cols * cw;
+  const h = rows * ch;
+  let s = (seed * 9301 + 49297) % 233280;
+  const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  const grid: number[] = [];
+  for (let y = 0; y < rows; y++) {
+    let v = 40 + Math.floor(rnd() * 176);
+    for (let x = 0; x < cols; x++) {
+      grid.push(v);
+      const step = 24 + Math.floor(rnd() * 40);
+      let up = rnd() < 0.5;
+      if (v + step > 235) up = false;
+      if (v - step < 20) up = true;
+      v = up ? v + step : v - step;
+    }
   }
+  const px = Buffer.alloc(w * h * 3);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const v = blocks[Math.floor(y / 8) * 6 + Math.floor(x / 16)]!;
-      px.set([v, 255 - v, (v * 3) % 255], (y * w + x) * 3);
+      const v = grid[Math.floor(y / ch) * cols + Math.floor(x / cw)]!;
+      px.set([v, v, v], (y * w + x) * 3);
     }
   }
   return sharp(px, { raw: { width: w, height: h, channels: 3 } }).jpeg({ quality }).toBuffer();
