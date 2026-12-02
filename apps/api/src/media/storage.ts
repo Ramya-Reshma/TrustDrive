@@ -1,7 +1,7 @@
 import { CopyObjectCommand, HeadObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { copyFileSync, createReadStream, existsSync, mkdirSync, statSync } from 'node:fs';
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import type { AppConfig } from '../config/env';
 
@@ -23,6 +23,8 @@ export interface Storage {
   copy(from: { bucket: Bucket; key: string }, to: { bucket: Bucket; key: string }): Promise<void>;
   /** Permanent URL of an object in the public bucket (CDN in production). */
   publicUrl(key: string): string;
+  /** Whole object (used for image hashing of inspection photos; files are a few MB). */
+  read(bucket: Bucket, key: string): Promise<Buffer | null>;
 }
 export const STORAGE = Symbol('STORAGE');
 
@@ -90,6 +92,11 @@ export class LocalStorage implements Storage {
     return { bytes: statSync(p).size, sha256Hex: hash.digest('hex') };
   }
 
+  async read(bucket: Bucket, key: string) {
+    const p = this.pathFor(bucket, key);
+    return existsSync(p) ? readFileSync(p) : null;
+  }
+
   ensureDir(p: string) {
     mkdirSync(dirname(p), { recursive: true });
   }
@@ -135,6 +142,15 @@ export class S3Storage implements Storage {
   publicUrl(key: string): string {
     if (!this.cfg.PUBLIC_MEDIA_BASE_URL) throw new Error('PUBLIC_MEDIA_BASE_URL is required with STORAGE_DRIVER=s3');
     return `${this.cfg.PUBLIC_MEDIA_BASE_URL.replace(/\/$/, '')}/${key}`;
+  }
+  async read(bucket: Bucket, key: string) {
+    try {
+      const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucketName(bucket), Key: key }));
+      return res.Body ? Buffer.from(await res.Body.transformToByteArray()) : null;
+    } catch (err) {
+      if ((err as { name?: string }).name === 'NoSuchKey') return null;
+      throw err;
+    }
   }
   async stat(bucket: Bucket, key: string) {
     try {

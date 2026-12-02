@@ -180,6 +180,8 @@ export interface MediaObjectsTable {
   status: Generated<'pending' | 'uploaded' | 'processed' | 'quarantined' | 'deleted'>;
   created_at: Generated<Date>;
   uploaded_at: TimestampNullable;
+  phash: string | null;
+  phash_status: 'done' | 'not_an_image' | null;
   version: Generated<number>;
 }
 
@@ -401,7 +403,23 @@ export interface InspectionsTable {
   flags: Generated<string[]>;
   qc_lease_user_id: string | null;
   qc_lease_expires_at: TimestampNullable;
+  integrity_checked_at: TimestampNullable;
   version: Generated<number>;
+}
+export interface IntegrityFlagsTable {
+  id: Generated<string>;
+  inspection_id: string;
+  code: string;
+  subject: Generated<string>;
+  severity: 'critical' | 'warning' | 'info';
+  message: string;
+  detail: Json;
+  status: Generated<'open' | 'cleared' | 'resolved'>;
+  cleared_by: string | null;
+  cleared_reason: string | null;
+  cleared_at: TimestampNullable;
+  first_seen_at: Generated<Date>;
+  last_seen_at: Generated<Date>;
 }
 export interface InspectionAnswersTable {
   id: string;
@@ -1141,6 +1159,7 @@ export interface Database {
   'inspection.shot_requirements': ShotRequirementsTable;
   'inspection.inspection_jobs': InspectionJobsTable;
   'inspection.inspections': InspectionsTable;
+  'inspection.integrity_flags': IntegrityFlagsTable;
   'inspection.inspection_answers': InspectionAnswersTable;
   'inspection.damage_marks': DamageMarksTable;
   'inspection.tyre_readings': TyreReadingsTable;

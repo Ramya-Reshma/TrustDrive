@@ -2,6 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, Inject, Module, OnModuleInit,
 import {
   assignJobBody,
   cancelJobBody,
+  clearFlagBody,
   createCertificationJobBody,
   createEvaluationJobBody,
   jobListQuery,
@@ -18,6 +19,7 @@ import type { Actor } from '../identity/actor';
 import { NotifyService } from '../notify/notify.module';
 import { OutboxService } from '../platform/outbox.service';
 import { VehicleModule } from '../vehicle/vehicle.module';
+import { IntegrityService } from './integrity.service';
 import { JobsService } from './jobs.service';
 import { QcService } from './qc.service';
 import { SyncService } from './sync.service';
@@ -28,7 +30,37 @@ export class OpsInspectionController {
   constructor(
     private readonly jobs: JobsService,
     private readonly qc: QcService,
+    private readonly integrity: IntegrityService,
   ) {}
+
+  @RequirePermission('inspection.qc.review')
+  @Post('inspections/:id/integrity/run')
+  @HttpCode(200)
+  async runIntegrity(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    await this.qc.detail(a, id); // scope check
+    await this.integrity.run(id);
+    return { data: await this.integrity.flags(id) };
+  }
+
+  @RequirePermission('inspection.qc.review')
+  @Post('inspections/:id/integrity-flags/:flagId/clear')
+  @HttpCode(200)
+  async clearFlag(
+    @CurrentActor() a: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('flagId', ParseUUIDPipe) flagId: string,
+    @Body(zp(clearFlagBody)) b: z.infer<typeof clearFlagBody>,
+    @Meta() m: RequestMeta,
+  ) {
+    return { data: await this.integrity.clear(a, id, flagId, b.reason, m) };
+  }
+
+  @RequirePermission('inspection.job.manage')
+  @Get('inspectors/integrity')
+  async inspectorIntegrity(@CurrentActor() a: Actor, @Query('days') days?: string) {
+    const d = Math.min(365, Math.max(7, Number(days) || 90));
+    return { data: await this.integrity.inspectorMetrics(a, d) };
+  }
 
   @RequirePermission('inspection.job.manage')
   @Post('cases/:id/evaluation-jobs')
@@ -166,7 +198,7 @@ export class InspectorSyncController {
 @Module({
   imports: [AcquisitionModule, VehicleModule],
   controllers: [OpsInspectionController, InspectorSyncController],
-  providers: [TemplatesService, JobsService, SyncService, QcService],
+  providers: [TemplatesService, JobsService, SyncService, QcService, IntegrityService],
   exports: [JobsService],
 })
 export class InspectionModule implements OnModuleInit {
@@ -174,6 +206,7 @@ export class InspectionModule implements OnModuleInit {
     private readonly outbox: OutboxService,
     private readonly sync: SyncService,
     private readonly notify: NotifyService,
+    private readonly integrity: IntegrityService,
     @Inject(DB) private readonly db: Db,
   ) {}
 
@@ -182,6 +215,12 @@ export class InspectionModule implements OnModuleInit {
     this.outbox.on('media.uploaded', async (e) => {
       const p = e.payload as { context_type: string; context_id: string | null };
       if (p.context_type === 'inspection' && p.context_id) await this.sync.promoteIfMediaComplete(p.context_id);
+    });
+
+    // Integrity checks as soon as an inspection with all its photos is in (QC runs them again on claim).
+    this.outbox.on('inspection.submitted', async (e) => {
+      const p = e.payload as { inspection_id: string; pending_media?: boolean };
+      if (!p.pending_media) await this.integrity.run(p.inspection_id);
     });
 
     const notifyInspector = (template: string) => async (e: { payload: Record<string, unknown>; id: string }) => {

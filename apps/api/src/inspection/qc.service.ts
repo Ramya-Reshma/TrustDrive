@@ -13,6 +13,7 @@ import { AuditService } from '../platform/audit.service';
 import { OutboxService } from '../platform/outbox.service';
 import { TransitionService } from '../platform/transition.service';
 import { VehicleService } from '../vehicle/vehicle.module';
+import { IntegrityService } from './integrity.service';
 import { JobsService } from './jobs.service';
 import { SyncService } from './sync.service';
 import { TemplatesService } from './templates.service';
@@ -33,6 +34,7 @@ export class QcService {
     private readonly vehicles: VehicleService,
     private readonly tasks: OpsTaskService,
     private readonly outbox: OutboxService,
+    private readonly integrity: IntegrityService,
     private readonly audit: AuditService,
   ) {}
 
@@ -46,6 +48,10 @@ export class QcService {
       .innerJoin('vehicle.cities as ct', 'ct.id', 'j.city_id')
       .innerJoin('identity.users as u', 'u.id', 'i.inspector_id')
       .select(['i.id', 'i.job_id', 'j.job_number', 'j.purpose', 'v.registration_normalized', 'ct.name as city', 'u.name', 'i.submitted_at', 'i.status', 'i.flags', 'i.qc_lease_user_id', 'i.qc_lease_expires_at', 'i.inspector_id'])
+      .select([
+        sql<number>`(select count(*) from inspection.integrity_flags f where f.inspection_id = i.id and f.status = 'open' and f.severity = 'critical')::int`.as('critical'),
+        sql<number>`(select count(*) from inspection.integrity_flags f where f.inspection_id = i.id and f.status = 'open' and f.severity = 'warning')::int`.as('warning'),
+      ])
       .where((eb) =>
         eb.or([
           eb('i.status', '=', 'submitted'),
@@ -66,11 +72,15 @@ export class QcService {
       submitted_at: r.submitted_at?.toISOString() ?? null,
       status: r.status,
       flags: r.flags,
+      integrity: { critical: Number(r.critical), warning: Number(r.warning) },
       claimed_by_me: r.qc_lease_user_id === actor.userId,
     }));
   }
 
   async claim(actor: Actor, inspectionId: string, meta: RequestMeta): Promise<InspectionDetailView> {
+    // Fresh integrity checks before anyone reviews (photos may have arrived since submission).
+    const pre = await this.db.selectFrom('inspection.inspections').select(['status', 'inspector_id']).where('id', '=', inspectionId).executeTakeFirst();
+    if (pre && pre.inspector_id !== actor.userId && (pre.status === 'submitted' || pre.status === 'in_qc')) await this.integrity.run(inspectionId);
     await this.db.transaction().execute(async (trx) => {
       const i = await this.lockScoped(trx, actor, inspectionId, 'inspection.qc.review');
       if (i.inspector_id === actor.userId) throw new AppError('FOUR_EYES_VIOLATION', 403, 'You cannot review your own inspection');
@@ -111,6 +121,12 @@ export class QcService {
         throw new AppError('QC_LEASE_HELD', 409, 'Claim the inspection before deciding (your review lease may have expired)');
       }
       if (i.version !== body.version) throw Errors.versionConflict(i.version);
+      if (body.outcome === 'approved') {
+        const blocking = await this.integrity.openCritical(trx, inspectionId);
+        if (blocking > 0) {
+          throw new AppError('INTEGRITY_FLAGS_OPEN', 409, `${blocking} critical integrity flag${blocking === 1 ? ' is' : 's are'} open. A QC lead must clear ${blocking === 1 ? 'it' : 'them'} with a reason, or request a reshoot or reject.`);
+        }
+      }
 
       const template = await this.templates.load(i.template_id);
       const captured = await this.sync.loadCaptured(trx, inspectionId);
@@ -198,7 +214,7 @@ export class QcService {
       .executeTakeFirst();
     if (!i || !this.authz.can(actor, 'inspection.job.read', { cityId: i.city_id })) throw Errors.notFound('Inspection');
     const template = await this.templates.load(i.template_id);
-    const [answers, damages, tyres, obd, media, findings, report, job] = await Promise.all([
+    const [answers, damages, tyres, obd, media, findings, report, job, integrityFlags] = await Promise.all([
       this.db
         .selectFrom('inspection.inspection_answers as a')
         .innerJoin('inspection.checklist_items as ci', 'ci.id', 'a.item_id')
@@ -223,6 +239,7 @@ export class QcService {
         .execute(),
       this.db.selectFrom('inspection.inspection_reports').select('id').where('inspection_id', '=', inspectionId).executeTakeFirst(),
       this.jobs.getView(i.job_id),
+      this.integrity.flags(inspectionId),
     ]);
     const leaseActive = i.qc_lease_user_id && i.qc_lease_expires_at && i.qc_lease_expires_at.getTime() > Date.now();
     return {
@@ -249,6 +266,7 @@ export class QcService {
       open_findings: findings,
       qc_lease: leaseActive ? { user_id: i.qc_lease_user_id!, expires_at: i.qc_lease_expires_at!.toISOString() } : null,
       report_id: report?.id ?? null,
+      integrity: { checked_at: i.integrity_checked_at?.toISOString() ?? null, flags: integrityFlags },
     };
   }
 

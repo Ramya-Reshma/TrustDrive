@@ -57,6 +57,7 @@ export const ERROR_CODES = [
   'DEALER_NOT_ELIGIBLE',
   'INTERNAL',
   'UPSTREAM_UNAVAILABLE',
+  'INTEGRITY_FLAGS_OPEN',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

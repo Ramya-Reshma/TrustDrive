@@ -42,6 +42,16 @@ export default function QcQueuePage() {
                     {i.job_number} · {i.purpose} · {i.city} · {i.inspector_name ?? 'inspector'} ·{' '}
                     {i.submitted_at ? new Date(i.submitted_at).toLocaleString('en-IN') : ''}
                   </p>
+                  {(i.integrity.critical > 0 || i.integrity.warning > 0) && (
+                    <p className="flex items-center gap-1 text-xs font-semibold">
+                      <svg viewBox="0 0 24 24" className={`h-3.5 w-3.5 ${i.integrity.critical ? 'text-red-700' : 'text-amber-700'}`} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <path d="M12 8v5m0 3.5v.5M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+                      </svg>
+                      {i.integrity.critical > 0 && <span className="text-red-700">{i.integrity.critical} critical</span>}
+                      {i.integrity.critical > 0 && i.integrity.warning > 0 && <span className="text-muted">·</span>}
+                      {i.integrity.warning > 0 && <span className="text-amber-800">{i.integrity.warning} warning{i.integrity.warning === 1 ? '' : 's'}</span>}
+                    </p>
+                  )}
                   {i.flags.length > 0 && <p className="text-xs font-semibold text-amber-700">{i.flags.map((f) => f.replace(/_/g, ' ')).join(' · ')}</p>}
                 </Card>
               </Link>

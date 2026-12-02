@@ -275,6 +275,7 @@ export interface QcQueueItem {
   submitted_at: string | null;
   status: string;
   flags: string[];
+  integrity: { critical: number; warning: number };
   claimed_by_me: boolean;
 }
 
@@ -302,6 +303,35 @@ export interface InspectionDetailView {
   open_findings: { target_type: string; target_ref: string; finding: string; reason_code: string }[];
   qc_lease: { user_id: string; expires_at: string } | null;
   report_id: string | null;
+  integrity: { checked_at: string | null; flags: IntegrityFlagView[] };
+}
+
+// ---------------------------------------------------------------- integrity (fraud) checks
+export interface IntegrityFlagView {
+  id: string;
+  code: string;
+  severity: 'critical' | 'warning' | 'info';
+  message: string;
+  detail: Record<string, unknown>;
+  status: 'open' | 'cleared' | 'resolved';
+  cleared_by: string | null;
+  cleared_reason: string | null;
+  cleared_at: string | null;
+}
+
+export const clearFlagBody = z.object({ reason: z.string().trim().min(10).max(500) }).strict();
+
+export interface InspectorIntegrityRow {
+  inspector_id: string;
+  name: string | null;
+  inspections: number;
+  approved: number;
+  rejected: number;
+  reshoot_rate: number;
+  critical_flags: number;
+  critical_cleared: number;
+  flagged_inspections: number;
+  last_critical_at: string | null;
 }
 
 export interface ReportView {

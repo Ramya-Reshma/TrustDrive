@@ -4,6 +4,7 @@ import type { InspectionDetailView } from '@trust-drive/contracts';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { IntegrityPanel } from '@/components/integrity-panel';
 import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -109,6 +110,8 @@ export default function QcReviewPage() {
   const shotLabel = new Map(d.template.shots.map((s) => [s.code, s.label]));
   const itemLabel = new Map(d.template.items.map((i) => [i.code, i.label]));
   const reshootCount = Object.values(reshoots).filter(Boolean).length;
+  const notMine = d.inspector.id !== me?.id;
+  const openCritical = d.integrity.flags.filter((f) => f.status === 'open' && f.severity === 'critical').length;
 
   return (
     <div className="space-y-3">
@@ -132,6 +135,19 @@ export default function QcReviewPage() {
         </dl>
         {d.flags.length > 0 && <Alert>Flags: {d.flags.map((f) => f.replace(/_/g, ' ')).join(', ')}</Alert>}
         {d.notes && <p className="rounded-xl bg-canvas p-2 text-sm">“{d.notes}”</p>}
+      </Card>
+
+      <IntegrityPanel
+        inspectionId={d.id}
+        checkedAt={d.integrity.checked_at}
+        flags={d.integrity.flags}
+        canClearWarnings={notMine && !!me?.permissions.includes('inspection.qc.review') && !d.report_id}
+        canClearCritical={notMine && !!me?.permissions.includes('inspection.job.manage') && !d.report_id}
+        decided={d.status === 'approved' || d.status === 'rejected'}
+        onChange={(flags) => setD({ ...d, integrity: { checked_at: new Date().toISOString(), flags } })}
+      />
+
+      <Card className="space-y-2">
         {d.report_id && (
           <p className="text-sm font-semibold text-brand-700">Approved: report generated.</p>
         )}
@@ -238,7 +254,7 @@ export default function QcReviewPage() {
             <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Anything the inspector or ops should know" />
           </Field>
           <div className="grid gap-2">
-            <Button onClick={() => decide('approved')} disabled={busy || reshootCount > 0}>
+            <Button onClick={() => decide('approved')} disabled={busy || reshootCount > 0 || openCritical > 0} title={openCritical ? 'Critical integrity flags are open' : undefined}>
               Approve and generate report
             </Button>
             <Button variant="secondary" onClick={() => decide('reshoot')} disabled={busy || reshootCount === 0}>

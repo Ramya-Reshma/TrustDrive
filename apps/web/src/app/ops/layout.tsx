@@ -28,6 +28,7 @@ export default function OpsLayout({ children }: { children: ReactNode }) {
     { href: '/ops/cases', label: 'Seller leads', perm: 'acquisition.case.read' },
     { href: '/ops/jobs', label: 'Inspections', perm: 'inspection.job.read' },
     { href: '/ops/qc', label: 'QC queue', perm: 'inspection.qc.review' },
+    { href: '/ops/integrity', label: 'Integrity', perm: 'inspection.job.manage' },
     { href: '/ops/inventory', label: 'Stock', perm: 'inventory.manage' },
     { href: '/ops/listings', label: 'Listings', perm: 'listing.manage' },
     { href: '/ops/test-drives', label: 'Test drives', perm: 'commerce.test_drive.manage' },
