@@ -20,6 +20,9 @@ export function CarCard({ car }: { car: ListingCard }) {
         )}
         <span className="absolute left-2 top-2 rounded-full bg-brand-500 px-2 py-0.5 text-xs font-semibold text-white">✓ {car.score.toFixed(1)}/10</span>
         {car.status === 'reserved' && <span className="absolute right-2 top-2 rounded-full bg-ink px-2 py-0.5 text-xs font-semibold text-white">Reserved</span>}
+        {car.channel === 'owner' && car.status !== 'reserved' && (
+          <span className="absolute right-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-xs font-semibold text-ink">Sold by owner</span>
+        )}
       </div>
       <div className="space-y-1 p-3">
         <p className="font-semibold group-hover:text-brand-700">{car.title}</p>

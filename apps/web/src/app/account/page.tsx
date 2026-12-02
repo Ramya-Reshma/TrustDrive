@@ -1,6 +1,6 @@
 'use client';
 
-import type { ListingCard, ReservationView, SellerAuctionView, SellerCaseView, SellerOfferView, TestDriveView } from '@trust-drive/contracts';
+import type { ListingCard, ReservationView, SellerAuctionView, SellerCaseView, SellerListingView, SellerOfferView, TestDriveView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -19,6 +19,7 @@ export default function AccountPage() {
   const [drives, setDrives] = useState<TestDriveView[]>([]);
   const [wishlist, setWishlist] = useState<ListingCard[]>([]);
   const [auctions, setAuctions] = useState<SellerAuctionView[]>([]);
+  const [myListings, setMyListings] = useState<SellerListingView[]>([]);
 
   useEffect(() => {
     if (!loading && !me) router.replace('/login?next=/account');
@@ -29,6 +30,7 @@ export default function AccountPage() {
       api<{ data: TestDriveView[] }>('/me/test-drives').then((r) => setDrives(r.data)).catch(() => {});
       api<{ data: ListingCard[] }>('/me/wishlist').then((r) => setWishlist(r.data)).catch(() => {});
       api<{ data: SellerAuctionView[] }>('/me/auctions').then((r) => setAuctions(r.data)).catch(() => {});
+      api<{ data: SellerListingView[] }>('/me/listings').then((r) => setMyListings(r.data)).catch(() => {});
     }
   }, [loading, me, router]);
 
@@ -102,6 +104,26 @@ export default function AccountPage() {
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {myListings.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">My car listings</h2>
+          {myListings.map((l) => (
+            <Link key={l.id} href={`/my-listings/${l.id}`}>
+              <Card className="flex items-center justify-between hover:border-brand-500">
+                <div>
+                  <p className="font-semibold">{l.title}</p>
+                  <p className="text-xs text-muted">
+                    {l.listing_number} · {formatINR(l.price_paise)}
+                    {l.agreement ? '' : ' · agreement needed'}
+                  </p>
+                </div>
+                <StatusBadge status={!l.agreement && l.status === 'draft' ? 'your_action' : l.status} />
+              </Card>
+            </Link>
+          ))}
         </section>
       )}
 

@@ -6,7 +6,7 @@ import { indicativeEmi } from '@/components/car-card';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Field, Select, Spinner } from '@/components/ui';
+import { Alert, Button, Card, Field, Input, Select, Spinner } from '@/components/ui';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
@@ -142,7 +142,9 @@ export default function CarPage() {
           </ul>
         )}
         {error && <Alert>{error}</Alert>}
-        {car.status === 'published' ? (
+        {car.channel === 'owner' ? (
+          <OwnerContact car={car} onNeedLogin={requireLogin} />
+        ) : car.status === 'published' ? (
           <Button onClick={reserve} disabled={busy} className="w-full">
             {busy ? 'Reserving…' : `Reserve for ${formatINR(COMMERCE_POLICY.reservationDepositPaise)} (fully refundable)`}
           </Button>
@@ -165,6 +167,42 @@ export default function CarPage() {
 
       <ReportCard car={car} />
       {car.status === 'published' && <TestDriveCard car={car} onNeedLogin={requireLogin} />}
+    </div>
+  );
+}
+
+/** Owner listings: inspected and listed by Trust Drive, sold by the owner. Buyers ask a question or book a test drive. */
+function OwnerContact({ car, onNeedLogin }: { car: ListingDetail; onNeedLogin: () => boolean }) {
+  const [message, setMessage] = useState('');
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function send() {
+    if (onNeedLogin()) return;
+    setError(null);
+    try {
+      await api(`/listings/${car.id}/enquiries`, { method: 'POST', json: { message } });
+      setSent(true);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+  return (
+    <div className="space-y-2 rounded-xl bg-canvas p-3">
+      <p className="text-sm">
+        <span className="font-semibold">Sold by the owner.</span> Trust Drive inspected this car and handles the paperwork. You pay the owner directly
+        when you buy.
+      </p>
+      {sent ? (
+        <Alert kind="success">Thanks. We&apos;ll call you to answer and to set up a viewing with the owner.</Alert>
+      ) : (
+        <>
+          <Input value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Ask about this car (e.g. service history, best price)" aria-label="Your question" />
+          {error && <Alert>{error}</Alert>}
+          <Button className="w-full" variant="secondary" disabled={message.trim().length < 5} onClick={send}>
+            Ask a question
+          </Button>
+        </>
+      )}
     </div>
   );
 }

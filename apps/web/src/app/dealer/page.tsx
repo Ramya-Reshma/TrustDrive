@@ -1,6 +1,6 @@
 'use client';
 
-import type { DealerAuctionView, DealerView } from '@trust-drive/contracts';
+import type { DealerAuctionView, DealerView, TradeListingView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -24,12 +24,16 @@ export default function DealerHome() {
   const { me, loading } = useSession();
   const [dealer, setDealer] = useState<DealerView | null | undefined>(undefined);
   const [auctions, setAuctions] = useState<DealerAuctionView[] | null>(null);
+  const [trade, setTrade] = useState<TradeListingView[]>([]);
   const [now, setNow] = useState(Date.now());
 
   const load = useCallback(async () => {
     const d = (await api<{ data: DealerView | null }>('/me/dealer')).data;
     setDealer(d);
-    if (d?.status === 'active') setAuctions((await api<{ data: DealerAuctionView[] }>('/dealer/auctions')).data);
+    if (d?.status === 'active') {
+      setAuctions((await api<{ data: DealerAuctionView[] }>('/dealer/auctions')).data);
+      setTrade((await api<{ data: TradeListingView[] }>('/dealer/trade')).data);
+    }
   }, []);
   useEffect(() => {
     if (!loading && !me) router.replace('/login?next=/dealer');
@@ -73,6 +77,36 @@ export default function DealerHome() {
         <Alert kind="info">Transfer the refundable security deposit to Trust Drive&apos;s bank account to start bidding. Our finance team will record it.</Alert>
       )}
 
+      {dealer.status === 'active' && trade.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Trade marketplace: buy now</h2>
+          <ul className="space-y-2">
+            {trade.map((l) => (
+              <li key={l.id}>
+                <Link href={`/dealer/trade/${l.id}`}>
+                  <Card className="flex gap-3 hover:border-brand-500">
+                    <div className="h-16 w-20 shrink-0 overflow-hidden rounded-lg bg-canvas">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {l.photos[0] && <img src={l.photos[0].url} alt="" className="h-full w-full object-cover" />}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="truncate font-semibold">{l.title}</p>
+                        {l.purchase ? <StatusBadge status="you_bought" /> : null}
+                      </div>
+                      <p className="text-xs text-muted">
+                        {[l.km !== null ? `${l.km.toLocaleString('en-IN')} km` : null, l.fuel, l.city].filter(Boolean).join(' · ')} · score {l.report.overall_score.toFixed(1)}
+                      </p>
+                      <p className="text-sm font-semibold">{formatINR(l.price_paise)}</p>
+                    </div>
+                  </Card>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {dealer.status === 'active' && (
         <section className="space-y-2">
           <h2 className="font-semibold">Auctions for you</h2>
@@ -93,14 +127,18 @@ export default function DealerHome() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
                           <p className="truncate font-semibold">{a.title}</p>
-                          {a.award ? <StatusBadge status={a.award.confirmed ? 'confirmed' : 'you_won'} /> : <StatusBadge status={a.status} />}
+                          <StatusBadge status={a.status === 'completed' ? 'completed' : a.award ? (a.award.confirmed ? 'confirmed' : 'you_won') : a.status} />
                         </div>
                         <p className="text-xs text-muted">
                           {[a.km !== null ? `${a.km.toLocaleString('en-IN')} km` : null, a.fuel, a.city].filter(Boolean).join(' · ')} · score {a.report?.overall_score.toFixed(1)}
                         </p>
                         <p className="text-xs">
                           {['scheduled', 'live'].includes(a.status) ? <span className="font-semibold text-brand-700">{timeLeft(a.end_at, now)}</span> : null}
-                          {a.my_bid_paise ? ` · your bid ${formatINR(a.my_bid_paise)} (${a.my_rank === 'highest' ? 'highest' : 'not highest'})` : ` · from ${formatINR(a.start_price_paise)}`}
+                          {a.award
+                            ? ` · you won at ${formatINR(a.award.amount_paise)}`
+                            : a.my_bid_paise
+                              ? ` · your bid ${formatINR(a.my_bid_paise)}${a.my_rank ? ` (${a.my_rank === 'highest' ? 'highest' : 'not highest'})` : ''}`
+                              : ` · from ${formatINR(a.start_price_paise)}`}
                         </p>
                       </div>
                     </Card>

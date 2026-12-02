@@ -34,6 +34,12 @@ export async function createApp(options: { logger?: false } = {}): Promise<INest
       { path: 'readyz', method: RequestMethod.GET },
     ],
   });
+  // Keep idle connections open longer than the reverse proxy in front (Next.js rewrites, load
+  // balancers): Node's 5 s default lets the server close a socket the proxy is about to reuse,
+  // which surfaces as an intermittent 500 "socket hang up" (ECONNRESET).
+  const server = app.getHttpServer() as import('node:http').Server;
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
   app.enableShutdownHooks();
   return app;
 }

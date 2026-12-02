@@ -37,6 +37,14 @@ export interface ListingAdminView {
   slug: string;
   title: string;
   status: string;
+  channel: 'retail' | 'owner' | 'trade';
+  audience: 'public' | 'dealers';
+  case_id: string | null;
+  expires_at: string | null;
+  /** Owner listings: the seller's acceptance of the listing agreement (required before publishing). */
+  agreement: { accepted_at: string; terms_version: string } | null;
+  trade_purchase: import('./marketplace').TradePurchaseView | null;
+  owner_sale: { buyer: string; sale_price_paise: number; success_fee_paise: number; sold_at: string } | null;
   vehicle_id: string;
   inventory_unit_id: string | null;
   price_paise: number;
@@ -75,6 +83,8 @@ export interface ListingCard {
   status: 'published' | 'reserved';
   cover_url: string | null;
   highlights: string[];
+  /** 'owner': sold by the owner through Trust Drive (enquire / test drive; no reservation through us). */
+  channel: 'retail' | 'owner';
 }
 
 export interface ListingDetail extends ListingCard {

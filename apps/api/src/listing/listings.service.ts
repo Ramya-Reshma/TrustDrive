@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ListingAdminView, ListingCard, ListingDetail, listingSearchQuery } from '@trust-drive/contracts';
-import { inventoryUnitMachine, listingMachine, listingSlug, NON_PUBLIC_SHOTS } from '@trust-drive/domain';
+import { inventoryUnitMachine, listingMachine, listingSlug, MARKETPLACE_POLICY, NON_PUBLIC_SHOTS } from '@trust-drive/domain';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import type { z } from 'zod';
@@ -115,13 +115,45 @@ export class ListingsService {
     const l = await this.db
       .selectFrom('listing.listings as l')
       .innerJoin('inspection.inspection_reports as r', 'r.id', 'l.inspection_report_id')
-      .select(['l.id', 'l.listing_number', 'l.slug', 'l.title', 'l.status', 'l.vehicle_id', 'l.inventory_unit_id', 'l.published_at', 'l.version', 'l.inspection_report_id', 'r.inspection_id', currentPriceSql.as('price')])
+      .select([
+        'l.id',
+        'l.listing_number',
+        'l.slug',
+        'l.title',
+        'l.status',
+        'l.channel',
+        'l.audience',
+        'l.case_id',
+        'l.expires_at',
+        'l.vehicle_id',
+        'l.inventory_unit_id',
+        'l.published_at',
+        'l.version',
+        'l.inspection_report_id',
+        'r.inspection_id',
+        currentPriceSql.as('price'),
+      ])
       .where('l.id', '=', id)
       .executeTakeFirst();
     if (!l) throw Errors.notFound('Listing');
-    const [photos, candidates] = await Promise.all([
+    const [photos, candidates, agreement, trade, ownerSale] = await Promise.all([
       this.db.selectFrom('listing.listing_media').select(['source_media_id', 'public_key', 'label']).where('listing_id', '=', id).orderBy('position').execute(),
       this.candidatePhotos(this.db, l.inspection_id),
+      this.db.selectFrom('listing.listing_agreements').select(['accepted_at', 'terms_version']).where('listing_id', '=', id).executeTakeFirst(),
+      this.db
+        .selectFrom('listing.trade_purchases as t')
+        .innerJoin('identity.organisations as o', 'o.id', 't.dealer_org_id')
+        .select(['t.id', 't.purchase_number', 'o.trade_name', 'o.legal_name', 't.price_paise', 't.buyer_premium_paise', 't.status', 't.created_at', 't.completed_at', 't.version'])
+        .where('t.listing_id', '=', id)
+        .orderBy('t.created_at', 'desc')
+        .limit(1)
+        .executeTakeFirst(),
+      this.db
+        .selectFrom('listing.owner_sales as s')
+        .innerJoin('identity.parties as p', 'p.id', 's.buyer_party_id')
+        .select(['p.display_name', 's.sale_price_paise', 's.success_fee_paise', 's.created_at'])
+        .where('s.listing_id', '=', id)
+        .executeTakeFirst(),
     ]);
     return {
       id: l.id,
@@ -129,6 +161,27 @@ export class ListingsService {
       slug: l.slug,
       title: l.title,
       status: l.status,
+      channel: l.channel,
+      audience: l.audience,
+      case_id: l.case_id,
+      expires_at: l.expires_at?.toISOString() ?? null,
+      agreement: agreement ? { accepted_at: agreement.accepted_at.toISOString(), terms_version: agreement.terms_version } : null,
+      trade_purchase: trade
+        ? {
+            id: trade.id,
+            purchase_number: trade.purchase_number,
+            dealer: trade.trade_name ?? trade.legal_name,
+            price_paise: Number(trade.price_paise),
+            buyer_premium_paise: Number(trade.buyer_premium_paise),
+            status: trade.status,
+            created_at: trade.created_at.toISOString(),
+            completed_at: trade.completed_at?.toISOString() ?? null,
+            version: trade.version,
+          }
+        : null,
+      owner_sale: ownerSale
+        ? { buyer: ownerSale.display_name ?? 'Buyer', sale_price_paise: Number(ownerSale.sale_price_paise), success_fee_paise: Number(ownerSale.success_fee_paise), sold_at: ownerSale.created_at.toISOString() }
+        : null,
       vehicle_id: l.vehicle_id,
       inventory_unit_id: l.inventory_unit_id,
       price_paise: Number(l.price),
@@ -161,15 +214,19 @@ export class ListingsService {
     const l = await this.db
       .selectFrom('listing.listings as l')
       .innerJoin('inspection.inspection_reports as r', 'r.id', 'l.inspection_report_id')
-      .select(['l.id', 'l.status', 'l.vehicle_id', 'l.inventory_unit_id', 'r.inspection_id'])
+      .select(['l.id', 'l.status', 'l.channel', 'l.vehicle_id', 'l.inventory_unit_id', 'r.inspection_id'])
       .where('l.id', '=', id)
       .executeTakeFirst();
     if (!l) throw Errors.notFound('Listing');
     if (l.status !== 'draft') throw Errors.invalidTransition(l.status, 'publish');
+    if (l.channel === 'owner') {
+      const agreed = await this.db.selectFrom('listing.listing_agreements').select('id').where('listing_id', '=', id).executeTakeFirst();
+      if (!agreed) throw new AppError('LISTING_NOT_ELIGIBLE', 409, 'The seller has not accepted the listing agreement yet');
+    }
     if (new Set(input.photo_media_ids).size !== input.photo_media_ids.length) throw Errors.validation('Each photo can be chosen once');
     const candidates = await this.candidatePhotos(this.db, l.inspection_id);
     const chosen = input.photo_media_ids.map((mid) => candidates.find((c) => c.media_id === mid));
-    if (chosen.some((c) => !c)) throw Errors.validation('Choose photos from this car’s certification inspection (documents, plates and keys are never published)');
+    if (chosen.some((c) => !c)) throw Errors.validation('Choose photos from this car’s inspection (documents, plates and keys are never published)');
 
     // Copy to the public bucket first (idempotent). If the transaction below fails, the copies are unreferenced.
     const published: { listing_id: string; source_media_id: string; public_key: string; label: string; position: number }[] = [];
@@ -189,7 +246,7 @@ export class ListingsService {
         event: 'publish',
         actorUserId: actor.userId,
         expectedVersion: input.version,
-        set: { published_at: now, plates_checked_by: actor.userId },
+        set: { published_at: now, plates_checked_by: actor.userId, expires_at: this.expiryFor(l.channel, now) },
       });
       try {
         await trx.insertInto('vehicle.vehicle_channel_locks').values({ vehicle_id: l.vehicle_id, holder_type: 'listing', holder_id: id }).execute();
@@ -249,6 +306,59 @@ export class ListingsService {
     return this.adminView(id);
   }
 
+  /** Owner and trade listings run for a fixed period; retail stock listings stay up until sold or withdrawn. */
+  expiryFor(channel: string, from: Date): Date | null {
+    const days = channel === 'owner' ? MARKETPLACE_POLICY.listingDays : channel === 'trade' ? MARKETPLACE_POLICY.tradeListingDays : null;
+    return days === null ? null : new Date(from.getTime() + days * 86_400_000);
+  }
+
+  /** Job: published owner/trade listings past their end date expire and free the car's sales channel. */
+  async expireDue(): Promise<number> {
+    const due = await this.db.selectFrom('listing.listings').select('id').where('status', '=', 'published').where('expires_at', '<=', sql<Date>`now()`).limit(200).execute();
+    let n = 0;
+    for (const d of due) {
+      await this.db.transaction().execute(async (trx) => {
+        const l = await trx.selectFrom('listing.listings').select(['status', 'inventory_unit_id']).where('id', '=', d.id).forUpdate().executeTakeFirstOrThrow();
+        if (l.status !== 'published') return;
+        await this.transitions.apply(trx, { machine: listingMachine, table: ['listing', 'listings'], id: d.id, event: 'expire', actorUserId: null, reason: 'Listing period ended' });
+        await this.releaseChannelLock(trx, d.id);
+        if (l.inventory_unit_id) await this.transitions.apply(trx, { machine: inventoryUnitMachine, table: ['inventory', 'inventory_units'], id: l.inventory_unit_id, event: 'unlist', actorUserId: null });
+        await this.outbox.add(trx, { aggregateType: 'listing', aggregateId: d.id, eventType: 'listing.expired', payload: { listing_id: d.id } });
+        n++;
+      });
+    }
+    return n;
+  }
+
+  /** Puts an expired listing back up for another period, if its inspection report is still recent. */
+  async renew(actor: Actor, id: string, version: number, meta: RequestMeta) {
+    this.authz.require(actor, 'listing.manage');
+    await this.db.transaction().execute(async (trx) => {
+      const l = await trx
+        .selectFrom('listing.listings as l')
+        .innerJoin('inspection.inspection_reports as r', 'r.id', 'l.inspection_report_id')
+        .select(['l.channel', 'l.vehicle_id', 'l.inventory_unit_id', 'r.generated_at', 'r.superseded_by'])
+        .where('l.id', '=', id)
+        .executeTakeFirst();
+      if (!l) throw Errors.notFound('Listing');
+      const ageDays = (Date.now() - l.generated_at.getTime()) / 86_400_000;
+      if (l.superseded_by || ageDays > MARKETPLACE_POLICY.reportMaxAgeDays) {
+        throw new AppError('LISTING_NOT_ELIGIBLE', 409, `The inspection report is older than ${MARKETPLACE_POLICY.reportMaxAgeDays} days; book a re-inspection first`);
+      }
+      const now = new Date();
+      await this.transitions.apply(trx, { machine: listingMachine, table: ['listing', 'listings'], id, event: 'renew', actorUserId: actor.userId, expectedVersion: version, set: { expires_at: this.expiryFor(l.channel, now) } });
+      try {
+        await trx.insertInto('vehicle.vehicle_channel_locks').values({ vehicle_id: l.vehicle_id, holder_type: 'listing', holder_id: id }).execute();
+      } catch (err) {
+        if (isUniqueViolation(err, 'vehicle_channel_locks_active_uq')) throw new AppError('VEHICLE_CHANNEL_LOCKED', 409, 'This car is already live on another sales channel');
+        throw err;
+      }
+      if (l.inventory_unit_id) await this.transitions.apply(trx, { machine: inventoryUnitMachine, table: ['inventory', 'inventory_units'], id: l.inventory_unit_id, event: 'list', actorUserId: actor.userId });
+      await this.audit.record(trx, { actorUserId: actor.userId, action: 'listing.renewed', entityType: 'listing', entityId: id, meta });
+    });
+    return this.adminView(id);
+  }
+
   async releaseChannelLock(trx: Trx, listingId: string) {
     await trx.updateTable('vehicle.vehicle_channel_locks').set({ released_at: new Date() }).where('holder_type', '=', 'listing').where('holder_id', '=', listingId).where('released_at', 'is', null).execute();
   }
@@ -267,6 +377,7 @@ export class ListingsService {
         'l.slug',
         'l.title',
         'l.status',
+        'l.channel',
         'l.highlights',
         'l.hub_id',
         'l.published_at',
@@ -283,7 +394,8 @@ export class ListingsService {
         sql<number | null>`(select o.km from vehicle.vehicle_odometer_readings o where o.vehicle_id = l.vehicle_id order by o.recorded_at desc limit 1)`.as('km'),
         sql<string | null>`(select lm.public_key from listing.listing_media lm where lm.listing_id = l.id order by lm.position limit 1)`.as('cover_key'),
       ])
-      .where('l.status', 'in', ['published', 'reserved']);
+      .where('l.status', 'in', ['published', 'reserved'])
+      .where('l.audience', '=', 'public');
   }
 
   private toCard(r: Awaited<ReturnType<ReturnType<ListingsService['publicBase']>['executeTakeFirstOrThrow']>>): ListingCard {
@@ -302,6 +414,7 @@ export class ListingsService {
       status: r.status as 'published' | 'reserved',
       cover_url: r.cover_key ? this.storage.publicUrl(r.cover_key) : null,
       highlights: r.highlights,
+      channel: r.channel === 'owner' ? 'owner' : 'retail',
     };
   }
 
@@ -364,7 +477,7 @@ export class ListingsService {
   async lockForCommerce(trx: Trx, id: string) {
     const l = await trx
       .selectFrom('listing.listings as l')
-      .select(['l.id', 'l.status', 'l.vehicle_id', 'l.inventory_unit_id', 'l.hub_id', 'l.title', 'l.slug', 'l.version'])
+      .select(['l.id', 'l.status', 'l.channel', 'l.audience', 'l.vehicle_id', 'l.inventory_unit_id', 'l.hub_id', 'l.title', 'l.slug', 'l.version'])
       .where('l.id', '=', id)
       .forUpdate()
       .executeTakeFirst();
@@ -386,7 +499,7 @@ export class ListingsService {
 
   async setWishlist(actor: Actor, listingId: string, on: boolean) {
     if (on) {
-      const l = await this.db.selectFrom('listing.listings').select('id').where('id', '=', listingId).where('status', 'in', ['published', 'reserved']).executeTakeFirst();
+      const l = await this.db.selectFrom('listing.listings').select('id').where('id', '=', listingId).where('status', 'in', ['published', 'reserved']).where('audience', '=', 'public').executeTakeFirst();
       if (!l) throw Errors.notFound('Car');
       await this.db.insertInto('listing.wishlists').values({ user_id: actor.userId, listing_id: listingId }).onConflict((oc) => oc.doNothing()).execute();
     } else {
@@ -397,7 +510,7 @@ export class ListingsService {
 
   async enquire(actor: Actor, listingId: string, message: string, meta: RequestMeta) {
     return this.db.transaction().execute(async (trx) => {
-      const l = await trx.selectFrom('listing.listings').select(['id', 'title', 'listing_number']).where('id', '=', listingId).where('status', 'in', ['published', 'reserved']).executeTakeFirst();
+      const l = await trx.selectFrom('listing.listings').select(['id', 'title', 'listing_number']).where('id', '=', listingId).where('status', 'in', ['published', 'reserved']).where('audience', '=', 'public').executeTakeFirst();
       if (!l) throw Errors.notFound('Car');
       const recent = await trx
         .selectFrom('listing.enquiries')

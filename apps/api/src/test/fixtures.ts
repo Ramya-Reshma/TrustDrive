@@ -159,3 +159,35 @@ export async function certifiedStockCar(t: TestApp, ops: Session, qc: Session): 
   await inspectAndApprove(t, qc, ins, job.body.data.id, ec.registration);
   return { unitId: unit!.id, vehicleId: ec.vehicleId, registration: ec.registration, costPaise: 61250000 };
 }
+
+function randomGstin() {
+  const letters = () => Array.from({ length: 5 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('');
+  const digits = String(Math.floor(Math.random() * 10_000)).padStart(4, '0');
+  return `29${letters()}${digits}${String.fromCharCode(65 + Math.floor(Math.random() * 26))}1Z${Math.floor(Math.random() * 10)}`;
+}
+
+export interface ActiveDealer {
+  session: Session;
+  orgId: string;
+  name: string;
+}
+
+/** Applies, has staff verify KYC and activate, and records the ₹25,000 deposit (finance). */
+export async function activeDealer(t: TestApp, ops: Session, finance: Session, name: string): Promise<ActiveDealer> {
+  const session = await login(t, randomPhone());
+  const documents = [];
+  for (const doc_type of ['gstin_certificate', 'pan_card', 'cancelled_cheque']) {
+    documents.push({ doc_type, media_id: await uploadFile(t, session, 'dealer_document', 'application/pdf') });
+  }
+  const res = await session
+    .auth(t.http.post('/v1/dealers/applications'))
+    .send({ legal_name: `${name} Motors Pvt Ltd`, trade_name: name, gstin: randomGstin(), city_slug: 'bengaluru', address: '42 Hosur Road, Bengaluru 560068', operating_city_slugs: ['bengaluru'], documents })
+    .expect(201);
+  const orgId = res.body.data.organisation_id as string;
+  for (const doc of ['gstin_certificate', 'pan_card', 'cancelled_cheque']) {
+    await ops.auth(t.http.post(`/v1/ops/dealers/${orgId}/documents/${doc}/verify`)).send({ status: 'verified' }).expect(200);
+  }
+  await ops.auth(t.http.post(`/v1/ops/dealers/${orgId}/activate`)).send({ version: res.body.data.version }).expect(200);
+  await finance.auth(t.http.post(`/v1/ops/dealers/${orgId}/receipts`)).send({ purpose: 'deposit', amount_paise: 25_000_00, bank_reference: `DEP${randomUUID().slice(0, 12)}` }).expect(201);
+  return { session, orgId, name };
+}

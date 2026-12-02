@@ -120,6 +120,23 @@ export default function InventoryPage() {
                       Dealer auction
                     </Button>
                   )}
+                  {canList && u.status === 'ready' && (
+                    <Button
+                      variant="secondary"
+                      onClick={async () => {
+                        const rupees = prompt('Trade marketplace price for dealers (₹)?');
+                        if (!rupees || !/^\d+$/.test(rupees)) return;
+                        try {
+                          const r = await api<{ data: { id: string } }>('/ops/trade-listings', { method: 'POST', json: { inventory_unit_id: u.id, price_paise: Number(rupees) * 100 } });
+                          router.push(`/ops/listings/${r.data.id}`);
+                        } catch (err) {
+                          setError(errorMessage(err));
+                        }
+                      }}
+                    >
+                      Trade marketplace
+                    </Button>
+                  )}
                   {canList && u.status === 'ready' && pricing?.unitId !== u.id && (
                     <Button variant="secondary" onClick={() => setPricing({ unitId: u.id, rupees: '' })}>
                       Create listing

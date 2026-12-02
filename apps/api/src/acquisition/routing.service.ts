@@ -191,6 +191,8 @@ export class RoutingService {
     if (po && po.status !== 'cancelled') throw new AppError('INVALID_TRANSITION', 409, 'Cancel the purchase order before ending this route');
     const auction = await trx.selectFrom('auction.auctions').select('auction_number').where('case_id', '=', caseId).where('status', 'not in', ['completed', 'no_sale', 'cancelled']).executeTakeFirst();
     if (auction) throw new AppError('INVALID_TRANSITION', 409, `Cancel auction ${auction.auction_number} before ending this route`);
+    const listing = await trx.selectFrom('listing.listings').select('listing_number').where('case_id', '=', caseId).where('status', 'in', ['draft', 'published', 'reserved']).executeTakeFirst();
+    if (listing) throw new AppError('INVALID_TRANSITION', 409, `Withdraw listing ${listing.listing_number} before ending this route`);
     const live = await trx.selectFrom('acquisition.purchase_offers').select('id').where('case_id', '=', caseId).where('status', 'in', ['draft', 'pending_approval', 'sent']).execute();
     for (const o of live) {
       await this.transitions.apply(trx, { machine: purchaseOfferMachine, table: ['acquisition', 'purchase_offers'], id: o.id, event: 'withdraw', actorUserId, reason });

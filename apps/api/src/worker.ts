@@ -11,6 +11,7 @@ import PgBoss from 'pg-boss';
 import { OffersService } from './acquisition/offers.service';
 import { AppModule } from './app.module';
 import { AuctionsService } from './auction/auctions.service';
+import { ListingsService } from './listing/listings.service';
 import { ReservationsService } from './commerce/reservations.service';
 import { loadRootEnv, readConfig } from './config/env';
 import { DB, type Db } from './db/database';
@@ -61,6 +62,14 @@ async function main() {
   await boss.work('auctions.tick', async () => {
     const r = await auctions.tick();
     if (r.live || r.closed || r.expired || r.defaulted) logger.log(`Auctions: ${r.live} live, ${r.closed} closed, ${r.expired} expired, ${r.defaulted} defaulted`);
+  });
+
+  // Every 5 minutes: owner and trade listings past their end date expire and free the car's sales channel.
+  const listings = app.get(ListingsService);
+  await boss.schedule('listings.expire', '*/5 * * * *');
+  await boss.work('listings.expire', async () => {
+    const n = await listings.expireDue();
+    if (n) logger.log(`Expired ${n} listing(s)`);
   });
 
   let running = true;

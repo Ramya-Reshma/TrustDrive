@@ -18,9 +18,9 @@ export const COMMERCE_POLICY = {
 };
 
 // ------------------------------------------------------------------ state machines
-export const LISTING_STATES = ['draft', 'published', 'reserved', 'sold', 'withdrawn'] as const;
+export const LISTING_STATES = ['draft', 'published', 'reserved', 'sold', 'withdrawn', 'expired'] as const;
 export type ListingStatus = (typeof LISTING_STATES)[number];
-export const listingMachine = defineMachine<ListingStatus, 'publish' | 'reserve' | 'release' | 'sell' | 'withdraw'>({
+export const listingMachine = defineMachine<ListingStatus, 'publish' | 'reserve' | 'release' | 'sell' | 'sell_direct' | 'withdraw' | 'expire' | 'renew'>({
   name: 'listing',
   initial: 'draft',
   states: LISTING_STATES,
@@ -30,7 +30,36 @@ export const listingMachine = defineMachine<ListingStatus, 'publish' | 'reserve'
     { from: 'published', event: 'reserve', to: 'reserved' },
     { from: 'reserved', event: 'release', to: 'published' },
     { from: 'reserved', event: 'sell', to: 'sold' },
-    { from: ['draft', 'published'], event: 'withdraw', to: 'withdrawn', permission: 'listing.manage' },
+    // Owner listings: the seller sells to a buyer they met through us; no reservation step.
+    { from: 'published', event: 'sell_direct', to: 'sold', permission: 'listing.manage' },
+    { from: ['draft', 'published', 'expired'], event: 'withdraw', to: 'withdrawn', permission: 'listing.manage' },
+    // Owner and trade listings run for a fixed period and can be renewed.
+    { from: 'published', event: 'expire', to: 'expired' },
+    { from: 'expired', event: 'renew', to: 'published', permission: 'listing.manage' },
+  ],
+});
+
+/** Owner and trade listing policy (decisions D9/D10 defaults, ADR 0006). */
+export const MARKETPLACE_POLICY = {
+  /** Owner and trade listings run this long, then expire unless renewed. */
+  listingDays: 30,
+  tradeListingDays: 14,
+  /** Renewal needs an inspection report no older than this. */
+  reportMaxAgeDays: 90,
+  /** Version of the owner listing agreement the seller accepts. */
+  ownerTermsVersion: 'owner-listing-v1',
+};
+
+export const TRADE_PURCHASE_STATES = ['committed', 'completed', 'cancelled'] as const;
+export type TradePurchaseStatus = (typeof TRADE_PURCHASE_STATES)[number];
+export const tradePurchaseMachine = defineMachine<TradePurchaseStatus, 'complete' | 'cancel'>({
+  name: 'trade_purchase',
+  initial: 'committed',
+  states: TRADE_PURCHASE_STATES,
+  terminal: ['completed', 'cancelled'],
+  transitions: [
+    { from: 'committed', event: 'complete', to: 'completed', permission: 'listing.manage' },
+    { from: 'committed', event: 'cancel', to: 'cancelled', permission: 'listing.manage' },
   ],
 });
 

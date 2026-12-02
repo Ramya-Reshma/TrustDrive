@@ -7,6 +7,7 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
+import { uploadFile } from '@/lib/upload';
 import { useSession } from '@/lib/session';
 
 /** Private inspection photo, loaded through a short-lived signed URL. */
@@ -20,6 +21,88 @@ function PrivatePhoto({ mediaId, label }: { mediaId: string; label: string }) {
     <img src={url} alt={label} className="h-full w-full object-cover" />
   ) : (
     <div className="flex h-full items-center justify-center text-xs text-muted">{label}</div>
+  );
+}
+
+function OwnerSaleCard({ listing, busy, run }: { listing: ListingAdminView; busy: boolean; run: (fn: () => Promise<{ data: ListingAdminView }>) => Promise<void> }) {
+  const [phone, setPhone] = useState('');
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  return (
+    <Card className="space-y-2">
+      <h2 className="font-semibold">Record the owner&apos;s sale</h2>
+      <p className="text-xs text-muted">When the owner sells to a buyer who found the car through us: the buyer pays the owner directly; we invoice the success fee.</p>
+      <Field label="Buyer's mobile">
+        <Input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+      </Field>
+      <Field label="Buyer's name">
+        <Input value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Field label="Sale price (₹)">
+        <Input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} />
+      </Field>
+      <Field label="Signed transfer form (Form 29/30)" hint="PDF or photo">
+        <input type="file" accept="application/pdf,image/*" className="block w-full text-sm" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+      </Field>
+      <Button
+        className="w-full"
+        disabled={busy || phone.length < 10 || name.trim().length < 2 || !price || !file}
+        onClick={() =>
+          run(async () => {
+            const mediaId = await uploadFile(file!, 'vehicle_document');
+            return api(`/ops/listings/${listing.id}/owner-sale`, {
+              method: 'POST',
+              json: { version: listing.version, buyer_phone: phone, buyer_name: name.trim(), sale_price_paise: Number(price) * 100, transfer_media_id: mediaId },
+            });
+          })
+        }
+      >
+        Mark sold by owner
+      </Button>
+    </Card>
+  );
+}
+
+function TradePurchaseCard({ listing, busy, run }: { listing: ListingAdminView; busy: boolean; run: (fn: () => Promise<{ data: ListingAdminView }>) => Promise<void> }) {
+  const tp = listing.trade_purchase!;
+  const [km, setKm] = useState('');
+  const [ref, setRef] = useState('');
+  return (
+    <Card className="space-y-2">
+      <div className="flex items-center justify-between">
+        <h2 className="font-semibold">Dealer purchase {tp.purchase_number}</h2>
+        <StatusBadge status={tp.status} />
+      </div>
+      <p className="text-sm">
+        <span className="font-semibold">{tp.dealer}</span> · {formatINR(tp.price_paise)} + premium {formatINR(tp.buyer_premium_paise)}
+      </p>
+      {tp.status === 'committed' && (
+        <>
+          <Field label="Odometer at handover (km)">
+            <Input inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value.replace(/\D/g, ''))} />
+          </Field>
+          <Field label="Payment reference">
+            <Input value={ref} onChange={(e) => setRef(e.target.value)} />
+          </Field>
+          <Button className="w-full" disabled={busy || !km || ref.trim().length < 6} onClick={() => run(() => api(`/ops/trade-purchases/${tp.id}/complete`, { method: 'POST', json: { version: tp.version, handover_km: Number(km), payment_reference: ref.trim() } }))}>
+            Handover done: complete the sale
+          </Button>
+          <Button
+            variant="danger"
+            disabled={busy}
+            onClick={() => {
+              const reason = prompt('Why is this purchase cancelled?');
+              if (!reason || reason.trim().length < 3) return;
+              const atFault = confirm('Did the dealer back out? OK = yes (deposit penalty and a strike), Cancel = no.');
+              void run(() => api(`/ops/trade-purchases/${tp.id}/cancel`, { method: 'POST', json: { version: tp.version, reason: reason.trim(), dealer_at_fault: atFault } }));
+            }}
+          >
+            Cancel purchase
+          </Button>
+        </>
+      )}
+    </Card>
   );
 }
 
@@ -79,13 +162,35 @@ export default function ListingDetailPage() {
           {l.listing_number} · {formatINR(l.price_paise)}
           {l.published_at ? ` · live since ${new Date(l.published_at).toLocaleDateString('en-IN')}` : ''}
         </p>
-        {(l.status === 'published' || l.status === 'reserved') && (
+        <p className="text-xs text-muted">
+          {l.channel === 'retail' ? 'Trust Drive stock · public' : l.channel === 'owner' ? 'Sold by owner · public' : 'Trade marketplace · verified dealers only'}
+          {l.expires_at ? ` · ends ${new Date(l.expires_at).toLocaleDateString('en-IN')}` : ''}
+        </p>
+        {l.audience === 'public' && (l.status === 'published' || l.status === 'reserved') && (
           <Link href={`/cars/${l.slug}`} className="text-sm font-semibold text-brand-600">
             View public page →
           </Link>
         )}
+        <Link href={`/ops/vehicles/${l.vehicle_id}`} className="block text-sm font-semibold text-brand-600">
+          Vehicle history →
+        </Link>
       </Card>
       {error && <Alert>{error}</Alert>}
+      {l.channel === 'owner' && !l.agreement && l.status === 'draft' && (
+        <Alert kind="info">Waiting for the seller to accept the listing agreement in their account. You can choose photos meanwhile; publishing needs the agreement.</Alert>
+      )}
+      {l.status === 'expired' && (
+        <Button className="w-full" disabled={busy} onClick={() => run(() => api(`/ops/listings/${id}/renew`, { method: 'POST', json: { version: l.version } }))}>
+          Renew for another period
+        </Button>
+      )}
+      {l.channel === 'owner' && l.status === 'published' && <OwnerSaleCard listing={l} busy={busy} run={run} />}
+      {l.owner_sale && (
+        <Alert kind="success">
+          Sold by the owner to {l.owner_sale.buyer} for {formatINR(l.owner_sale.sale_price_paise)} · success fee {formatINR(l.owner_sale.success_fee_paise)} invoiced to the seller.
+        </Alert>
+      )}
+      {l.trade_purchase && <TradePurchaseCard listing={l} busy={busy} run={run} />}
 
       {l.status === 'draft' ? (
         <Card className="space-y-3">

@@ -28,8 +28,8 @@ export class TestDrivesService {
 
   /** Slots for one IST date with availability (other customers' bookings are not revealed, only "taken"). */
   async slots(listingId: string, dateIst: string) {
-    const l = await this.db.selectFrom('listing.listings').select(['vehicle_id', 'status']).where('id', '=', listingId).executeTakeFirst();
-    if (!l || !['published', 'reserved'].includes(l.status)) throw Errors.notFound('Car');
+    const l = await this.db.selectFrom('listing.listings').select(['vehicle_id', 'status', 'audience']).where('id', '=', listingId).executeTakeFirst();
+    if (!l || !['published', 'reserved'].includes(l.status) || l.audience !== 'public') throw Errors.notFound('Car');
     let all: { start: Date; end: Date }[];
     try {
       all = testDriveSlots(dateIst);
@@ -59,8 +59,8 @@ export class TestDrivesService {
     }
     const end = new Date(start.getTime() + COMMERCE_POLICY.testDrive.durationMinutes * 60_000);
     const id = await this.db.transaction().execute(async (trx) => {
-      const l = await trx.selectFrom('listing.listings').select(['id', 'vehicle_id', 'status', 'hub_id', 'listing_number', 'title', 'city_id']).where('id', '=', listingId).executeTakeFirst();
-      if (!l || l.status !== 'published') throw new AppError('LISTING_NOT_ELIGIBLE', 409, 'This car is not available for test drives');
+      const l = await trx.selectFrom('listing.listings').select(['id', 'vehicle_id', 'status', 'hub_id', 'listing_number', 'title', 'city_id', 'audience']).where('id', '=', listingId).executeTakeFirst();
+      if (!l || l.status !== 'published' || l.audience !== 'public') throw new AppError('LISTING_NOT_ELIGIBLE', 409, 'This car is not available for test drives');
       const mine = await trx.selectFrom('commerce.test_drives').select('id').where('listing_id', '=', listingId).where('customer_user_id', '=', actor.userId).where('status', 'in', LIVE).executeTakeFirst();
       if (mine) throw Errors.validation('You already have a test drive booked for this car');
       let row: { id: string };

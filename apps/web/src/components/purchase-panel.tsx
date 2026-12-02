@@ -83,6 +83,12 @@ export function PurchasePanel({ caseId, vehicleId, onChanged }: { caseId: string
           onWithdraw={(reason) => run(() => api(`/ops/cases/${caseId}/route-decisions/withdraw`, { method: 'POST', json: { reason } }))}
         />
       )}
+      {(routing.decision?.route === 'owner_listing' || routing.decision?.route === 'trade_listing') && (
+        <ListingLauncher caseId={caseId} route={routing.decision.route} active={routing.decision.status === 'active'} canCreate={can('listing.manage')} />
+      )}
+      <Link href={`/ops/vehicles/${vehicleId}`} className="block text-sm font-semibold text-brand-600">
+        Vehicle history →
+      </Link>
       {routing.decision?.route === 'dealer_auction' && <AuctionLauncher caseId={caseId} active={routing.decision.status === 'active'} canCreate={can('auction.manage')} />}
       {routing.decision?.route === 'direct_purchase' && (routing.decision.status === 'active' || offers.length > 0) && (
         <OffersCard
@@ -277,6 +283,14 @@ function RouteCard({ routing, canDecide, busy, onDecide, onWithdraw }: { routing
           <Button variant="secondary" className="w-full" disabled={busy} onClick={() => onDecide('dealer_auction', reason)}>
             Choose: dealer auction
           </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" disabled={busy} onClick={() => onDecide('owner_listing', reason)}>
+              Owner lists it
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => onDecide('trade_listing', reason)}>
+              Trade marketplace
+            </Button>
+          </div>
         </div>
       )}
       {canDecide && routing.decision?.status === 'active' && (
@@ -363,6 +377,42 @@ function OffersCard({
           </Button>
         </div>
       )}
+    </Card>
+  );
+}
+
+/** Routes 3 and 4 on the lead page: create the owner listing or the trade listing for this car. */
+function ListingLauncher({ caseId, route, active, canCreate }: { caseId: string; route: 'owner_listing' | 'trade_listing'; active: boolean; canCreate: boolean }) {
+  const [price, setPrice] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  if (!canCreate || !active) return null;
+  async function create() {
+    setError(null);
+    try {
+      const r = await api<{ data: { id: string } }>(route === 'owner_listing' ? '/ops/owner-listings' : '/ops/trade-listings', {
+        method: 'POST',
+        json: { case_id: caseId, price_paise: rupeesToPaise(price) },
+      });
+      window.location.href = `/ops/listings/${r.data.id}`;
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+  return (
+    <Card className="space-y-2">
+      <h2 className="font-semibold">{route === 'owner_listing' ? 'Owner listing' : 'Trade marketplace listing'}</h2>
+      <p className="text-xs text-muted">
+        {route === 'owner_listing'
+          ? 'Public listing sold by the owner. The seller accepts the listing agreement in their account before it goes live.'
+          : 'Fixed price shown only to verified dealers; first dealer to confirm buys it.'}
+      </p>
+      <Field label={route === 'owner_listing' ? 'Asking price agreed with the seller (₹)' : 'Price for dealers (₹)'}>
+        <Input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} />
+      </Field>
+      {error && <Alert>{error}</Alert>}
+      <Button className="w-full" disabled={!price} onClick={create}>
+        Create listing
+      </Button>
     </Card>
   );
 }

@@ -93,21 +93,19 @@ describe('valuation, routing, direct purchase, ledger (Phase 3)', () => {
     expect(routing.evaluation.recommended).toBe('direct_purchase');
     const dp = routing.evaluation.results.find((r: { route: string }) => r.route === 'direct_purchase');
     expect(dp).toMatchObject({ eligible: true, failed: [] });
-    // Owner and trade listings are not available yet (Phase 6); dealer auction eligibility depends on active dealers.
-    expect(routing.evaluation.results.filter((r: { route: string; eligible: boolean }) => r.eligible && r.route !== 'dealer_auction')).toHaveLength(1);
+    // Every route is evaluated with its reasons; marketplace routes' eligibility depends on active dealers.
+    expect(routing.evaluation.results.map((r: { route: string }) => r.route)).toEqual(['direct_purchase', 'dealer_auction', 'owner_listing', 'trade_listing']);
 
     // Ops (without valuation permission) cannot value; a case that is not evaluated cannot be valued.
     await ops.auth(t.http.post(`/v1/ops/cases/${ec.caseId}/valuations`)).send({ retail_estimate_paise: RETAIL }).expect(403);
   });
 
-  it('ineligible routes need an override reason; unavailable routes are refused', async () => {
+  it('ineligible routes need an override reason; only route deciders can choose', async () => {
     const { ec, routing } = await valuedCase(); // no manufacturing year → direct purchase ineligible
     const dp = routing.evaluation.results.find((r: { route: string }) => r.route === 'direct_purchase');
     expect(dp.failed).toContain('Manufacturing year unknown (fill in vehicle details)');
     const noReason = await admin.auth(t.http.post(`/v1/ops/cases/${ec.caseId}/route-decisions`)).send({ case_version: routing.case_version, route: 'direct_purchase' }).expect(422);
     expect(noReason.body.error.code).toBe('VALIDATION_FAILED');
-    const owner = await admin.auth(t.http.post(`/v1/ops/cases/${ec.caseId}/route-decisions`)).send({ case_version: routing.case_version, route: 'owner_listing' }).expect(422);
-    expect(owner.body.error.code).toBe('ROUTE_NOT_AVAILABLE');
     await ops.auth(t.http.post(`/v1/ops/cases/${ec.caseId}/route-decisions`)).send({ case_version: routing.case_version, route: 'direct_purchase' }).expect(403);
     const decided = await admin
       .auth(t.http.post(`/v1/ops/cases/${ec.caseId}/route-decisions`))

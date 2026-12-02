@@ -142,6 +142,26 @@ export function marginBps(retailPaise: number, refurbPaise: number, holdingPaise
 }
 
 // ------------------------------------------------------------------ routing
+/** Route 3: the owner sells through a Trust Drive listing (the inspection report is the brand promise, D9). */
+function ownerRoute(cfg: RoutingRules['owner_listing'], f: RoutingFacts): RouteResult {
+  const failed: string[] = [];
+  if (!f.report) failed.push('No approved inspection report');
+  else {
+    if (f.report.redFlags.length) failed.push(`Red flags: ${f.report.redFlags.join(', ')}`);
+    if (f.report.overallScore < (cfg.min_overall_score ?? 0)) failed.push(`Score ${f.report.overallScore} below ${cfg.min_overall_score}`);
+  }
+  return { route: 'owner_listing', eligible: failed.length === 0, failed };
+}
+
+/** Route 4: fixed price to verified dealers (fallback when retail/owner listing is unfit). */
+function tradeRoute(cfg: RoutingRules['trade_listing'], f: RoutingFacts): RouteResult {
+  const failed: string[] = [];
+  if (!f.report) failed.push('No approved inspection report');
+  const needed = cfg.min_active_dealers ?? 1;
+  if ((f.activeDealers ?? 0) < needed) failed.push(`Needs at least ${needed} active dealer(s) in this city`);
+  return { route: 'trade_listing', eligible: failed.length === 0, failed };
+}
+
 function auctionRoute(cfg: RoutingRules['dealer_auction'], f: RoutingFacts): RouteResult {
   const failed: string[] = [];
   if (!f.report) failed.push('No approved inspection report');
@@ -164,8 +184,8 @@ export interface RoutingRules {
     seller_expectation_tolerance_bps: number;
   };
   dealer_auction: { available: boolean; available_note?: string; min_overall_score?: number; min_active_dealers?: number };
-  owner_listing: { available: boolean; available_note?: string };
-  trade_listing: { available: boolean; available_note?: string };
+  owner_listing: { available: boolean; available_note?: string; min_overall_score?: number };
+  trade_listing: { available: boolean; available_note?: string; min_active_dealers?: number };
   valuation: ValuationConfig;
 }
 
@@ -230,8 +250,8 @@ export function evaluateRoutes(rules: RoutingRules, f: RoutingFacts): { results:
   const results: RouteResult[] = [
     { route: 'direct_purchase', eligible: failed.length === 0, failed, margin_bps: margin },
     rules.dealer_auction.available ? auctionRoute(rules.dealer_auction, f) : unavailable('dealer_auction', rules.dealer_auction),
-    unavailable('owner_listing', rules.owner_listing),
-    unavailable('trade_listing', rules.trade_listing),
+    rules.owner_listing.available ? ownerRoute(rules.owner_listing, f) : unavailable('owner_listing', rules.owner_listing),
+    rules.trade_listing.available ? tradeRoute(rules.trade_listing, f) : unavailable('trade_listing', rules.trade_listing),
   ];
   const recommended = results.find((r) => r.eligible)?.route ?? null;
   return { results, recommended };

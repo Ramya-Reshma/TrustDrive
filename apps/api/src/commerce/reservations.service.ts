@@ -52,7 +52,9 @@ export class ReservationsService {
       }
       const l = await this.listings.lockForCommerce(trx, listingId);
       if (l.status === 'reserved') throw new AppError('ALREADY_RESERVED', 409, 'This car has just been reserved by someone else');
-      if (l.status !== 'published') throw Errors.notFound('Car');
+      if (l.status !== 'published' || l.audience !== 'public') throw Errors.notFound('Car');
+      // Owner listings: no buyer money passes through Trust Drive (decision D3); buyers enquire and test drive.
+      if (l.channel !== 'retail') throw new AppError('LISTING_NOT_ELIGIBLE', 409, 'This car is sold by its owner. Book a test drive or send us a question to arrange the purchase.');
       const n = (await sql<{ n: string }>`select platform.next_number('RSV') as n`.execute(trx)).rows[0]!.n;
       try {
         const r = await trx

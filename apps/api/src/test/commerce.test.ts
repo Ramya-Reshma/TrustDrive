@@ -91,7 +91,8 @@ describe('marketplace: listings, test drives, reservations, payments, sale (Phas
     await t.http.get(photoUrl.pathname).expect(200);
 
     // Public search & detail (no sign-in); private identifiers are masked.
-    const search = await t.http.get('/v1/cars?city=bengaluru&make=hyundai&sort=price_asc&limit=50').expect(200);
+    // Narrow to this price so cars created by other test files don't push it off the page.
+    const search = await t.http.get(`/v1/cars?city=bengaluru&make=hyundai&price_min=${PRICE}&price_max=${PRICE}&sort=price_asc&limit=50`).expect(200);
     const card = search.body.data.find((c: { id: string }) => c.id === l.id);
     expect(card).toMatchObject({ price_paise: PRICE, year: 2021, transmission: 'manual', fuel: 'petrol', km: 42100, status: 'published' });
     expect(card.cover_url).toBeTruthy();

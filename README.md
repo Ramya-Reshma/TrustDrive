@@ -4,11 +4,11 @@ A mobile-first used-car marketplace and vehicle acquisition platform for India: 
 Trust Drive inspects them, and each car is routed to the right channel (direct purchase, dealer auction,
 owner listing or trade marketplace).
 
-> **Status: Phases 0–5 implemented**: foundations, seller intake, inspection & QC,
+> **Status: Phases 0–6 implemented**: all four routes. Foundations, seller intake, inspection & QC,
 > valuation → routing → direct purchase → stock with a double-entry ledger, the retail marketplace
-> (certified listings, test drives, reservations with payments, sale and delivery), and dealer auctions
-> (dealer onboarding, sealed bids, seller acceptance, commission).
-> Owner listings and the trade marketplace follow the roadmap in
+> (certified listings, test drives, reservations with payments, sale and delivery), dealer auctions
+> (dealer onboarding, sealed bids, seller acceptance, commission), owner listings and the dealer trade
+> marketplace. Phase 7 (scale & insight) follows the roadmap in
 > [docs/architecture/10-roadmap-risks-decisions.md](docs/architecture/10-roadmap-risks-decisions.md).
 
 ## What works today
@@ -30,9 +30,12 @@ owner listing or trade marketplace).
 | **Sale (Phase 4)** | Sale order from a paid reservation, balance by bank transfer (finance, unique UTR), delivery → revenue, cost of sale, ownership to the buyer, listing and stock sold, channel lock released |
 | **Dealers (Phase 5)** | Self-service dealer application with KYC documents, staff verification (not the uploader), activation with organisation-scoped roles, members, security deposit and amounts owed derived from the ledger, strikes and automatic suspension |
 | **Dealer auctions (Phase 5)** | Route 2 for seller cars and disposal of Trust Drive stock: sealed bids checked against the database clock, one current bid per dealer, invitations frozen at scheduling, no dealer ever sees another's bid, seller accepts the top bid with an OTP (dealer stays anonymous), winner confirms or defaults (penalty, next bidder), completion moves ownership and posts the buyer's premium; scheduled job runs the clock |
-| **Web** | Next.js mobile-first site in the Trust Drive brand (green / black / white): home, buy (search), car page, reservation checkout, login + MFA, sell, account (reservations, test drives, wishlist); dealer portal (apply, auctions, sealed bidding, confirm win), seller auction decision; back office: leads, inspection scheduling, jobs board, QC queue and review, stock, listings, test drives, sales, auctions, dealers, finance |
+| **Owner listings (Phase 6)** | Route 3: public listing sold by the owner; seller accepts the listing agreement (fee, 30 days, buyer pays the owner) with an OTP before publishing; buyers ask questions and book test drives (no deposits through Trust Drive); owner sale with transfer form → ownership to the buyer and a 2% success fee in the ledger; expiry and renewal |
+| **Trade marketplace (Phase 6)** | Route 4: fixed-price catalogue visible only to verified dealers, for seller cars (e.g. after an auction with no sale) and our aged stock; "buy now" with an OTP, first confirmed dealer wins; completion posts the premium (and revenue/cost of sale for our stock); dealer default → penalty, strike, car back on sale |
+| **Vehicle history (Phase 6)** | One timeline per car across every route: leads, inspections, route decisions, auctions, listings, purchases, sales and owners |
+| **Web** | Next.js mobile-first site in the Trust Drive brand (green / black / white): home, buy (search), car page, reservation checkout, login + MFA, sell, account (reservations, test drives, wishlist); dealer portal (apply, auctions, sealed bidding, confirm win, trade catalogue with buy now), seller auction decision and listing agreement, "sold by owner" car pages; back office: leads (all four routes), inspection scheduling, jobs board, QC queue and review, stock, listings (owner sale, trade handover, renew), test drives, sales, auctions, dealers, vehicle history, finance |
 | **Inspector app** | Expo: OTP login, device approval, jobs list, guided in-app camera, checklist, tyres, offline SQLite store with mutation + photo upload queue (see `apps/inspector/README.md`; type-checked and bundled, **not yet run on a device**) |
-| **Tests** | 65 API integration tests against real PostgreSQL + 40 domain unit tests (sealed-bid privacy, late bids, concurrent bids, winner default, commission, concurrency, idempotency, permissions, append-only enforcement, MFA replay, uploads, offline sync, QC loop, offer expiry, four-eyes rules, ledger balance and reversal, slot clashes, reservation races, webhook signatures and replays, late-payment refunds, full sale P&L) |
+| **Tests** | 69 API integration tests against real PostgreSQL + 43 domain unit tests (owner agreement and sale, listing expiry, auction no-sale → trade sale with one history, trade buy race, sealed-bid privacy, late bids, concurrent bids, winner default, commission, concurrency, idempotency, permissions, append-only enforcement, MFA replay, uploads, offline sync, QC loop, offer expiry, four-eyes rules, ledger balance and reversal, slot clashes, reservation races, webhook signatures and replays, late-payment refunds, full sale P&L) |
 
 ### Brand
 
@@ -104,6 +107,11 @@ documents). In the back office, **Dealers** → verify the documents → **Activ
 **Schedule**, and bid from the dealer portal. Bidding closes on the clock (the worker must be running); accept
 the top bid (ops for our stock, the seller in their account for their car), the dealer confirms, and ops completes
 the handover.
+
+**Try owner and trade listings:** on a seller lead, choose **Owner lists it** (or **Trade marketplace**) as the route
+and create the listing. For an owner listing, the seller accepts the agreement under **Account → My car listings**
+before you publish. Stock that is ready can also go straight to **Stock → Trade marketplace**. Dealers buy from the
+**Trade marketplace** section of **/dealer**. Every car's full timeline is under **Vehicle history**.
 
 ### Tests
 

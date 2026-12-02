@@ -727,6 +727,10 @@ export interface ListingsTable {
   highlights: Generated<string[]>;
   status: Generated<string>;
   plates_checked_by: string | null;
+  audience: Generated<'public' | 'dealers'>;
+  seller_party_id: string | null;
+  case_id: string | null;
+  expires_at: TimestampNullable;
   published_at: TimestampNullable;
   ended_at: TimestampNullable;
   end_reason: string | null;
@@ -912,7 +916,7 @@ export interface CommissionRulesTable {
 }
 export interface CommissionPostingsTable {
   id: Generated<string>;
-  source_type: 'auction_result' | 'sale_order' | 'trade';
+  source_type: 'auction_result' | 'sale_order' | 'trade' | 'trade_purchase' | 'owner_sale';
   source_id: string;
   rule_id: string;
   base_paise: number;
@@ -994,7 +998,51 @@ export interface AuctionResultsTable {
   version: Generated<number>;
 }
 
+// ---------------------------------------------------------------- phase 6 (0011)
+export interface ListingAgreementsTable {
+  id: Generated<string>;
+  listing_id: string;
+  terms_version: string;
+  fee_rule_id: string;
+  fee_snapshot: Json;
+  accepted_by: string;
+  accepted_at: Generated<Date>;
+  challenge_id: string;
+  ip: string | null;
+  user_agent: string | null;
+}
+export interface TradePurchasesTable {
+  id: Generated<string>;
+  purchase_number: string;
+  listing_id: string;
+  dealer_org_id: string;
+  placed_by_user_id: string;
+  price_paise: number;
+  buyer_premium_paise: number;
+  rule_snapshot: Json;
+  status: Generated<string>;
+  payment_reference: string | null;
+  cancel_reason: string | null;
+  completed_at: TimestampNullable;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface OwnerSalesTable {
+  id: Generated<string>;
+  listing_id: string;
+  buyer_party_id: string;
+  sale_price_paise: number;
+  success_fee_paise: number;
+  rule_snapshot: Json;
+  transfer_media_id: string | null;
+  recorded_by: string;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
+  'listing.listing_agreements': ListingAgreementsTable;
+  'listing.trade_purchases': TradePurchasesTable;
+  'listing.owner_sales': OwnerSalesTable;
   'identity.organisations': OrganisationsTable;
   'identity.organisation_members': OrganisationMembersTable;
   'identity.dealer_profiles': DealerProfilesTable;

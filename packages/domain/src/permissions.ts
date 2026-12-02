@@ -42,6 +42,7 @@ export const PERMISSIONS = [
   'dealer.manage',
   'auction.manage',
   'auction.bid.place',
+  'trade.buy',
   // finance
   'finance.ledger.read',
   'finance.expense.create',
@@ -93,7 +94,7 @@ export const PRIVILEGED_ROLES: readonly Role[] = ['admin', 'finance', 'super_adm
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   customer: [],
   seller: [],
-  dealer_member: ['auction.bid.place'],
+  dealer_member: ['auction.bid.place', 'trade.buy'],
   inspector: ['inspection.perform'],
   senior_inspector: ['inspection.perform'],
   qc_reviewer: ['acquisition.case.read', 'inspection.job.read', 'inspection.qc.review'],
