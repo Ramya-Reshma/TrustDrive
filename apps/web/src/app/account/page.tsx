@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { CarCard } from '@/components/car-card';
 import { InvoiceList } from '@/components/invoices';
 import { MyBankAccount } from '@/components/my-bank-account';
+import { MyRtoTransfers } from '@/components/rto';
 import { Button, Card, Spinner, StatusBadge } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -210,6 +211,8 @@ export default function AccountPage() {
           ))
         )}
       </section>
+      <MyRtoTransfers uploadContext="vehicle_document" />
+
       <MyBankAccount name={me.name} />
 
       {prefs && <Preferences prefs={prefs} onChange={setPrefs} />}

@@ -345,6 +345,48 @@ export class NotificationRules implements OnModuleInit {
       }));
     });
 
+    // RTO transfers: the new owner and the old one both care when the RC changes names.
+    const rto = async (id: string) =>
+      this.db
+        .selectFrom('vehicle.rto_transfers as t')
+        .innerJoin('vehicle.vehicles as v', 'v.id', 't.vehicle_id')
+        .select(['t.id', 't.transfer_number', 't.from_party_id', 't.to_party_id', 't.responsible', 't.due_at', 't.rejection_reason', 't.new_rc_number', 'v.registration_normalized as reg'])
+        .where('t.id', '=', id)
+        .executeTakeFirst();
+    this.on('rto_transfer.approved', async (p) => {
+      const t = await rto(String(p.rto_transfer_id));
+      if (!t) return [];
+      const [from, to] = await Promise.all([this.center.partyUsers(t.from_party_id), this.center.partyUsers(t.to_party_id)]);
+      return [
+        ...from.map((u) => ({ userId: u, category: 'account' as const, title: `${t.reg ?? 'Your old car'} is no longer in your name`, body: 'The RTO has issued the RC to the new owner. Challans and insurance claims for this car no longer reach you.', link: '/account', essential: true })),
+        ...to.map((u) => ({ userId: u, category: 'account' as const, title: `RC for ${t.reg ?? 'your car'} is now in your name`, body: t.new_rc_number ? `RC ${t.new_rc_number}.` : 'Keep the new RC with the car papers.', link: '/account' })),
+      ];
+    });
+    this.on('rto_transfer.rejected', async (p) => {
+      const t = await rto(String(p.rto_transfer_id));
+      if (!t || t.responsible === 'trust_drive') return [];
+      return (await this.center.partyUsers(t.to_party_id)).map((u) => ({
+        userId: u,
+        category: 'account' as const,
+        title: `We could not accept the RC proof for ${t.reg ?? 'your car'}`,
+        body: t.rejection_reason ?? 'Send a clear copy of the new RC.',
+        link: '/account',
+        essential: true,
+      }));
+    });
+    this.on('rto_transfer.overdue', async (p) => {
+      const t = await rto(String(p.rto_transfer_id));
+      if (!t || t.responsible === 'trust_drive') return [];
+      return (await this.center.partyUsers(t.to_party_id)).map((u) => ({
+        userId: u,
+        category: 'account' as const,
+        title: `RTO transfer for ${t.reg ?? 'your car'} is overdue`,
+        body: `The law gives 30 days (until ${day(t.due_at)}). Transfer the RC to your name and send us a copy.`,
+        link: t.responsible === 'dealer' ? '/dealer' : '/account',
+        essential: true,
+      }));
+    });
+
     this.on('invoice.overdue', async (p) => {
       const i = await this.db.selectFrom('finance.invoices').select(['id', 'invoice_number', 'amount_paise', 'paid_paise', 'due_at', 'party_id', 'kind']).where('id', '=', String(p.invoice_id)).executeTakeFirstOrThrow();
       const dealer = i.kind !== 'seller_fee';

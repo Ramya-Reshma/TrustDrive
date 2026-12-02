@@ -708,7 +708,7 @@ export class MarketplaceService {
       if (at) e.push({ at: at.toISOString(), kind, title, detail, ref });
     };
 
-    const [cases, reports, routes, auctions, results, listings, pos, sales, trades, ownerSales, owners] = await Promise.all([
+    const [cases, reports, routes, auctions, results, listings, pos, sales, trades, ownerSales, owners, rtos] = await Promise.all([
       this.db.selectFrom('acquisition.acquisition_cases').select(['id', 'case_number', 'created_at', 'status', 'closed_at', 'closed_reason']).where('vehicle_id', '=', vehicleId).execute(),
       this.db
         .selectFrom('inspection.inspection_reports as r')
@@ -754,7 +754,16 @@ export class MarketplaceService {
         .select(['o.source', sql<Date | null>`lower(o.period)`.as('since'), sql<boolean>`upper_inf(o.period)`.as('current'), 'p.display_name', 'u.phone_e164', 'org.trade_name', 'org.legal_name'])
         .where('o.vehicle_id', '=', vehicleId)
         .execute(),
+      this.db
+        .selectFrom('vehicle.rto_transfers')
+        .select(['id', 'transfer_number', 'created_at', 'submitted_at', 'approved_at', 'status', 'new_rc_number', 'rto_office', 'cancel_reason'])
+        .where('vehicle_id', '=', vehicleId)
+        .execute(),
     ]);
+    for (const r of rtos) {
+      push(r.submitted_at, 'ownership', `RTO transfer ${r.transfer_number} filed`, r.rto_office, r.id);
+      push(r.approved_at, 'ownership', `New RC issued (${r.transfer_number})`, r.new_rc_number, r.id);
+    }
 
     for (const c of cases) {
       push(c.created_at, 'case', `Seller lead ${c.case_number}`, null, c.id);

@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Module, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { VehicleModule } from '../vehicle/vehicle.module';
 import { changePriceBody, createListingBody, enquiryBody, listingSearchQuery, publishListingBody, withdrawListingBody } from '@trust-drive/contracts';
 import { z } from 'zod';
 import { CurrentActor, Meta, Public, RequirePermission, type RequestMeta } from '../common/request-context';
@@ -95,5 +96,5 @@ export class WishlistController {
   }
 }
 
-@Module({ controllers: [OpsListingsController, CarsController, WishlistController], providers: [ListingsService], exports: [ListingsService] })
+@Module({ imports: [VehicleModule], controllers: [OpsListingsController, CarsController, WishlistController], providers: [ListingsService], exports: [ListingsService] })
 export class ListingModule {}

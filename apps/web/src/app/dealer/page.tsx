@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { InvoiceList } from '@/components/invoices';
+import { MyRtoTransfers } from '@/components/rto';
 import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -78,6 +79,7 @@ export default function DealerHome() {
         <Alert>An invoice is overdue, so bidding and buying are paused. Pay it by bank transfer quoting the invoice number; access returns as soon as finance records it.</Alert>
       )}
       <DealerInvoices />
+      <MyRtoTransfers uploadContext="dealer_document" />
       {dealer.status === 'active' && dealer.deposit_held_paise < dealer.deposit_required_paise && (
         <Alert kind="info">Transfer the refundable security deposit to Trust Drive&apos;s bank account to start bidding. Our finance team will record it.</Alert>
       )}

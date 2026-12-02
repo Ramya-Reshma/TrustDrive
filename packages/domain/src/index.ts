@@ -10,3 +10,4 @@ export * from './auction';
 export * from './assignment';
 export * from './integrity';
 export * from './payouts';
+export * from './rto';

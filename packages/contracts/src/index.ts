@@ -12,6 +12,7 @@ export * from './auction';
 export * from './marketplace';
 export * from './reports';
 export * from './notifications';
+export * from './rto';
 
 // ---------------------------------------------------------------- common
 export const ERROR_CODES = [
@@ -59,6 +60,8 @@ export const ERROR_CODES = [
   'UPSTREAM_UNAVAILABLE',
   'INTEGRITY_FLAGS_OPEN',
   'PAYOUT_NOT_SENDABLE',
+  'RTO_DOCUMENTS_INCOMPLETE',
+  'LISTING_BLOCKED_RTO',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

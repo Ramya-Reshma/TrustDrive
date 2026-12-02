@@ -14,6 +14,7 @@ import { OpsTaskService } from '../ops/ops.module';
 import { AuditService } from '../platform/audit.service';
 import { OutboxService } from '../platform/outbox.service';
 import { TransitionService } from '../platform/transition.service';
+import { RtoTransfersService } from '../vehicle/rto.service';
 
 /** Current price = the latest row of the append-only price history. */
 export const currentPriceSql = sql<number>`(select p.price_paise from listing.listing_prices p where p.listing_id = l.id order by p.effective_from desc, p.id desc limit 1)`;
@@ -34,6 +35,7 @@ export class ListingsService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly tasks: OpsTaskService,
+    private readonly rto: RtoTransfersService,
   ) {}
 
   // ---------------------------------------------------------------- back office
@@ -227,6 +229,9 @@ export class ListingsService {
     const candidates = await this.candidatePhotos(this.db, l.inspection_id);
     const chosen = input.photo_media_ids.map((mid) => candidates.find((c) => c.media_id === mid));
     if (chosen.some((c) => !c)) throw Errors.validation('Choose photos from this car’s inspection (documents, plates and keys are never published)');
+
+    const rtoBlock = await this.rto.listingBlocker(this.db, l.vehicle_id);
+    if (rtoBlock) throw new AppError('LISTING_BLOCKED_RTO', 409, rtoBlock);
 
     // Copy to the public bucket first (idempotent). If the transaction below fails, the copies are unreferenced.
     const published: { listing_id: string; source_media_id: string; public_key: string; label: string; position: number }[] = [];

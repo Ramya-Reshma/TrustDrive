@@ -35,6 +35,7 @@ export default function OpsLayout({ children }: { children: ReactNode }) {
     { href: '/ops/sales', label: 'Sales', perm: ['commerce.sale.manage', 'commerce.payment.record'] },
     { href: '/ops/auctions', label: 'Auctions', perm: 'auction.manage' },
     { href: '/ops/dealers', label: 'Dealers', perm: ['dealer.manage', 'commerce.payment.record'] },
+    { href: '/ops/rto', label: 'RTO', perm: 'rto.transfer.manage' },
     { href: '/ops/finance', label: 'Finance', perm: 'finance.expense.create' },
     { href: '/ops/reports', label: 'Reports', perm: 'reports.read' },
     { href: '/ops/system', label: 'System', perm: 'settings.manage' },

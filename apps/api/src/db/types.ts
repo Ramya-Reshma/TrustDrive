@@ -535,6 +535,55 @@ export interface VehicleDocumentsTable {
   verified_at: TimestampNullable;
   created_at: Generated<Date>;
 }
+export interface RtoTransfersTable {
+  id: Generated<string>;
+  transfer_number: string;
+  vehicle_id: string;
+  ownership_id: string;
+  from_party_id: string;
+  to_party_id: string;
+  source_type: string;
+  source_id: string;
+  responsible: 'trust_drive' | 'dealer' | 'buyer';
+  hypothecated: Generated<boolean>;
+  status: Generated<'documents_pending' | 'submitted' | 'approved' | 'rejected' | 'cancelled'>;
+  rto_office: string | null;
+  application_number: string | null;
+  fees_paise: number | null;
+  submitted_at: TimestampNullable;
+  submitted_by: string | null;
+  new_rc_number: string | null;
+  rc_issued_on: ColumnType<Date | string | null, string | null | undefined, string | null>;
+  rc_media_id: string | null;
+  approved_at: TimestampNullable;
+  approved_by: string | null;
+  rejection_reason: string | null;
+  cancel_reason: string | null;
+  due_at: Timestamp;
+  last_reminder_at: TimestampNullable;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface RtoTransferDocumentsTable {
+  id: Generated<string>;
+  transfer_id: string;
+  doc_type: string;
+  media_id: string;
+  status: Generated<'uploaded' | 'verified' | 'rejected'>;
+  note: string | null;
+  uploaded_by: string;
+  verified_by: string | null;
+  verified_at: TimestampNullable;
+  created_at: Generated<Date>;
+}
+export interface SystemSettingsTable {
+  key: string;
+  version: number;
+  value: Json;
+  changed_by: string | null;
+  changed_at: Generated<Date>;
+}
 export interface VehicleOwnershipsTable {
   id: Generated<string>;
   vehicle_id: string;
@@ -1233,6 +1282,9 @@ export interface Database {
   'media.media_access_log': MediaAccessLogTable;
   'notify.notifications': NotificationsTable;
   'ops.ops_tasks': OpsTasksTable;
+  'ops.system_settings': SystemSettingsTable;
+  'vehicle.rto_transfers': RtoTransfersTable;
+  'vehicle.rto_transfer_documents': RtoTransferDocumentsTable;
   'vehicle.cities': CitiesTable;
   'vehicle.hubs': HubsTable;
   'vehicle.makes': MakesTable;

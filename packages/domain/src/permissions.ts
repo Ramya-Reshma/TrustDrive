@@ -38,6 +38,7 @@ export const PERMISSIONS = [
   'commerce.test_drive.manage',
   'commerce.sale.manage',
   'commerce.payment.record',
+  'rto.transfer.manage',
   // dealers & auctions
   'dealer.manage',
   'auction.manage',
@@ -119,6 +120,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'commerce.sale.manage',
     'dealer.manage',
     'auction.manage',
+    'rto.transfer.manage',
   ],
   pricing_manager: [
     'acquisition.case.read',
@@ -164,6 +166,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'dealer.manage',
     'auction.manage',
     'reports.read',
+    'rto.transfer.manage',
   ],
   finance: [
     'acquisition.case.read',

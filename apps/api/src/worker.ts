@@ -7,6 +7,7 @@
 import 'reflect-metadata';
 import { InvoicesService } from './finance/invoices.service';
 import { PayoutsService } from './finance/payouts.service';
+import { RtoTransfersService } from './vehicle/rto.service';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import PgBoss from 'pg-boss';
@@ -89,6 +90,14 @@ async function main() {
   await boss.work('payouts.reconcile', async () => {
     const r = await payouts.reconcile();
     if (r.checked || r.validations) logger.log(`Payouts: ${r.checked} checked, ${r.validations} bank account check(s) completed`);
+  });
+
+  // Daily 10:15 IST: RTO transfers past the 30-day limit (ops task, reminder to dealers and buyers).
+  const rto = app.get(RtoTransfersService);
+  await boss.schedule('rto.remind', '45 4 * * *');
+  await boss.work('rto.remind', async () => {
+    const n = await rto.remindOverdue();
+    if (n) logger.log(`RTO: ${n} overdue transfer reminder(s)`);
   });
 
   let running = true;

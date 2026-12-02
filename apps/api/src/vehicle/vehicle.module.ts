@@ -1,5 +1,16 @@
-import { Body, Controller, Get, Inject, Injectable, Module, Param, ParseUUIDPipe, Patch } from '@nestjs/common';
-import { updateVehicleBody, type VehicleView } from '@trust-drive/contracts';
+import { Body, Controller, Get, HttpCode, Inject, Injectable, Module, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import {
+  RTO_DOCUMENT_TYPES,
+  rtoApproveBody,
+  rtoCommandBody,
+  rtoDocumentBody,
+  rtoProofBody,
+  rtoRejectBody,
+  rtoSubmitBody,
+  rtoVerifyDocumentBody,
+  updateVehicleBody,
+  type VehicleView,
+} from '@trust-drive/contracts';
 import { isValidRegistration, isValidVin, normalizeRegistration, normalizeVin } from '@trust-drive/domain';
 import { sql } from 'kysely';
 import { z } from 'zod';
@@ -9,6 +20,7 @@ import { CurrentActor, Meta, RequirePermission, type RequestMeta } from '../comm
 import { zp } from '../common/zod.pipe';
 import type { Actor } from '../identity/actor';
 import { AuditService } from '../platform/audit.service';
+import { RtoTransfersService } from './rto.service';
 
 /**
  * Vehicle registry (docs/architecture/03-lifecycle-and-routing.md §1).
@@ -19,6 +31,7 @@ export class VehicleService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly audit: AuditService,
+    private readonly rto: RtoTransfersService,
   ) {}
 
   /**
@@ -89,8 +102,10 @@ export class VehicleService {
       await sql`insert into vehicle.vehicle_ownerships (vehicle_id, owner_party_id, period, source, source_id)
                 values (${vehicleId}, ${fromPartyId}, tstzrange(null, ${since}), 'manual', ${sourceId})`.execute(trx);
     }
-    await sql`insert into vehicle.vehicle_ownerships (vehicle_id, owner_party_id, period, source, source_id, rto_transfer_status)
-              values (${vehicleId}, ${toPartyId}, tstzrange(${since}, null), ${source}, ${sourceId}, 'pending')`.execute(trx);
+    const created = await sql<{ id: string }>`insert into vehicle.vehicle_ownerships (vehicle_id, owner_party_id, period, source, source_id, rto_transfer_status)
+              values (${vehicleId}, ${toPartyId}, tstzrange(${since}, null), ${source}, ${sourceId}, 'pending') returning id`.execute(trx);
+    // Every change of owner is tracked until the RTO issues the RC in the new name (ADR 0012).
+    await this.rto.open(trx, { vehicleId, ownershipId: created.rows[0]!.id, fromPartyId, toPartyId, sourceType: source, sourceId, at: since });
   }
 
   async view(id: string): Promise<VehicleView> {
@@ -199,7 +214,93 @@ export class VehiclesController {
   }
 }
 
-@Module({ controllers: [VehiclesController], providers: [VehicleService], exports: [VehicleService] })
+const rtoDocType = (d: string) => {
+  if (!(RTO_DOCUMENT_TYPES as readonly string[]).includes(d)) throw Errors.validation('Unknown document type');
+  return d as (typeof RTO_DOCUMENT_TYPES)[number];
+};
+
+@Controller('ops/rto-transfers')
+export class RtoTransfersController {
+  constructor(private readonly rto: RtoTransfersService) {}
+
+  @RequirePermission('rto.transfer.manage')
+  @Get()
+  async list(@CurrentActor() a: Actor, @Query('status') status?: string, @Query('overdue') overdue?: string, @Query('responsible') responsible?: string) {
+    return { data: await this.rto.list(a, { status, overdue: overdue === 'true', responsible }) };
+  }
+
+  @RequirePermission('rto.transfer.manage')
+  @Get(':id')
+  async get(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.rto.view(a, id) };
+  }
+
+  @RequirePermission('rto.transfer.manage')
+  @Post(':id/documents/:docType')
+  @HttpCode(200)
+  async upload(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Param('docType') d: string, @Body(zp(rtoDocumentBody)) b: z.infer<typeof rtoDocumentBody>, @Meta() m: RequestMeta) {
+    return { data: await this.rto.uploadDocument(a, id, rtoDocType(d), b.media_id, m) };
+  }
+
+  @RequirePermission('rto.transfer.manage')
+  @Post(':id/documents/:docType/verify')
+  @HttpCode(200)
+  async verify(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Param('docType') d: string, @Body(zp(rtoVerifyDocumentBody)) b: z.infer<typeof rtoVerifyDocumentBody>, @Meta() m: RequestMeta) {
+    return { data: await this.rto.verifyDocument(a, id, rtoDocType(d), b, m) };
+  }
+
+  @RequirePermission('rto.transfer.manage')
+  @Post(':id/submit')
+  @HttpCode(200)
+  async submit(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(rtoSubmitBody)) b: z.infer<typeof rtoSubmitBody>, @Meta() m: RequestMeta) {
+    return { data: await this.rto.submit(a, id, b, m) };
+  }
+
+  @RequirePermission('rto.transfer.manage')
+  @Post(':id/approve')
+  @HttpCode(200)
+  async approve(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(rtoApproveBody)) b: z.infer<typeof rtoApproveBody>, @Meta() m: RequestMeta) {
+    return { data: await this.rto.approve(a, id, b, m) };
+  }
+
+  @RequirePermission('rto.transfer.manage')
+  @Post(':id/reject')
+  @HttpCode(200)
+  async reject(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(rtoRejectBody)) b: z.infer<typeof rtoRejectBody>, @Meta() m: RequestMeta) {
+    return { data: await this.rto.reject(a, id, b, m) };
+  }
+
+  @RequirePermission('rto.transfer.manage')
+  @Post(':id/:event')
+  @HttpCode(200)
+  async command(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Param('event') event: string, @Body(zp(rtoCommandBody)) b: z.infer<typeof rtoCommandBody>, @Meta() m: RequestMeta) {
+    if (event !== 'reopen' && event !== 'cancel') throw Errors.notFound('Action');
+    return { data: await this.rto.command(a, id, event, b, m) };
+  }
+}
+
+/** A person's (or their dealership's) transfers: cars coming to them and cars leaving their name. */
+@Controller('me/rto-transfers')
+export class MyRtoTransfersController {
+  constructor(private readonly rto: RtoTransfersService) {}
+
+  @Get()
+  async list(@CurrentActor() a: Actor) {
+    return { data: await this.rto.mine(a) };
+  }
+
+  @Post(':id/proof')
+  @HttpCode(200)
+  async proof(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(rtoProofBody)) b: z.infer<typeof rtoProofBody>, @Meta() m: RequestMeta) {
+    return { data: await this.rto.submitProof(a, id, b, m) };
+  }
+}
+
+@Module({
+  controllers: [VehiclesController, RtoTransfersController, MyRtoTransfersController],
+  providers: [VehicleService, RtoTransfersService],
+  exports: [VehicleService, RtoTransfersService],
+})
 export class VehicleModule {}
 
 export const isValidRegistrationNumber = (r: string) => isValidRegistration(normalizeRegistration(r));
