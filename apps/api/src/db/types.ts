@@ -593,6 +593,42 @@ export interface RegistrationLookupsTable {
   accepted_at: TimestampNullable;
   created_at: Generated<Date>;
 }
+export interface AddonProductsTable {
+  id: Generated<string>;
+  code: string;
+  kind: string;
+  name: string;
+  description: string;
+  price_paise: number;
+  cost_paise: Generated<number>;
+  provider_name: string;
+  term_months: number;
+  max_vehicle_age_years: number | null;
+  max_km: number | null;
+  active: Generated<boolean>;
+  updated_by: string | null;
+  updated_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface SaleOrderItemsTable {
+  id: Generated<string>;
+  sale_order_id: string;
+  addon_id: string;
+  kind: string;
+  name: string;
+  price_paise: number;
+  cost_paise: Generated<number>;
+  provider_name: string;
+  term_months: number;
+  status: Generated<'active' | 'removed'>;
+  certificate_number: string | null;
+  starts_on: ColumnType<Date | string | null, string | null | undefined, string | null>;
+  ends_on: ColumnType<Date | string | null, string | null | undefined, string | null>;
+  added_by: string;
+  removed_by: string | null;
+  created_at: Generated<Date>;
+  removed_at: TimestampNullable;
+}
 export interface SystemSettingsTable {
   key: string;
   version: number;
@@ -943,6 +979,7 @@ export interface SaleOrdersTable {
   created_by: string;
   created_at: Generated<Date>;
   version: Generated<number>;
+  addons_paise: Generated<number>;
 }
 export interface PaymentsTable {
   id: Generated<string>;
@@ -1301,6 +1338,8 @@ export interface Database {
   'ops.system_settings': SystemSettingsTable;
   'vehicle.rto_transfers': RtoTransfersTable;
   'vehicle.registration_lookups': RegistrationLookupsTable;
+  'commerce.addon_products': AddonProductsTable;
+  'commerce.sale_order_items': SaleOrderItemsTable;
   'vehicle.rto_transfer_documents': RtoTransferDocumentsTable;
   'vehicle.cities': CitiesTable;
   'vehicle.hubs': HubsTable;

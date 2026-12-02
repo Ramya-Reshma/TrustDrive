@@ -328,7 +328,12 @@ export class RtoTransfersService {
       fees_paise: t.fees_paise === null ? null : Number(t.fees_paise),
       submitted_at: t.submitted_at?.toISOString() ?? null,
       new_rc_number: t.new_rc_number,
-      rc_issued_on: t.rc_issued_on ? (t.rc_issued_on instanceof Date ? t.rc_issued_on.toISOString().slice(0, 10) : String(t.rc_issued_on)) : null,
+      // A Postgres date arrives as local midnight: use its local parts (toISOString would shift it a day in India).
+      rc_issued_on: t.rc_issued_on
+        ? t.rc_issued_on instanceof Date
+          ? `${t.rc_issued_on.getFullYear()}-${String(t.rc_issued_on.getMonth() + 1).padStart(2, '0')}-${String(t.rc_issued_on.getDate()).padStart(2, '0')}`
+          : String(t.rc_issued_on).slice(0, 10)
+        : null,
       rc_media_id: o.forParty ? null : t.rc_media_id,
       approved_at: t.approved_at?.toISOString() ?? null,
       rejection_reason: t.rejection_reason,

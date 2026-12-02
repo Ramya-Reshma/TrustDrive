@@ -1,5 +1,7 @@
-import { Body, Controller, Get, Headers, HttpCode, Module, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Module, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import {
+  addAddonBody,
+  updateAddonBody,
   bookTestDriveBody,
   cancelReservationBody,
   createSaleOrderBody,
@@ -17,6 +19,7 @@ import { zp } from '../common/zod.pipe';
 import type { Actor } from '../identity/actor';
 import { ListingModule } from '../listing/listing.module';
 import { VehicleModule } from '../vehicle/vehicle.module';
+import { AddonsService } from './addons.service';
 import { createPaymentProvider, PAYMENT_PROVIDER } from './payment-provider';
 import { ReservationsService } from './reservations.service';
 import { SalesService } from './sales.service';
@@ -31,6 +34,7 @@ export class CustomerCommerceController {
     private readonly testDrives: TestDrivesService,
     private readonly reservations: ReservationsService,
     private readonly sales: SalesService,
+    private readonly addons: AddonsService,
   ) {}
 
   @Public()
@@ -91,6 +95,31 @@ export class CustomerCommerceController {
   @Get('sale-orders/:id')
   async saleOrder(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
     return { data: await this.sales.view(a, id) };
+  }
+
+  /** The buyer (or sales staff) adds an add-on while the sale waits for payment. */
+  @Post('sale-orders/:id/addons')
+  async addAddon(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(addAddonBody)) b: z.infer<typeof addAddonBody>, @Meta() m: RequestMeta) {
+    await this.addons.add(a, id, b.addon_id, m);
+    return { data: await this.sales.view(a, id) };
+  }
+
+  @Delete('sale-orders/:id/addons/:itemId')
+  async removeAddon(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Param('itemId', ParseUUIDPipe) itemId: string, @Meta() m: RequestMeta) {
+    await this.addons.remove(a, id, itemId, m);
+    return { data: await this.sales.view(a, id) };
+  }
+
+  @Get('sale-orders/:id/addon-offers')
+  async addonOffers(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    const so = await this.sales.view(a, id);
+    return { data: await this.addons.offersForVehicle(so.vehicle_id) };
+  }
+
+  @Public()
+  @Get('public/listings/:id/addons')
+  async listingAddons(@Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.addons.offersForListing(id) };
   }
 }
 
@@ -154,6 +183,24 @@ export class OpsCommerceController {
   }
 }
 
+/** Add-on catalog (pricing and admin). */
+@Controller('ops/addons')
+export class OpsAddonsController {
+  constructor(private readonly addons: AddonsService) {}
+
+  @RequirePermission('addon.manage')
+  @Get()
+  async list(@CurrentActor() a: Actor) {
+    return { data: await this.addons.products(a) };
+  }
+
+  @RequirePermission('addon.manage')
+  @Patch(':id')
+  async update(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(updateAddonBody)) b: z.infer<typeof updateAddonBody>, @Meta() m: RequestMeta) {
+    return { data: await this.addons.updateProduct(a, id, b, m) };
+  }
+}
+
 /** Gateway webhooks. The raw body is kept (app.factory.ts) because the signature covers the exact bytes. */
 @Controller('webhooks')
 export class WebhooksController {
@@ -170,12 +217,13 @@ export class WebhooksController {
 
 @Module({
   imports: [ListingModule, VehicleModule],
-  controllers: [CustomerCommerceController, OpsCommerceController, WebhooksController],
+  controllers: [CustomerCommerceController, OpsCommerceController, OpsAddonsController, WebhooksController],
   providers: [
     { provide: PAYMENT_PROVIDER, inject: [APP_CONFIG], useFactory: (cfg: AppConfig) => createPaymentProvider(cfg) },
     TestDrivesService,
     ReservationsService,
     SalesService,
+    AddonsService,
   ],
   exports: [ReservationsService, PAYMENT_PROVIDER],
 })

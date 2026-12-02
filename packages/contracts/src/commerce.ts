@@ -148,6 +148,8 @@ export interface ReservationView {
   checkout: CheckoutView | null;
   created_at: string;
   version: number;
+  /** Set once Trust Drive has turned the reservation into a sale order. */
+  sale_order_id: string | null;
 }
 
 export const razorpayCheckoutResultBody = z
@@ -162,6 +164,50 @@ export const recordPaymentBody = z
   .strict();
 export const deliverBody = z.object({ version, delivery_km: z.number().int().min(0).max(2_000_000) }).strict();
 
+// ---------------------------------------------------------------- add-ons
+export interface AddonOfferView {
+  id: string;
+  kind: 'warranty' | 'rsa' | 'service_pack' | string;
+  name: string;
+  description: string;
+  price_paise: number;
+  term_months: number;
+  provider_name: string;
+  eligible: boolean;
+  reasons: string[];
+}
+export interface AddonProductView {
+  id: string;
+  code: string;
+  kind: string;
+  name: string;
+  description: string;
+  price_paise: number;
+  cost_paise: number;
+  provider_name: string;
+  term_months: number;
+  max_vehicle_age_years: number | null;
+  max_km: number | null;
+  active: boolean;
+  version: number;
+}
+export interface AddonItemView {
+  id: string;
+  addon_id: string;
+  kind: string;
+  name: string;
+  price_paise: number;
+  term_months: number;
+  provider_name: string;
+  certificate_number: string | null;
+  starts_on: string | null;
+  ends_on: string | null;
+}
+export const addAddonBody = z.object({ addon_id: uuid }).strict();
+export const updateAddonBody = z
+  .object({ version, price_paise: paise.optional(), cost_paise: z.number().int().min(0).max(10_00_000_00).optional(), active: z.boolean().optional(), description: z.string().trim().min(10).max(400).optional() })
+  .strict();
+
 export interface SaleOrderView {
   id: string;
   so_number: string;
@@ -171,6 +217,10 @@ export interface SaleOrderView {
   registration: string | null;
   buyer_phone_masked: string;
   agreed_price_paise: number;
+  addons: AddonItemView[];
+  addons_total_paise: number;
+  /** Car plus add-ons: what the buyer pays in all. */
+  total_paise: number;
   paid_paise: number;
   balance_paise: number;
   status: string;

@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReservationView } from '@trust-drive/contracts';
+import { SaleOrderAddons } from '@/components/addons';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -134,6 +135,8 @@ export default function ReservationPage() {
           </div>
         </dl>
       </Card>
+
+      {r.sale_order_id && <SaleOrderAddons saleOrderId={r.sale_order_id} />}
 
       {error && <Alert>{error}</Alert>}
 

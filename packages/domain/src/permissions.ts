@@ -36,6 +36,7 @@ export const PERMISSIONS = [
   // listings & commerce
   'listing.manage',
   'listing.price.manage',
+  'addon.manage',
   'commerce.test_drive.manage',
   'commerce.sale.manage',
   'commerce.payment.record',
@@ -136,6 +137,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'listing.manage',
     'reports.read',
     'vehicle.lookup',
+    'addon.manage',
   ],
   admin: [
     'identity.staff.manage',
@@ -171,6 +173,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'reports.read',
     'rto.transfer.manage',
     'vehicle.lookup',
+    'addon.manage',
   ],
   finance: [
     'acquisition.case.read',

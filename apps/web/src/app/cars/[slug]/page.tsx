@@ -2,6 +2,7 @@
 
 import type { ListingDetail, ReservationView, TestDriveView } from '@trust-drive/contracts';
 import { COMMERCE_POLICY, formatINR, formatLakh } from '@trust-drive/domain';
+import { CarAddons } from '@/components/addons';
 import { indicativeEmi } from '@/components/car-card';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -166,6 +167,7 @@ export default function CarPage() {
       </Card>
 
       <ReportCard car={car} />
+      {car.status === 'published' && <CarAddons listingId={car.id} />}
       {car.status === 'published' && <TestDriveCard car={car} onNeedLogin={requireLogin} />}
     </div>
   );

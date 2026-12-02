@@ -15,6 +15,7 @@ import { AuditService } from '../platform/audit.service';
 import { OutboxService } from '../platform/outbox.service';
 import { TransitionService } from '../platform/transition.service';
 import { VehicleService } from '../vehicle/vehicle.module';
+import { AddonsService } from './addons.service';
 
 /**
  * Retail sale: a confirmed reservation becomes a sale order; the balance arrives by bank transfer
@@ -33,6 +34,7 @@ export class SalesService {
     private readonly tasks: OpsTaskService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly addons: AddonsService,
   ) {}
 
   async create(actor: Actor, reservationId: string, meta: RequestMeta): Promise<SaleOrderView> {
@@ -90,8 +92,8 @@ export class SalesService {
   }
 
   private async settleIfPaid(trx: Trx, soId: string, actorUserId: string) {
-    const so = await trx.selectFrom('commerce.sale_orders').select(['status', 'agreed_price_paise']).where('id', '=', soId).executeTakeFirstOrThrow();
-    if (so.status === 'payment_pending' && (await this.paid(trx, soId)) >= Number(so.agreed_price_paise)) {
+    const so = await trx.selectFrom('commerce.sale_orders').select(['status', 'agreed_price_paise', 'addons_paise']).where('id', '=', soId).executeTakeFirstOrThrow();
+    if (so.status === 'payment_pending' && (await this.paid(trx, soId)) >= Number(so.agreed_price_paise) + Number(so.addons_paise)) {
       await this.transitions.apply(trx, { machine: saleOrderMachine, table: ['commerce', 'sale_orders'], id: soId, event: 'paid_in_full', actorUserId });
       await this.tasks.closeOpen(trx, soId, ['sale_balance_payment'], actorUserId);
       await this.tasks.create(trx, { type: 'sale_delivery', entityType: 'sale_order', entityId: soId, title: 'Paid in full: schedule delivery', dueInMinutes: 2 * 24 * 60, priority: 1 });
@@ -105,7 +107,7 @@ export class SalesService {
       const so = await trx.selectFrom('commerce.sale_orders').selectAll().where('id', '=', soId).forUpdate().executeTakeFirst();
       if (!so) throw Errors.notFound('Sale order');
       if (so.status !== 'payment_pending') throw Errors.invalidTransition(so.status, 'record_payment');
-      const balance = Number(so.agreed_price_paise) - (await this.paid(trx, soId));
+      const balance = Number(so.agreed_price_paise) + Number(so.addons_paise) - (await this.paid(trx, soId));
       if (input.amount_paise > balance) throw Errors.validation(`Only ${balance / 100} rupees are outstanding`);
       const n = (await sql<{ n: string }>`select platform.next_number('PMT') as n`.execute(trx)).rows[0]!.n;
       let p: { id: string };
@@ -203,6 +205,7 @@ export class SalesService {
           lines: [{ account: '5100', debit: totalCost, ...tag }, ...costLines],
         });
       }
+      await this.addons.onDelivered(trx, so, now, actor.userId);
       await this.vehicles.transferOwnership(trx, so.vehicle_id, TRUST_DRIVE_PARTY_ID, so.buyer_party_id, 'sale_order', soId, now);
       await this.vehicles.recordOdometer(trx, so.vehicle_id, input.delivery_km, 'document', soId);
       await this.transitions.apply(trx, { machine: listingMachine, table: ['listing', 'listings'], id: so.listing_id, event: 'sell', actorUserId: actor.userId, set: { ended_at: now, end_reason: 'sold' } });
@@ -229,7 +232,7 @@ export class SalesService {
       .innerJoin('listing.listings as l', 'l.id', 's.listing_id')
       .innerJoin('vehicle.vehicles as v', 'v.id', 's.vehicle_id')
       .innerJoin('identity.users as u', 'u.id', 's.buyer_user_id')
-      .select(['s.id', 's.so_number', 's.listing_id', 'l.title', 's.vehicle_id', 'v.registration_normalized', 'u.phone_e164', 's.agreed_price_paise', 's.status', 's.delivered_at', 's.version', 's.buyer_user_id'])
+      .select(['s.id', 's.so_number', 's.listing_id', 'l.title', 's.vehicle_id', 'v.registration_normalized', 'u.phone_e164', 's.agreed_price_paise', 's.addons_paise', 's.status', 's.delivered_at', 's.version', 's.buyer_user_id'])
       .where('s.id', '=', id)
       .executeTakeFirst();
     const staff = this.authz.hasAnywhere(actor, 'commerce.sale.manage') || this.authz.hasAnywhere(actor, 'commerce.payment.record');
@@ -241,6 +244,7 @@ export class SalesService {
       .orderBy('created_at')
       .execute();
     const paid = payments.filter((p) => p.status === 'captured').reduce((s, p) => s + Number(p.amount_paise), 0);
+    const total = Number(so.agreed_price_paise) + Number(so.addons_paise);
     return {
       id: so.id,
       so_number: so.so_number,
@@ -250,8 +254,11 @@ export class SalesService {
       registration: staff ? so.registration_normalized : null,
       buyer_phone_masked: maskPhone(so.phone_e164),
       agreed_price_paise: Number(so.agreed_price_paise),
+      addons: await this.addons.items(this.db, so.id),
+      addons_total_paise: Number(so.addons_paise),
+      total_paise: total,
       paid_paise: paid,
-      balance_paise: Math.max(0, Number(so.agreed_price_paise) - paid),
+      balance_paise: Math.max(0, total - paid),
       status: so.status,
       payments: payments.map((p) => ({ id: p.id, purpose: p.purpose, provider: p.provider, amount_paise: Number(p.amount_paise), status: p.status, reference: p.provider_payment_id })),
       delivered_at: so.delivered_at?.toISOString() ?? null,

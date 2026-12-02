@@ -159,6 +159,7 @@ export class ReservationsService {
       checkout,
       created_at: r.created_at.toISOString(),
       version: r.version,
+      sale_order_id: (await this.db.selectFrom('commerce.sale_orders').select('id').where('reservation_id', '=', r.id).where('status', '<>', 'cancelled').executeTakeFirst())?.id ?? null,
     };
   }
 
