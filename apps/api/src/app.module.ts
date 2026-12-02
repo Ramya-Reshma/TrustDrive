@@ -17,6 +17,7 @@ import { InspectionModule } from './inspection/inspection.module';
 import { ListingModule } from './listing/listing.module';
 import { MarketplaceModule } from './marketplace/marketplace.module';
 import { ReportsModule } from './reports/reports.module';
+import { SystemModule } from './platform/system.module';
 import { MediaModule } from './media/media.module';
 import { NotifyModule } from './notify/notify.module';
 import { OpsModule } from './ops/ops.module';
@@ -61,6 +62,7 @@ export class HealthController {
     AuctionModule,
     MarketplaceModule,
     ReportsModule,
+    SystemModule,
   ],
   controllers: [HealthController],
   providers: [

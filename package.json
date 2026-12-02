@@ -18,7 +18,10 @@
     "db:seed-staff": "pnpm --filter @trust-drive/api run db:seed-staff",
     "dev:api": "pnpm --filter @trust-drive/api run dev",
     "dev:worker": "pnpm --filter @trust-drive/api run dev:worker",
-    "dev:web": "pnpm --filter @trust-drive/web run dev"
+    "dev:web": "pnpm --filter @trust-drive/web run dev",
+    "db:verify": "node tools/db/verify.mjs",
+    "db:backup": "node tools/db/backup.mjs",
+    "db:restore-drill": "node tools/db/restore-drill.mjs"
   },
   "devDependencies": {
     "embedded-postgres": "16.16.0-beta.19",

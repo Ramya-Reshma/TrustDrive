@@ -14,3 +14,8 @@ allowBuilds:
   esbuild: true
   sharp: true
   unrs-resolver: true
+
+# Security overrides for transitive dependencies (docs/adr/0008-launch-readiness.md).
+overrides:
+  # Next.js pins an older postcss with source-map path traversal advisories (build-time only).
+  postcss: '>=8.5.23'

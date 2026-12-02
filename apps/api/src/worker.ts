@@ -16,13 +16,14 @@ import { ReservationsService } from './commerce/reservations.service';
 import { loadRootEnv, readConfig } from './config/env';
 import { DB, type Db } from './db/database';
 import { NotifyService } from './notify/notify.module';
+import { createLogger } from './platform/observability';
 import { OutboxService } from './platform/outbox.service';
 
 async function main() {
   loadRootEnv();
   const cfg = readConfig();
   const logger = new Logger('Worker');
-  const app = await NestFactory.createApplicationContext(AppModule);
+  const app = await NestFactory.createApplicationContext(AppModule, { logger: createLogger(cfg.LOG_FORMAT ?? 'pretty') });
   app.enableShutdownHooks();
   const db = app.get<Db>(DB);
   const outbox = app.get(OutboxService);

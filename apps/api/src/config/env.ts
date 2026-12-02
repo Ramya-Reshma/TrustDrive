@@ -35,6 +35,12 @@ const schema = z.object({
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
   /** Base URL for published (public bucket) photos, e.g. the CDN in front of R2. Defaults to the local dev route. */
   PUBLIC_MEDIA_BASE_URL: z.string().url().optional(),
+  /** json: one JSON object per log line (default in production); pretty: Nest's coloured console. */
+  LOG_FORMAT: z.enum(['json', 'pretty']).optional(),
+  /** Bearer token for GET /metrics. Required in production; when unset elsewhere the endpoint is open. */
+  METRICS_TOKEN: z.string().min(24).optional(),
+  /** Requests per minute per client IP across the API (in-memory, per instance). */
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).default(600),
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('.storage'),
   STORAGE_SIGNING_SECRET: z.string().min(16),
@@ -59,10 +65,20 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (isProduction && cfg.STORAGE_DRIVER === 'local') throw new Error('STORAGE_DRIVER=local is not allowed in production');
   if (isProduction && cfg.SMS_DRIVER === 'console') throw new Error('SMS_DRIVER=console is not allowed in production');
   if (isProduction && cfg.PAYMENT_PROVIDER === 'simulated') throw new Error('PAYMENT_PROVIDER=simulated is not allowed in production');
+  if (isProduction) {
+    const problems: string[] = [];
+    if (cfg.OTP_HMAC_SECRET.length < 32) problems.push('OTP_HMAC_SECRET must be at least 32 characters');
+    if (cfg.STORAGE_SIGNING_SECRET.length < 32) problems.push('STORAGE_SIGNING_SECRET must be at least 32 characters');
+    if (!cfg.METRICS_TOKEN) problems.push('METRICS_TOKEN is required');
+    if (!cfg.WEB_ORIGIN.startsWith('https://')) problems.push('WEB_ORIGIN must be https');
+    if (!cfg.PUBLIC_API_BASE_URL.startsWith('https://')) problems.push('PUBLIC_API_BASE_URL must be https');
+    if (cfg.OTP_DEV_ECHO) problems.push('OTP_DEV_ECHO must be off');
+    if (problems.length) throw new Error(`Unsafe production configuration: ${problems.join('; ')}`);
+  }
   if (cfg.PAYMENT_PROVIDER === 'razorpay' && (!cfg.RAZORPAY_KEY_ID || !cfg.RAZORPAY_KEY_SECRET || !cfg.RAZORPAY_WEBHOOK_SECRET)) {
     throw new Error('RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET are required for PAYMENT_PROVIDER=razorpay');
   }
-  return { ...cfg, otpDevEcho: !isProduction && cfg.OTP_DEV_ECHO === true, isProduction };
+  return { ...cfg, LOG_FORMAT: cfg.LOG_FORMAT ?? (isProduction ? 'json' : 'pretty'), otpDevEcho: !isProduction && cfg.OTP_DEV_ECHO === true, isProduction };
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');

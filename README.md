@@ -9,7 +9,8 @@ owner listing or trade marketplace).
 > (certified listings, test drives, reservations with payments, sale and delivery), dealer auctions
 > (dealer onboarding, sealed bids, seller acceptance, commission), owner listings and the dealer trade
 > marketplace. Phase 7 (insight) adds management reports, the accountant's export and inspector
-> auto-assignment; the remaining scale items wait for their triggers (ADR 0007). Roadmap:
+> auto-assignment; the remaining scale items wait for their triggers (ADR 0007). Launch readiness (containers,
+> monitoring, hardening, backups with a restore drill, auction load test) is in place: see **docs/runbook.md**. Roadmap:
 > [docs/architecture/10-roadmap-risks-decisions.md](docs/architecture/10-roadmap-risks-decisions.md).
 
 ## What works today
@@ -36,9 +37,10 @@ owner listing or trade marketplace).
 | **Vehicle history (Phase 6)** | One timeline per car across every route: leads, inspections, route decisions, auctions, listings, purchases, sales and owners |
 | **Reports & export (Phase 7)** | Funnel, route outcomes, income and contribution from the ledger, sales by channel, auction health, stock ageing, dealer performance, predicted vs actual margin per car; trial balance and journal CSV for the chartered accountant |
 | **Inspector auto-assignment (Phase 7)** | Least-loaded free inspector in the job's city, respecting daily caps and a 30-minute travel buffer, with the reason each other inspector was skipped |
-| **Web** | Next.js mobile-first site in the Trust Drive brand (green / black / white): home, buy (search), car page, reservation checkout, login + MFA, sell, account (reservations, test drives, wishlist); dealer portal (apply, auctions, sealed bidding, confirm win, trade catalogue with buy now), seller auction decision and listing agreement, "sold by owner" car pages; back office: leads (all four routes), inspection scheduling, jobs board, QC queue and review, stock, listings (owner sale, trade handover, renew), test drives, sales, auctions, dealers, vehicle history, reports, finance (with exports) |
+| **Launch readiness** | Production images (API/worker/migrate, web standalone) built in CI; JSON logs with request ids; Prometheus `/metrics` and a System health page; security headers and CSP; per-IP rate limits; production refuses unsafe config; backups with an automated restore drill and integrity checks; 50-dealer auction load test |
+| **Web** | Next.js mobile-first site in the Trust Drive brand (green / black / white): home, buy (search), car page, reservation checkout, login + MFA, sell, account (reservations, test drives, wishlist); dealer portal (apply, auctions, sealed bidding, confirm win, trade catalogue with buy now), seller auction decision and listing agreement, "sold by owner" car pages; back office: leads (all four routes), inspection scheduling, jobs board, QC queue and review, stock, listings (owner sale, trade handover, renew), test drives, sales, auctions, dealers, vehicle history, reports, finance (with exports), system health |
 | **Inspector app** | Expo: OTP login, device approval, jobs list, guided in-app camera, checklist, tyres, offline SQLite store with mutation + photo upload queue (see `apps/inspector/README.md`; type-checked and bundled, **not yet run on a device**) |
-| **Tests** | 72 API integration tests against real PostgreSQL + 46 domain unit tests (auto-assignment, report ↔ ledger agreement, CSV safety, owner agreement and sale, listing expiry, auction no-sale → trade sale with one history, trade buy race, sealed-bid privacy, late bids, concurrent bids, winner default, commission, concurrency, idempotency, permissions, append-only enforcement, MFA replay, uploads, offline sync, QC loop, offer expiry, four-eyes rules, ledger balance and reversal, slot clashes, reservation races, webhook signatures and replays, late-payment refunds, full sale P&L) |
+| **Tests** | 78 API integration tests against real PostgreSQL + 46 domain unit tests (50-dealer bid load test, metrics, production config refusal, auto-assignment, report ↔ ledger agreement, CSV safety, owner agreement and sale, listing expiry, auction no-sale → trade sale with one history, trade buy race, sealed-bid privacy, late bids, concurrent bids, winner default, commission, concurrency, idempotency, permissions, append-only enforcement, MFA replay, uploads, offline sync, QC loop, offer expiry, four-eyes rules, ledger balance and reversal, slot clashes, reservation races, webhook signatures and replays, late-payment refunds, full sale P&L) |
 
 ### Brand
 
@@ -115,6 +117,16 @@ the handover.
 and create the listing. For an owner listing, the seller accepts the agreement under **Account → My car listings**
 before you publish. Stock that is ready can also go straight to **Stock → Trade marketplace**. Dealers buy from the
 **Trade marketplace** section of **/dealer**. Every car's full timeline is under **Vehicle history**.
+
+### Operations
+
+```bash
+pnpm db:verify           # integrity checks on the database (ledger, invariants, migrations)
+pnpm db:backup           # pg_dump backup + SHA-256 (needs PostgreSQL 16 client tools / PG_BIN)
+pnpm db:restore-drill    # backup → restore into a scratch DB → verify → drop
+```
+
+Deploying, monitoring, alerts and the launch checklist: [docs/runbook.md](docs/runbook.md).
 
 ### Tests
 
