@@ -123,6 +123,8 @@ describe('insight: reports, accounting export, inspector auto-assignment (Phase 
     const journal = await finance.auth(t.http.get(`/v1/ops/finance/exports/journal.csv?from=${today()}&to=${today()}`)).expect(200);
     expect(journal.text.split('\r\n').length).toBeGreaterThan(3);
     expect(journal.text).toMatch(/JE-\d{4}-\d{6}/);
+    // Dates are the accounting date, not shifted by the server's time zone.
+    expect(journal.text.split('\r\n')[1]!.slice(0, 10)).toBe(today());
 
     // CSV cells: quoting and spreadsheet-formula neutralisation, negative numbers untouched.
     expect(toCsv([['=HYPERLINK("x")', 'a,b', '-500.00', '+91 98']])).toBe(`﻿"'=HYPERLINK(""x"")","a,b",-500.00,'+91 98\r\n`);

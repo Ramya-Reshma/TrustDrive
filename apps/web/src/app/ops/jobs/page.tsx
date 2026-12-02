@@ -1,6 +1,6 @@
 'use client';
 
-import type { InspectionJobView, InspectorView } from '@trust-drive/contracts';
+import type { AutoAssignResult, InspectionJobView, InspectorView } from '@trust-drive/contracts';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { InspectorSelect } from '@/components/evaluation-panel';
@@ -46,9 +46,45 @@ export default function OpsJobsPage() {
     }
   }
 
+  const [notice, setNotice] = useState<string | null>(null);
+  async function autoAssign(job?: InspectionJobView) {
+    setError(null);
+    setNotice(null);
+    try {
+      const results = job
+        ? [(await api<{ data: AutoAssignResult }>(`/ops/inspection-jobs/${job.id}/auto-assign`, { method: 'POST' })).data]
+        : (await api<{ data: AutoAssignResult[] }>('/ops/inspection-jobs/auto-assign', { method: 'POST' })).data;
+      const done = results.filter((r) => r.assigned_to);
+      const left = results.filter((r) => !r.assigned_to);
+      setNotice(
+        results.length === 0
+          ? 'No unassigned jobs.'
+          : [
+              done.length ? `Assigned: ${done.map((r) => `${r.job_number} → ${r.assigned_to!.name ?? 'inspector'}`).join(', ')}.` : '',
+              left.length
+                ? `Not assigned: ${left.map((r) => `${r.job_number} (${[...new Set(r.candidates.flatMap((c) => c.reasons))].join('; ') || 'no inspectors'})`).join(', ')}.`
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' '),
+      );
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
   return (
     <div className="space-y-3">
-      <h1 className="text-xl font-bold">Inspection jobs</h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-xl font-bold">Inspection jobs</h1>
+        {canManage && (
+          <Button variant="secondary" onClick={() => autoAssign()}>
+            Auto-assign all
+          </Button>
+        )}
+      </div>
+      {notice && <Alert kind="info">{notice}</Alert>}
       <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
         <option value="">All statuses</option>
         {['unassigned', 'assigned', 'in_progress', 'submitted', 'approved', 'cancelled'].map((s) => (
@@ -97,6 +133,11 @@ export default function OpsJobsPage() {
                       {j.assignee_id ? 'Reassign' : 'Assign'}
                     </Button>
                   </div>
+                )}
+                {canManage && j.status === 'unassigned' && (
+                  <Button variant="ghost" onClick={() => autoAssign(j)}>
+                    Auto-assign (least busy, free inspector)
+                  </Button>
                 )}
               </Card>
             </li>

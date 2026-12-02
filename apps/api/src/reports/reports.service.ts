@@ -281,7 +281,7 @@ export class ReportsService {
     if (!this.authz.hasAnywhere(actor, 'finance.ledger.read')) throw Errors.forbidden();
     const r = await sql<{
       entry_number: string;
-      fiscal_date: Date;
+      fiscal_date: string;
       entry_type: string;
       description: string;
       account_code: string;
@@ -293,7 +293,7 @@ export class ReportsService {
       memo: string | null;
       reverses: string | null;
     }>`
-      select e.entry_number, e.fiscal_date, e.entry_type, e.description, l.account_code, a.name as account,
+      select e.entry_number, to_char(e.fiscal_date, 'YYYY-MM-DD') as fiscal_date, e.entry_type, e.description, l.account_code, a.name as account,
              l.debit_paise::text as debit, l.credit_paise::text as credit,
              coalesce(p.display_name, o.trade_name, o.legal_name) as party, v.registration_normalized as registration, l.memo,
              (select r.entry_number from finance.journal_entries r where r.id = e.reverses_entry_id) as reverses
@@ -308,7 +308,7 @@ export class ReportsService {
     const lines = [['Date', 'Entry', 'Type', 'Narration', 'Account code', 'Account', 'Debit (INR)', 'Credit (INR)', 'Party', 'Vehicle', 'Memo', 'Reverses']];
     for (const x of r.rows) {
       lines.push([
-        new Date(x.fiscal_date).toISOString().slice(0, 10),
+        x.fiscal_date,
         x.entry_number,
         x.entry_type,
         x.description,

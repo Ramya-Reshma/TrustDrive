@@ -8,7 +8,8 @@ owner listing or trade marketplace).
 > valuation → routing → direct purchase → stock with a double-entry ledger, the retail marketplace
 > (certified listings, test drives, reservations with payments, sale and delivery), dealer auctions
 > (dealer onboarding, sealed bids, seller acceptance, commission), owner listings and the dealer trade
-> marketplace. Phase 7 (scale & insight) follows the roadmap in
+> marketplace. Phase 7 (insight) adds management reports, the accountant's export and inspector
+> auto-assignment; the remaining scale items wait for their triggers (ADR 0007). Roadmap:
 > [docs/architecture/10-roadmap-risks-decisions.md](docs/architecture/10-roadmap-risks-decisions.md).
 
 ## What works today
@@ -33,9 +34,11 @@ owner listing or trade marketplace).
 | **Owner listings (Phase 6)** | Route 3: public listing sold by the owner; seller accepts the listing agreement (fee, 30 days, buyer pays the owner) with an OTP before publishing; buyers ask questions and book test drives (no deposits through Trust Drive); owner sale with transfer form → ownership to the buyer and a 2% success fee in the ledger; expiry and renewal |
 | **Trade marketplace (Phase 6)** | Route 4: fixed-price catalogue visible only to verified dealers, for seller cars (e.g. after an auction with no sale) and our aged stock; "buy now" with an OTP, first confirmed dealer wins; completion posts the premium (and revenue/cost of sale for our stock); dealer default → penalty, strike, car back on sale |
 | **Vehicle history (Phase 6)** | One timeline per car across every route: leads, inspections, route decisions, auctions, listings, purchases, sales and owners |
-| **Web** | Next.js mobile-first site in the Trust Drive brand (green / black / white): home, buy (search), car page, reservation checkout, login + MFA, sell, account (reservations, test drives, wishlist); dealer portal (apply, auctions, sealed bidding, confirm win, trade catalogue with buy now), seller auction decision and listing agreement, "sold by owner" car pages; back office: leads (all four routes), inspection scheduling, jobs board, QC queue and review, stock, listings (owner sale, trade handover, renew), test drives, sales, auctions, dealers, vehicle history, finance |
+| **Reports & export (Phase 7)** | Funnel, route outcomes, income and contribution from the ledger, sales by channel, auction health, stock ageing, dealer performance, predicted vs actual margin per car; trial balance and journal CSV for the chartered accountant |
+| **Inspector auto-assignment (Phase 7)** | Least-loaded free inspector in the job's city, respecting daily caps and a 30-minute travel buffer, with the reason each other inspector was skipped |
+| **Web** | Next.js mobile-first site in the Trust Drive brand (green / black / white): home, buy (search), car page, reservation checkout, login + MFA, sell, account (reservations, test drives, wishlist); dealer portal (apply, auctions, sealed bidding, confirm win, trade catalogue with buy now), seller auction decision and listing agreement, "sold by owner" car pages; back office: leads (all four routes), inspection scheduling, jobs board, QC queue and review, stock, listings (owner sale, trade handover, renew), test drives, sales, auctions, dealers, vehicle history, reports, finance (with exports) |
 | **Inspector app** | Expo: OTP login, device approval, jobs list, guided in-app camera, checklist, tyres, offline SQLite store with mutation + photo upload queue (see `apps/inspector/README.md`; type-checked and bundled, **not yet run on a device**) |
-| **Tests** | 69 API integration tests against real PostgreSQL + 43 domain unit tests (owner agreement and sale, listing expiry, auction no-sale → trade sale with one history, trade buy race, sealed-bid privacy, late bids, concurrent bids, winner default, commission, concurrency, idempotency, permissions, append-only enforcement, MFA replay, uploads, offline sync, QC loop, offer expiry, four-eyes rules, ledger balance and reversal, slot clashes, reservation races, webhook signatures and replays, late-payment refunds, full sale P&L) |
+| **Tests** | 72 API integration tests against real PostgreSQL + 46 domain unit tests (auto-assignment, report ↔ ledger agreement, CSV safety, owner agreement and sale, listing expiry, auction no-sale → trade sale with one history, trade buy race, sealed-bid privacy, late bids, concurrent bids, winner default, commission, concurrency, idempotency, permissions, append-only enforcement, MFA replay, uploads, offline sync, QC loop, offer expiry, four-eyes rules, ledger balance and reversal, slot clashes, reservation races, webhook signatures and replays, late-payment refunds, full sale P&L) |
 
 ### Brand
 

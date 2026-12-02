@@ -141,7 +141,7 @@ export class LedgerService {
     return rows.map((e) => ({
       id: e.id,
       entry_number: e.entry_number,
-      fiscal_date: e.fiscal_date.toISOString().slice(0, 10),
+      fiscal_date: localYmd(e.fiscal_date),
       entry_type: e.entry_type,
       source_type: e.source_type,
       source_id: e.source_id,
@@ -204,4 +204,10 @@ export class LedgerService {
       by_account: rows.map((r) => ({ account_code: r.account_code, account_name: r.name, debit_paise: Number(r.debit), credit_paise: Number(r.credit) })),
     };
   }
+}
+
+/** A DATE column comes back from pg as local midnight; read it with local calendar parts (toISOString would shift it a day east of UTC). */
+function localYmd(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }

@@ -35,6 +35,7 @@ export default function OpsLayout({ children }: { children: ReactNode }) {
     { href: '/ops/auctions', label: 'Auctions', perm: 'auction.manage' },
     { href: '/ops/dealers', label: 'Dealers', perm: ['dealer.manage', 'commerce.payment.record'] },
     { href: '/ops/finance', label: 'Finance', perm: 'finance.expense.create' },
+    { href: '/ops/reports', label: 'Reports', perm: 'reports.read' },
     { href: '/ops/tasks', label: 'My tasks', perm: 'ops.task.read' },
   ].filter((l) => (Array.isArray(l.perm) ? l.perm : [l.perm]).some((p) => me.permissions.includes(p)));
 

@@ -1,6 +1,6 @@
 'use client';
 
-import type { ExpenseView, InventoryUnitView, JournalEntryView, PayoutView, VehiclePnlView } from '@trust-drive/contracts';
+import type { ExpenseView, InventoryUnitView, JournalEntryView, PayoutView, TrialBalanceRow, VehiclePnlView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
@@ -8,7 +8,8 @@ import { Alert, Button, Card, Field, Input, Select, Spinner, StatusBadge } from 
 import { api, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
-type Tab = 'payouts' | 'expenses' | 'pnl';
+type Tab = 'payouts' | 'expenses' | 'pnl' | 'exports';
+type TrialBalance = { rows: TrialBalanceRow[]; total_debit_paise: number; total_credit_paise: number };
 
 function FinanceInner() {
   const params = useSearchParams();
@@ -19,6 +20,7 @@ function FinanceInner() {
     { id: 'payouts', label: 'Payouts', show: can('finance.ledger.read') },
     { id: 'expenses', label: 'Expenses', show: can('finance.expense.create') },
     { id: 'pnl', label: 'Car P&L', show: can('finance.ledger.read') },
+    { id: 'exports', label: 'For the CA', show: can('finance.ledger.read') },
   ];
   return (
     <div className="space-y-3">
@@ -39,6 +41,7 @@ function FinanceInner() {
       {tab === 'payouts' && <Payouts myId={me?.id ?? ''} canManage={can('finance.payout.manage')} />}
       {tab === 'expenses' && <Expenses myId={me?.id ?? ''} canApprove={can('finance.expense.approve')} />}
       {tab === 'pnl' && <Pnl initialVehicle={params.get('vehicle')} />}
+      {tab === 'exports' && <Exports />}
     </div>
   );
 }
@@ -48,6 +51,98 @@ export default function FinancePage() {
     <Suspense>
       <FinanceInner />
     </Suspense>
+  );
+}
+
+// ---------------------------------------------------------------- exports for the chartered accountant
+const istToday = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+
+/** Downloads through the same-origin proxy so the session cookie is sent. */
+async function download(path: string, filename: string) {
+  const res = await fetch(`/v1${path}`, { credentials: 'same-origin', cache: 'no-store' });
+  if (!res.ok) throw new Error(`Download failed (${res.status})`);
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function Exports() {
+  const [asOf, setAsOf] = useState(istToday());
+  const [from, setFrom] = useState(`${istToday().slice(0, 8)}01`);
+  const [to, setTo] = useState(istToday());
+  const [tb, setTb] = useState<TrialBalance | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setTb(null);
+    api<{ data: TrialBalance }>(`/ops/finance/exports/trial-balance?as_of=${asOf}`)
+      .then((r) => setTb(r.data))
+      .catch((err) => setError(errorMessage(err)));
+  }, [asOf]);
+  const run = (fn: () => Promise<void>) => fn().catch((err) => setError(errorMessage(err)));
+  return (
+    <div className="space-y-3">
+      {error && <Alert>{error}</Alert>}
+      <Card className="space-y-2">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <h2 className="font-semibold">Trial balance</h2>
+          <div className="flex items-center gap-2">
+            <Input type="date" aria-label="As of" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} />
+            <Button variant="secondary" onClick={() => run(() => download(`/ops/finance/exports/trial-balance.csv?as_of=${asOf}`, `trust-drive-trial-balance-${asOf}.csv`))}>
+              Download CSV
+            </Button>
+          </div>
+        </div>
+        {!tb ? (
+          <Spinner />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[28rem] text-sm">
+              <thead>
+                <tr className="text-left text-xs text-muted">
+                  <th className="py-1 font-medium">Account</th>
+                  <th className="py-1 text-right font-medium">Debit</th>
+                  <th className="py-1 text-right font-medium">Credit</th>
+                  <th className="py-1 text-right font-medium">Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tb.rows.map((r) => (
+                  <tr key={r.code} className="border-t border-line">
+                    <td className="py-1.5">
+                      {r.code} {r.name}
+                    </td>
+                    <td className="py-1.5 text-right tabular-nums">{formatINR(r.debit_paise)}</td>
+                    <td className="py-1.5 text-right tabular-nums">{formatINR(r.credit_paise)}</td>
+                    <td className="py-1.5 text-right tabular-nums">{formatINR(r.balance_paise)}</td>
+                  </tr>
+                ))}
+                <tr className="border-t-2 border-ink font-semibold">
+                  <td className="py-1.5">Total</td>
+                  <td className="py-1.5 text-right tabular-nums">{formatINR(tb.total_debit_paise)}</td>
+                  <td className="py-1.5 text-right tabular-nums">{formatINR(tb.total_credit_paise)}</td>
+                  <td className="py-1.5 text-right text-xs font-normal text-muted">{tb.total_debit_paise === tb.total_credit_paise ? 'balanced' : 'NOT balanced'}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      <Card className="space-y-2">
+        <h2 className="font-semibold">Journal</h2>
+        <p className="text-xs text-muted">Every journal line with date, narration, account, party and car. Opens in Excel; import into Tally.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input type="date" aria-label="From" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} />
+          <span className="text-sm text-muted">to</span>
+          <Input type="date" aria-label="To" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} />
+          <Button variant="secondary" onClick={() => run(() => download(`/ops/finance/exports/journal.csv?from=${from}&to=${to}`, `trust-drive-journal-${from}-to-${to}.csv`))}>
+            Download CSV
+          </Button>
+        </div>
+      </Card>
+    </div>
   );
 }
 
