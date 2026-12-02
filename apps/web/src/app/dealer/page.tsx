@@ -1,10 +1,11 @@
 'use client';
 
-import type { DealerAuctionView, DealerView, TradeListingView } from '@trust-drive/contracts';
+import type { DealerAuctionView, DealerView, InvoiceView, TradeListingView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { InvoiceList } from '@/components/invoices';
 import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -73,6 +74,10 @@ export default function DealerHome() {
           <p className="font-semibold">{dealer.strikes}</p>
         </div>
       </Card>
+      {dealer.status === 'active' && dealer.eligible_reasons.some((r) => r.startsWith('Overdue')) && (
+        <Alert>An invoice is overdue, so bidding and buying are paused. Pay it by bank transfer quoting the invoice number; access returns as soon as finance records it.</Alert>
+      )}
+      <DealerInvoices />
       {dealer.status === 'active' && dealer.deposit_held_paise < dealer.deposit_required_paise && (
         <Alert kind="info">Transfer the refundable security deposit to Trust Drive&apos;s bank account to start bidding. Our finance team will record it.</Alert>
       )}
@@ -221,5 +226,28 @@ function Apply({ onDone }: { onDone: () => Promise<void> }) {
         <p className="text-xs text-muted">A refundable security deposit of ₹25,000 is needed before you can bid.</p>
       </Card>
     </div>
+  );
+}
+
+function DealerInvoices() {
+  const [invoices, setInvoices] = useState<InvoiceView[] | null>(null);
+  const [showPaid, setShowPaid] = useState(false);
+  useEffect(() => {
+    api<{ data: InvoiceView[] }>('/me/invoices').then((r) => setInvoices(r.data)).catch(() => setInvoices([]));
+  }, []);
+  if (!invoices || invoices.length === 0) return null;
+  const open = invoices.filter((i) => i.status === 'issued');
+  const paid = invoices.filter((i) => i.status !== 'issued');
+  return (
+    <section className="space-y-2">
+      <h2 className="font-semibold">Invoices</h2>
+      <InvoiceList invoices={open} empty="Nothing to pay. Thank you." />
+      {paid.length > 0 && (
+        <button className="text-sm text-brand-600" onClick={() => setShowPaid(!showPaid)}>
+          {showPaid ? 'Hide paid invoices' : `Show ${paid.length} paid invoice${paid.length === 1 ? '' : 's'}`}
+        </button>
+      )}
+      {showPaid && <InvoiceList invoices={paid} />}
+    </section>
   );
 }

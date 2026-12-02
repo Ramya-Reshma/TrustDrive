@@ -106,6 +106,8 @@ export interface DealerFacts {
   operatingCityIds: string[];
   /** Awarded but not completed purchases (exposure). */
   openAwards: number;
+  /** Invoices past their due date (credit control). */
+  overdueInvoices?: number;
 }
 
 export function dealerIneligibility(d: DealerFacts, cityId: string): string[] {
@@ -114,6 +116,7 @@ export function dealerIneligibility(d: DealerFacts, cityId: string): string[] {
   if (d.depositHeldPaise < d.depositRequiredPaise) reasons.push('Security deposit below the required amount');
   if (!d.operatingCityIds.includes(cityId)) reasons.push('Does not operate in this city');
   if (d.openAwards >= 3) reasons.push('Too many unfinished purchases');
+  if ((d.overdueInvoices ?? 0) > 0) reasons.push('Overdue invoices: pay them to bid or buy again');
   return reasons;
 }
 

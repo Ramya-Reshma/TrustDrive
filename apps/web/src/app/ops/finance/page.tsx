@@ -1,14 +1,16 @@
 'use client';
 
-import type { ExpenseView, InventoryUnitView, JournalEntryView, PayoutView, TrialBalanceRow, VehiclePnlView } from '@trust-drive/contracts';
+import type { ExpenseView, InvoiceView, InventoryUnitView, JournalEntryView, PayoutView, TrialBalanceRow, VehiclePnlView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { INVOICE_KIND, InvoiceStatus, invoiceDay } from '@/components/invoices';
 import { Alert, Button, Card, Field, Input, Select, Spinner, StatusBadge } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
-type Tab = 'payouts' | 'expenses' | 'pnl' | 'exports';
+type Tab = 'payouts' | 'invoices' | 'expenses' | 'pnl' | 'exports';
 type TrialBalance = { rows: TrialBalanceRow[]; total_debit_paise: number; total_credit_paise: number };
 
 function FinanceInner() {
@@ -18,6 +20,7 @@ function FinanceInner() {
   const can = (p: string) => !!me?.permissions.includes(p);
   const tabs: { id: Tab; label: string; show: boolean }[] = [
     { id: 'payouts', label: 'Payouts', show: can('finance.ledger.read') },
+    { id: 'invoices', label: 'Invoices', show: can('finance.ledger.read') || can('commerce.payment.record') },
     { id: 'expenses', label: 'Expenses', show: can('finance.expense.create') },
     { id: 'pnl', label: 'Car P&L', show: can('finance.ledger.read') },
     { id: 'exports', label: 'For the CA', show: can('finance.ledger.read') },
@@ -25,7 +28,7 @@ function FinanceInner() {
   return (
     <div className="space-y-3">
       <h1 className="text-xl font-bold">Finance</h1>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {tabs
           .filter((t) => t.show)
           .map((t) => (
@@ -39,6 +42,7 @@ function FinanceInner() {
           ))}
       </div>
       {tab === 'payouts' && <Payouts myId={me?.id ?? ''} canManage={can('finance.payout.manage')} />}
+      {tab === 'invoices' && <Invoices canRecord={can('commerce.payment.record')} />}
       {tab === 'expenses' && <Expenses myId={me?.id ?? ''} canApprove={can('finance.expense.approve')} />}
       {tab === 'pnl' && <Pnl initialVehicle={params.get('vehicle')} />}
       {tab === 'exports' && <Exports />}
@@ -394,5 +398,121 @@ function Pnl({ initialVehicle }: { initialVehicle: string | null }) {
         </Card>
       ))}
     </div>
+  );
+}
+
+function Invoices({ canRecord }: { canRecord: boolean }) {
+  const [filter, setFilter] = useState<'open' | 'overdue' | 'paid'>('open');
+  const [rows, setRows] = useState<InvoiceView[] | null>(null);
+  const [paying, setPaying] = useState<InvoiceView | null>(null);
+  const load = useCallback(() => {
+    const q = filter === 'overdue' ? 'overdue=true' : filter === 'paid' ? 'status=paid' : 'status=issued';
+    return api<{ data: InvoiceView[] }>(`/ops/invoices?${q}`).then((r) => setRows(r.data));
+  }, [filter]);
+  useEffect(() => {
+    setRows(null);
+    void load();
+  }, [load]);
+  const total = (rows ?? []).reduce((s, r) => s + r.balance_paise, 0);
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {(['open', 'overdue', 'paid'] as const).map((f) => (
+          <button key={f} onClick={() => setFilter(f)} className={`rounded-full border px-3 py-1 text-sm ${filter === f ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-surface'}`}>
+            {f === 'open' ? 'Open' : f === 'overdue' ? 'Overdue' : 'Paid'}
+          </button>
+        ))}
+        {rows && filter !== 'paid' && <span className="ml-auto text-sm text-muted">Outstanding {formatINR(total)}</span>}
+      </div>
+      {paying && (
+        <RecordInvoicePayment
+          invoice={paying}
+          onClose={() => setPaying(null)}
+          onDone={async () => {
+            setPaying(null);
+            await load();
+          }}
+        />
+      )}
+      {!rows ? (
+        <Spinner />
+      ) : rows.length === 0 ? (
+        <Card className="text-sm text-muted">No invoices here.</Card>
+      ) : (
+        <div className="space-y-2">
+          {rows.map((i) => (
+            <Card key={i.id} className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-semibold">
+                  {i.bill_to.name} <span className="font-normal text-muted">· {INVOICE_KIND[i.kind]}</span>
+                </p>
+                <p className="text-xs text-muted">
+                  <Link href={`/invoices/${i.id}`} className="font-mono text-brand-600">
+                    {i.invoice_number}
+                  </Link>
+                  {i.vehicle?.registration ? ` · ${i.vehicle.registration}` : ''} · due {invoiceDay(i.due_at)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="text-right">
+                  <p className="font-semibold tabular-nums">{formatINR(i.status === 'issued' ? i.balance_paise : i.amount_paise)}</p>
+                  <InvoiceStatus invoice={i} />
+                </div>
+                {canRecord && i.status === 'issued' && (
+                  <Button variant="secondary" onClick={() => setPaying(i)}>
+                    Record payment
+                  </Button>
+                )}
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RecordInvoicePayment({ invoice, onClose, onDone }: { invoice: InvoiceView; onClose: () => void; onDone: () => Promise<void> }) {
+  const [rupees, setRupees] = useState(String(invoice.balance_paise / 100));
+  const [ref, setRef] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Card className="space-y-3 border-brand-200">
+      <p className="font-semibold">
+        Payment for {invoice.invoice_number} · {invoice.bill_to.name}
+      </p>
+      {error && <Alert>{error}</Alert>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Amount received (₹)" hint={`Balance ${formatINR(invoice.balance_paise)}`}>
+          <Input inputMode="decimal" value={rupees} onChange={(e) => setRupees(e.target.value)} />
+        </Field>
+        <Field label="Bank reference (UTR)">
+          <Input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="e.g. HDFC0000123456" />
+        </Field>
+      </div>
+      <div className="flex gap-2">
+        <Button
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await api(`/ops/invoices/${invoice.id}/payments`, { method: 'POST', json: { amount_paise: Math.round(Number(rupees) * 100), bank_reference: ref } });
+              await onDone();
+            } catch (e) {
+              setError(errorMessage(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Record payment
+        </Button>
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+      </div>
+    </Card>
   );
 }

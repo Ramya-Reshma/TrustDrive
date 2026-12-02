@@ -10,7 +10,8 @@ owner listing or trade marketplace).
 > (dealer onboarding, sealed bids, seller acceptance, commission), owner listings and the dealer trade
 > marketplace. Phase 7 (insight) adds management reports, the accountant's export and inspector
 > auto-assignment; the remaining scale items wait for their triggers (ADR 0007). Launch readiness (containers,
-> monitoring, hardening, backups with a restore drill, auction load test) is in place: see **docs/runbook.md**. Roadmap:
+> monitoring, hardening, backups with a restore drill, auction load test) is in place: see **docs/runbook.md**.
+> The notification centre and invoices (inbox, channel preferences, credit control) are described in ADR 0009. Roadmap:
 > [docs/architecture/10-roadmap-risks-decisions.md](docs/architecture/10-roadmap-risks-decisions.md).
 
 ## What works today
@@ -38,9 +39,11 @@ owner listing or trade marketplace).
 | **Reports & export (Phase 7)** | Funnel, route outcomes, income and contribution from the ledger, sales by channel, auction health, stock ageing, dealer performance, predicted vs actual margin per car; trial balance and journal CSV for the chartered accountant |
 | **Inspector auto-assignment (Phase 7)** | Least-loaded free inspector in the job's city, respecting daily caps and a 30-minute travel buffer, with the reason each other inspector was skipped |
 | **Launch readiness** | Production images (API/worker/migrate, web standalone) built in CI; JSON logs with request ids; Prometheus `/metrics` and a System health page; security headers and CSP; per-IP rate limits; production refuses unsafe config; backups with an automated restore drill and integrity checks; 50-dealer auction load test |
+| **Notifications** | In-app inbox for everyone (bell with unread count, categories, mark read) fed from outbox events across every route; WhatsApp or SMS by each person's choice; deadlines, confirmations and overdue payments always also by SMS; idempotent per event |
+| **Invoices** | Issued with the receivable: dealer buyer's premium, stock sold to dealers, owner success fee; receipts allocated oldest-due first; finance records payments per invoice; overdue invoices block bidding and buying until paid; daily reminders; printable statement (GST lines pending decision D2) |
 | **Web** | Next.js mobile-first site in the Trust Drive brand (green / black / white): home, buy (search), car page, reservation checkout, login + MFA, sell, account (reservations, test drives, wishlist); dealer portal (apply, auctions, sealed bidding, confirm win, trade catalogue with buy now), seller auction decision and listing agreement, "sold by owner" car pages; back office: leads (all four routes), inspection scheduling, jobs board, QC queue and review, stock, listings (owner sale, trade handover, renew), test drives, sales, auctions, dealers, vehicle history, reports, finance (with exports), system health |
 | **Inspector app** | Expo: OTP login, device approval, jobs list, guided in-app camera, checklist, tyres, offline SQLite store with mutation + photo upload queue (see `apps/inspector/README.md`; type-checked and bundled, **not yet run on a device**) |
-| **Tests** | 78 API integration tests against real PostgreSQL + 46 domain unit tests (50-dealer bid load test, metrics, production config refusal, auto-assignment, report ↔ ledger agreement, CSV safety, owner agreement and sale, listing expiry, auction no-sale → trade sale with one history, trade buy race, sealed-bid privacy, late bids, concurrent bids, winner default, commission, concurrency, idempotency, permissions, append-only enforcement, MFA replay, uploads, offline sync, QC loop, offer expiry, four-eyes rules, ledger balance and reversal, slot clashes, reservation races, webhook signatures and replays, late-payment refunds, full sale P&L) |
+| **Tests** | 81 API integration tests against real PostgreSQL + 46 domain unit tests (invoice issue, allocation and credit control, notification preferences and inbox, 50-dealer bid load test, metrics, production config refusal, auto-assignment, report ↔ ledger agreement, CSV safety, owner agreement and sale, listing expiry, auction no-sale → trade sale with one history, trade buy race, sealed-bid privacy, late bids, concurrent bids, winner default, commission, concurrency, idempotency, permissions, append-only enforcement, MFA replay, uploads, offline sync, QC loop, offer expiry, four-eyes rules, ledger balance and reversal, slot clashes, reservation races, webhook signatures and replays, late-payment refunds, full sale P&L) |
 
 ### Brand
 

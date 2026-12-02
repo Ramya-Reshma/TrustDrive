@@ -5,6 +5,7 @@ import { sql } from 'kysely';
 import { AppError, Errors } from '../common/errors';
 import type { RequestMeta } from '../common/request-context';
 import { DB, isUniqueViolation, type Db, type DbOrTrx, type Trx } from '../db/database';
+import { InvoicesService } from '../finance/invoices.service';
 import { LedgerService } from '../finance/ledger.service';
 import type { Actor } from '../identity/actor';
 import { AuthzService } from '../identity/authz.service';
@@ -30,6 +31,7 @@ export class DealersService {
     private readonly ledger: LedgerService,
     private readonly audit: AuditService,
     private readonly tasks: OpsTaskService,
+    private readonly invoices: InvoicesService,
   ) {}
 
   /** The organisation the actor belongs to (as a dealer member), or null. */
@@ -264,10 +266,15 @@ export class DealersService {
         ],
       });
       try {
-        await trx
+        const receipt = await trx
           .insertInto('finance.dealer_receipts')
           .values({ receipt_number: n, organisation_id: orgId, purpose: input.purpose, amount_paise: input.amount_paise, bank_reference: ref, recorded_by: actor.userId, journal_entry_id: entryId })
-          .execute();
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        if (input.purpose !== 'deposit') {
+          // Pay the matching invoices oldest-due first; anything left over still reduces 1310 (on account).
+          await this.invoices.allocateFifo(trx, f.partyId, [input.purpose === 'commission' ? 'dealer_fee' : 'vehicle_sale'], 'dealer_receipt', receipt.id, input.amount_paise);
+        }
       } catch (err) {
         if (isUniqueViolation(err)) throw Errors.validation('This bank reference has already been recorded');
         throw err;

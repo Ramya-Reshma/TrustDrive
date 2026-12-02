@@ -195,7 +195,7 @@ export interface NotificationsTable {
   id: Generated<string>;
   dedupe_key: string | null;
   template_code: string;
-  channel: 'sms' | 'whatsapp' | 'push' | 'email';
+  channel: 'sms' | 'whatsapp' | 'push' | 'email' | 'in_app';
   recipient_user_id: string | null;
   to_address: string;
   payload: Json;
@@ -205,6 +205,11 @@ export interface NotificationsTable {
   last_error: string | null;
   created_at: Generated<Date>;
   sent_at: TimestampNullable;
+  category: string | null;
+  title: string | null;
+  body: string | null;
+  link: string | null;
+  read_at: TimestampNullable;
 }
 
 export interface OpsTasksTable {
@@ -1039,7 +1044,56 @@ export interface OwnerSalesTable {
   created_at: Generated<Date>;
 }
 
+// ---------------------------------------------------------------- notifications & invoices (0014)
+export interface NotifyPreferencesTable {
+  user_id: string;
+  whatsapp: Generated<boolean>;
+  sms: Generated<boolean>;
+  updated_at: Generated<Date>;
+}
+export interface InvoicesTable {
+  id: Generated<string>;
+  invoice_number: string;
+  kind: 'dealer_fee' | 'seller_fee' | 'vehicle_sale';
+  party_id: string;
+  source_type: string;
+  source_id: string;
+  vehicle_id: string | null;
+  description: string;
+  amount_paise: number;
+  paid_paise: Generated<number>;
+  status: Generated<'issued' | 'paid' | 'cancelled'>;
+  issued_at: Generated<Date>;
+  due_at: Timestamp;
+  paid_at: TimestampNullable;
+  journal_entry_id: string | null;
+  last_reminder_at: TimestampNullable;
+  version: Generated<number>;
+}
+export interface CustomerReceiptsTable {
+  id: Generated<string>;
+  receipt_number: string;
+  party_id: string;
+  amount_paise: number;
+  bank_reference: string;
+  recorded_by: string;
+  journal_entry_id: string;
+  created_at: Generated<Date>;
+}
+export interface InvoiceAllocationsTable {
+  id: Generated<string>;
+  invoice_id: string;
+  receipt_type: 'dealer_receipt' | 'customer_receipt';
+  receipt_id: string;
+  amount_paise: number;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
+  'notify.preferences': NotifyPreferencesTable;
+  'finance.invoices': InvoicesTable;
+  'finance.customer_receipts': CustomerReceiptsTable;
+  'finance.invoice_allocations': InvoiceAllocationsTable;
   'listing.listing_agreements': ListingAgreementsTable;
   'listing.trade_purchases': TradePurchasesTable;
   'listing.owner_sales': OwnerSalesTable;

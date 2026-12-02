@@ -21,6 +21,7 @@ import { AppError, Errors } from '../common/errors';
 import type { RequestMeta } from '../common/request-context';
 import { DB, isUniqueViolation, type Db, type DbOrTrx, type Trx } from '../db/database';
 import { dealerFacts, eligibleDealers } from '../dealer/eligibility';
+import { InvoicesService } from '../finance/invoices.service';
 import { LedgerService } from '../finance/ledger.service';
 import type { Actor } from '../identity/actor';
 import { AuthzService } from '../identity/authz.service';
@@ -76,6 +77,7 @@ export class AuctionsService {
     private readonly tasks: OpsTaskService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly invoices: InvoicesService,
   ) {}
 
   // ================================================================ ops
@@ -314,6 +316,8 @@ export class AuctionsService {
         .insertInto('finance.commission_postings')
         .values({ source_type: 'auction_result', source_id: r.id, rule_id: a.commission_rule_id, base_paise: r.amount_paise, commission_paise: r.buyer_premium_paise, payer_party_id: dealerParty.id, journal_entry_id: entryId })
         .execute();
+      if (Number(r.buyer_premium_paise) > 0)
+        await this.invoices.issue(trx, { kind: 'dealer_fee', partyId: dealerParty.id, sourceType: 'auction_result', sourceId: r.id, vehicleId: a.vehicle_id, description: `Buyer's premium, auction ${a.auction_number}`, amountPaise: Number(r.buyer_premium_paise), journalEntryId: entryId });
 
       let fromParty: string;
       if (a.case_id) {
@@ -330,7 +334,7 @@ export class AuctionsService {
         });
       } else {
         fromParty = TRUST_DRIVE_PARTY_ID;
-        await this.ledger.post(trx, {
+        const saleEntryId = await this.ledger.post(trx, {
           entryType: 'vehicle_sale',
           sourceType: 'auction_result',
           sourceId: r.id,
@@ -342,6 +346,7 @@ export class AuctionsService {
             { account: '4100', credit: r.amount_paise, ...tag, inventoryUnitId: a.inventory_unit_id },
           ],
         });
+        await this.invoices.issue(trx, { kind: 'vehicle_sale', partyId: dealerParty.id, sourceType: 'auction_result', sourceId: r.id, vehicleId: a.vehicle_id, description: `Vehicle sold at auction ${a.auction_number}`, amountPaise: Number(r.amount_paise), journalEntryId: saleEntryId });
         const cost = await trx
           .selectFrom('finance.journal_lines')
           .select(['account_code', sql<number>`sum(debit_paise - credit_paise)::bigint`.as('bal')])

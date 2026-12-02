@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Global, HttpCode, Inject, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { createExpenseBody, decideExpenseBody, markPaidBody, offerCommandBody, reverseEntryBody } from '@trust-drive/contracts';
+import { createExpenseBody, decideExpenseBody, invoicePaymentBody, markPaidBody, offerCommandBody, reverseEntryBody } from '@trust-drive/contracts';
 import { z } from 'zod';
 import { DB, type Db } from '../db/database';
 import { Errors } from '../common/errors';
@@ -8,6 +8,7 @@ import { zp } from '../common/zod.pipe';
 import type { Actor } from '../identity/actor';
 import { AuditService } from '../platform/audit.service';
 import { FinanceService } from './finance.service';
+import { InvoicesService } from './invoices.service';
 import { LedgerService } from './ledger.service';
 
 @Controller('ops/finance')
@@ -101,6 +102,47 @@ export class FinanceController {
   }
 }
 
+@Controller('ops/invoices')
+export class OpsInvoicesController {
+  constructor(private readonly invoices: InvoicesService) {}
+
+  @Get()
+  async list(@CurrentActor() a: Actor, @Query('status') status?: string, @Query('overdue') overdue?: string) {
+    return { data: await this.invoices.list(a, { status, overdue: overdue === 'true' }) };
+  }
+
+  @Get(':id')
+  async get(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.invoices.viewForActor(a, id) };
+  }
+
+  @RequirePermission('commerce.payment.record')
+  @Post(':id/payments')
+  @HttpCode(200)
+  async pay(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(invoicePaymentBody)) b: z.infer<typeof invoicePaymentBody>, @Meta() m: RequestMeta) {
+    return { data: await this.invoices.recordPayment(a, id, b, m) };
+  }
+}
+
+@Controller('me/invoices')
+export class MyInvoicesController {
+  constructor(private readonly invoices: InvoicesService) {}
+
+  @Get()
+  async list(@CurrentActor() a: Actor) {
+    return { data: await this.invoices.mine(a) };
+  }
+
+  @Get(':id')
+  async get(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.invoices.viewForActor(a, id) };
+  }
+}
+
 @Global()
-@Module({ controllers: [FinanceController], providers: [LedgerService, FinanceService], exports: [LedgerService, FinanceService] })
+@Module({
+  controllers: [FinanceController, OpsInvoicesController, MyInvoicesController],
+  providers: [LedgerService, FinanceService, InvoicesService],
+  exports: [LedgerService, FinanceService, InvoicesService],
+})
 export class FinanceModule {}

@@ -19,6 +19,7 @@ export async function dealerFacts(db: DbOrTrx, orgIds?: string[]) {
       sql<number>`coalesce((select sum(l.credit_paise - l.debit_paise) from finance.journal_lines l where l.party_id = p.id and l.account_code = '2400'), 0)::bigint`.as('deposit_held'),
       sql<number>`coalesce((select sum(l.debit_paise - l.credit_paise) from finance.journal_lines l where l.party_id = p.id and l.account_code = '1310'), 0)::bigint`.as('owed'),
       sql<number>`(select count(*) from auction.auction_results r where r.dealer_org_id = d.organisation_id and r.status = 'awarded')::int`.as('open_awards'),
+      sql<number>`(select count(*) from finance.invoices i where i.party_id = p.id and i.status = 'issued' and i.due_at < now())::int`.as('overdue_invoices'),
     ]);
   if (orgIds) {
     if (!orgIds.length) return [];
@@ -32,6 +33,7 @@ export async function dealerFacts(db: DbOrTrx, orgIds?: string[]) {
       depositRequiredPaise: Number(r.deposit_required_paise),
       operatingCityIds: r.operating_city_ids,
       openAwards: Number(r.open_awards),
+      overdueInvoices: Number(r.overdue_invoices),
     };
     return { orgId: r.organisation_id, partyId: r.party_id, owedPaise: Number(r.owed), facts };
   });

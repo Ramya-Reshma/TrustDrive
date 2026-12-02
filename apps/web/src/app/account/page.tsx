@@ -1,11 +1,12 @@
 'use client';
 
-import type { ListingCard, ReservationView, SellerAuctionView, SellerCaseView, SellerListingView, SellerOfferView, TestDriveView } from '@trust-drive/contracts';
+import type { InvoiceView, PreferencesView, ListingCard, ReservationView, SellerAuctionView, SellerCaseView, SellerListingView, SellerOfferView, TestDriveView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { CarCard } from '@/components/car-card';
+import { InvoiceList } from '@/components/invoices';
 import { Button, Card, Spinner, StatusBadge } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -20,6 +21,8 @@ export default function AccountPage() {
   const [wishlist, setWishlist] = useState<ListingCard[]>([]);
   const [auctions, setAuctions] = useState<SellerAuctionView[]>([]);
   const [myListings, setMyListings] = useState<SellerListingView[]>([]);
+  const [invoices, setInvoices] = useState<InvoiceView[]>([]);
+  const [prefs, setPrefs] = useState<PreferencesView | null>(null);
 
   useEffect(() => {
     if (!loading && !me) router.replace('/login?next=/account');
@@ -31,6 +34,8 @@ export default function AccountPage() {
       api<{ data: ListingCard[] }>('/me/wishlist').then((r) => setWishlist(r.data)).catch(() => {});
       api<{ data: SellerAuctionView[] }>('/me/auctions').then((r) => setAuctions(r.data)).catch(() => {});
       api<{ data: SellerListingView[] }>('/me/listings').then((r) => setMyListings(r.data)).catch(() => {});
+      api<{ data: InvoiceView[] }>('/me/invoices').then((r) => setInvoices(r.data)).catch(() => {});
+      api<{ data: PreferencesView }>('/me/notification-preferences').then((r) => setPrefs(r.data)).catch(() => {});
     }
   }, [loading, me, router]);
 
@@ -54,6 +59,13 @@ export default function AccountPage() {
           Sign out
         </Button>
       </Card>
+
+      {invoices.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Invoices</h2>
+          <InvoiceList invoices={invoices} />
+        </section>
+      )}
 
       {reservations.length > 0 && (
         <section className="space-y-2">
@@ -197,6 +209,52 @@ export default function AccountPage() {
           ))
         )}
       </section>
+      {prefs && <Preferences prefs={prefs} onChange={setPrefs} />}
     </div>
+  );
+}
+
+function Preferences({ prefs, onChange }: { prefs: PreferencesView; onChange: (p: PreferencesView) => void }) {
+  const [saving, setSaving] = useState(false);
+  const set = async (next: { whatsapp: boolean; sms: boolean }) => {
+    setSaving(true);
+    try {
+      onChange((await api<{ data: PreferencesView }>('/me/notification-preferences', { method: 'PUT', json: next })).data);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const row = (key: 'whatsapp' | 'sms', label: string, hint: string) => (
+    <label className="flex items-center justify-between gap-3 py-2">
+      <span>
+        <span className="block font-medium">{label}</span>
+        <span className="block text-xs text-muted">{hint}</span>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        className="h-5 w-9 shrink-0 accent-brand-600"
+        checked={prefs[key]}
+        disabled={saving}
+        onChange={(e) => set({ whatsapp: prefs.whatsapp, sms: prefs.sms, [key]: e.target.checked })}
+      />
+    </label>
+  );
+  return (
+    <section className="space-y-2">
+      <h2 className="font-semibold">How we reach you</h2>
+      <Card className="divide-y divide-line">
+        <div className="flex items-center justify-between py-2">
+          <span>
+            <span className="block font-medium">In the app</span>
+            <span className="block text-xs text-muted">Always on: everything appears under the bell.</span>
+          </span>
+          <span className="text-xs font-medium text-muted">Always</span>
+        </div>
+        {row('whatsapp', 'WhatsApp', 'Updates on offers, bookings and payments.')}
+        {row('sms', 'SMS', 'Used when WhatsApp is off.')}
+        <p className="pt-2 text-xs text-muted">Deadlines, confirmations and overdue payments are always also sent by SMS.</p>
+      </Card>
+    </section>
   );
 }

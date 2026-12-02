@@ -24,6 +24,7 @@ import { AppError, Errors } from '../common/errors';
 import type { RequestMeta } from '../common/request-context';
 import { DB, isUniqueViolation, type Db, type DbOrTrx, type Trx } from '../db/database';
 import { dealerFacts } from '../dealer/eligibility';
+import { InvoicesService } from '../finance/invoices.service';
 import { LedgerService } from '../finance/ledger.service';
 import type { Actor } from '../identity/actor';
 import { AuthzService } from '../identity/authz.service';
@@ -81,6 +82,7 @@ export class MarketplaceService {
     private readonly tasks: OpsTaskService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly invoices: InvoicesService,
   ) {}
 
   private async activeRule(db: DbOrTrx, route: 'owner_listing' | 'trade_listing', side: 'buyer' | 'seller') {
@@ -372,6 +374,8 @@ export class MarketplaceService {
         .insertInto('finance.commission_postings')
         .values({ source_type: 'owner_sale', source_id: sale.id, rule_id: rule.id, base_paise: input.sale_price_paise, commission_paise: fee, payer_party_id: l.seller_party_id!, journal_entry_id: entryId })
         .execute();
+      if (fee > 0)
+        await this.invoices.issue(trx, { kind: 'seller_fee', partyId: l.seller_party_id!, sourceType: 'owner_sale', sourceId: sale.id, vehicleId: l.vehicle_id, description: `Success fee, owner listing ${l.listing_number}`, amountPaise: fee, journalEntryId: entryId });
       await this.vehicles.transferOwnership(trx, l.vehicle_id, l.seller_party_id!, buyer, 'owner_sale', sale.id, now);
       await this.listings.releaseChannelLock(trx, id);
       await this.completeCaseRoute(trx, l.case_id!, actor.userId, 'sold through owner listing');
@@ -589,9 +593,11 @@ export class MarketplaceService {
         .insertInto('finance.commission_postings')
         .values({ source_type: 'trade_purchase', source_id: tp.id, rule_id: (tp.rule_snapshot as { id: string }).id, base_paise: tp.price_paise, commission_paise: tp.buyer_premium_paise, payer_party_id: dealerParty.id, journal_entry_id: entryId })
         .execute();
+      if (Number(tp.buyer_premium_paise) > 0)
+        await this.invoices.issue(trx, { kind: 'dealer_fee', partyId: dealerParty.id, sourceType: 'trade_purchase', sourceId: tp.id, vehicleId: l.vehicle_id, description: `Buyer's premium, trade purchase ${tp.purchase_number}`, amountPaise: Number(tp.buyer_premium_paise), journalEntryId: entryId });
       if (l.inventory_unit_id) {
         // Our own stock: the dealer owes us the price; revenue and cost of sale are recognised at handover.
-        await this.ledger.post(trx, {
+        const saleEntryId = await this.ledger.post(trx, {
           entryType: 'vehicle_sale',
           sourceType: 'trade_purchase',
           sourceId: tp.id,
@@ -603,6 +609,7 @@ export class MarketplaceService {
             { account: '4100', credit: Number(tp.price_paise), ...tag, inventoryUnitId: l.inventory_unit_id },
           ],
         });
+        await this.invoices.issue(trx, { kind: 'vehicle_sale', partyId: dealerParty.id, sourceType: 'trade_purchase', sourceId: tp.id, vehicleId: l.vehicle_id, description: `Vehicle sold on the trade marketplace, ${tp.purchase_number}`, amountPaise: Number(tp.price_paise), journalEntryId: saleEntryId });
         const cost = await trx
           .selectFrom('finance.journal_lines')
           .select(['account_code', sql<number>`sum(debit_paise - credit_paise)::bigint`.as('bal')])

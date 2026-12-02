@@ -20,6 +20,7 @@ import { ReportsModule } from './reports/reports.module';
 import { SystemModule } from './platform/system.module';
 import { MediaModule } from './media/media.module';
 import { NotifyModule } from './notify/notify.module';
+import { NotificationCenterModule } from './notify/center.module';
 import { OpsModule } from './ops/ops.module';
 import { IdempotencyInterceptor } from './platform/idempotency.interceptor';
 import { PlatformModule } from './platform/platform.module';
@@ -48,6 +49,7 @@ export class HealthController {
     PlatformModule,
     IdentityModule,
     NotifyModule,
+    NotificationCenterModule,
     MediaModule,
     OpsModule,
     FinanceModule,

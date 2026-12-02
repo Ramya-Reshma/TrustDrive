@@ -291,6 +291,7 @@ export class ReservationsService {
         await this.transitions.apply(trx, { machine: reservationMachine, table: ['commerce', 'reservations'], id: r.id, event: 'refund', actorUserId: null, metadata: { refund_id: refundId } });
       }
       await this.audit.record(trx, { actorUserId: null, actorType: 'system', action: 'refund.processed', entityType: 'refund', entityId: refundId, after: { provider_refund_id: providerRefundId } });
+      await this.outbox.add(trx, { aggregateType: 'refund', aggregateId: refundId, eventType: 'refund.processed', payload: { refund_id: refundId } });
     });
   }
 

@@ -5,6 +5,7 @@
  * several workers can run side by side.
  */
 import 'reflect-metadata';
+import { InvoicesService } from './finance/invoices.service';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import PgBoss from 'pg-boss';
@@ -71,6 +72,14 @@ async function main() {
   await boss.work('listings.expire', async () => {
     const n = await listings.expireDue();
     if (n) logger.log(`Expired ${n} listing(s)`);
+  });
+
+  // Daily 10:00 IST: reminders for overdue invoices (each invoice at most every few days).
+  const invoices = app.get(InvoicesService);
+  await boss.schedule('invoices.remind', '30 4 * * *');
+  await boss.work('invoices.remind', async () => {
+    const n = await invoices.remindOverdue();
+    if (n) logger.log(`Sent ${n} overdue invoice reminder(s)`);
   });
 
   let running = true;

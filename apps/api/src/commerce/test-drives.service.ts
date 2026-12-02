@@ -114,6 +114,7 @@ export class TestDrivesService {
         ...(event === 'cancel' ? { set: { cancel_reason: input.reason ?? (isOwner ? 'Cancelled by customer' : 'Cancelled by Trust Drive') } } : {}),
       });
       await this.tasks.closeOpen(trx, id, ['test_drive_confirm'], actor.userId);
+      if (event === 'confirm') await this.outbox.add(trx, { aggregateType: 'test_drive', aggregateId: id, eventType: 'test_drive.confirmed', payload: { test_drive_id: id } });
       await this.audit.record(trx, { actorUserId: actor.userId, action: `test_drive.${event}`, entityType: 'test_drive', entityId: id, after: input, meta });
     });
     return this.view(id);
