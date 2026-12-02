@@ -55,7 +55,13 @@ jobs:
           pnpm --filter @trust-drive/web run build
       # Backup → restore into a scratch database → integrity checks and row counts (docs/runbook.md).
       - name: Install PostgreSQL 16 client tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-16
+        # From the PostgreSQL project's apt repository: the runner image's own sources may not carry version 16.
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-16
       - name: Backup restore drill (on the database the test suite just filled)
         env:
           PG_BIN: /usr/lib/postgresql/16/bin
