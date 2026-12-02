@@ -33,6 +33,8 @@ const schema = z.object({
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  /** simulated: a fake register for development; none: lookups off until a licensed provider is chosen (decision D8). */
+  REGISTRATION_LOOKUP_PROVIDER: z.enum(['simulated', 'none']).default('simulated'),
   /** simulated: local test payouts (refused in production). razorpayx: RazorpayX Payouts API (test or live keys). */
   PAYOUT_PROVIDER: z.enum(['simulated', 'razorpayx']).default('simulated'),
   RAZORPAYX_KEY_ID: z.string().optional(),
@@ -77,6 +79,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (isProduction && cfg.STORAGE_DRIVER === 'local') throw new Error('STORAGE_DRIVER=local is not allowed in production');
   if (isProduction && cfg.SMS_DRIVER === 'console') throw new Error('SMS_DRIVER=console is not allowed in production');
   if (isProduction && cfg.PAYMENT_PROVIDER === 'simulated') throw new Error('PAYMENT_PROVIDER=simulated is not allowed in production');
+  if (isProduction && cfg.REGISTRATION_LOOKUP_PROVIDER === 'simulated') throw new Error('REGISTRATION_LOOKUP_PROVIDER=simulated is not allowed in production');
   if (isProduction && cfg.PAYOUT_PROVIDER === 'simulated') throw new Error('PAYOUT_PROVIDER=simulated is not allowed in production');
   if (isProduction) {
     const problems: string[] = [];

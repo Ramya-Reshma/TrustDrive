@@ -577,6 +577,22 @@ export interface RtoTransferDocumentsTable {
   verified_at: TimestampNullable;
   created_at: Generated<Date>;
 }
+export interface RegistrationLookupsTable {
+  id: Generated<string>;
+  vehicle_id: string;
+  registration: string;
+  provider: string;
+  trigger: 'seller_intake' | 'staff';
+  requested_by: string | null;
+  found: boolean;
+  record: Json;
+  flags: Json;
+  blocking: Generated<boolean>;
+  accepted_by: string | null;
+  accepted_reason: string | null;
+  accepted_at: TimestampNullable;
+  created_at: Generated<Date>;
+}
 export interface SystemSettingsTable {
   key: string;
   version: number;
@@ -1284,6 +1300,7 @@ export interface Database {
   'ops.ops_tasks': OpsTasksTable;
   'ops.system_settings': SystemSettingsTable;
   'vehicle.rto_transfers': RtoTransfersTable;
+  'vehicle.registration_lookups': RegistrationLookupsTable;
   'vehicle.rto_transfer_documents': RtoTransferDocumentsTable;
   'vehicle.cities': CitiesTable;
   'vehicle.hubs': HubsTable;

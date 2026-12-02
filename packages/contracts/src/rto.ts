@@ -36,6 +36,42 @@ export interface RtoTransferView {
   version: number;
 }
 
+// ---------------------------------------------------------------- registration (VAHAN) lookup
+export interface RegistrationLookupView {
+  id: string;
+  provider: string;
+  checked_at: string;
+  found: boolean;
+  record: {
+    found: boolean;
+    registration: string;
+    maker: string | null;
+    model: string | null;
+    fuel: string | null;
+    color: string | null;
+    mfgYear: number | null;
+    registeredOn: string | null;
+    rtoOffice: string | null;
+    ownerSerial: number | null;
+    ownerNameMasked: string | null;
+    chassisLast5: string | null;
+    status: string | null;
+    hypothecated: boolean;
+    financier: string | null;
+    insuranceValidUntil: string | null;
+    insurer: string | null;
+    fitnessValidUntil: string | null;
+    pucValidUntil: string | null;
+    blacklisted: boolean;
+    blacklistReason: string | null;
+    theftReported: boolean;
+  };
+  flags: { code: string; severity: 'critical' | 'warning' | 'info'; message: string }[];
+  blocking: boolean;
+  accepted: { by: string; reason: string; at: string } | null;
+}
+export const acceptRegistrationBody = z.object({ reason: z.string().trim().min(10).max(500) }).strict();
+
 export const rtoDocumentBody = z.object({ media_id: uuid }).strict();
 export const rtoVerifyDocumentBody = z.object({ status: z.enum(['verified', 'rejected']), note: z.string().trim().max(300).optional() }).strict();
 export const rtoSubmitBody = z

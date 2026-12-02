@@ -14,6 +14,7 @@ import { OpsTaskService } from '../ops/ops.module';
 import { AuditService } from '../platform/audit.service';
 import { OutboxService } from '../platform/outbox.service';
 import { TransitionService } from '../platform/transition.service';
+import { RegistrationService } from '../vehicle/registration.service';
 import { RtoTransfersService } from '../vehicle/rto.service';
 
 /** Current price = the latest row of the append-only price history. */
@@ -36,6 +37,7 @@ export class ListingsService {
     private readonly outbox: OutboxService,
     private readonly tasks: OpsTaskService,
     private readonly rto: RtoTransfersService,
+    private readonly registration: RegistrationService,
   ) {}
 
   // ---------------------------------------------------------------- back office
@@ -232,6 +234,8 @@ export class ListingsService {
 
     const rtoBlock = await this.rto.listingBlocker(this.db, l.vehicle_id);
     if (rtoBlock) throw new AppError('LISTING_BLOCKED_RTO', 409, rtoBlock);
+    const regBlock = await this.registration.saleBlocker(this.db, l.vehicle_id);
+    if (regBlock) throw new AppError('REGISTRATION_BLOCKED', 409, regBlock);
 
     // Copy to the public bucket first (idempotent). If the transaction below fails, the copies are unreferenced.
     const published: { listing_id: string; source_media_id: string; public_key: string; label: string; position: number }[] = [];

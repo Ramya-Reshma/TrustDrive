@@ -1,6 +1,7 @@
-import { Body, Controller, Get, HttpCode, Inject, Injectable, Module, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Injectable, Module, OnModuleInit, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
   RTO_DOCUMENT_TYPES,
+  acceptRegistrationBody,
   rtoApproveBody,
   rtoCommandBody,
   rtoDocumentBody,
@@ -20,6 +21,10 @@ import { CurrentActor, Meta, RequirePermission, type RequestMeta } from '../comm
 import { zp } from '../common/zod.pipe';
 import type { Actor } from '../identity/actor';
 import { AuditService } from '../platform/audit.service';
+import { APP_CONFIG, type AppConfig } from '../config/env';
+import { OutboxService } from '../platform/outbox.service';
+import { REGISTRATION_PROVIDER, createRegistrationProvider } from './registration-provider';
+import { RegistrationService } from './registration.service';
 import { RtoTransfersService } from './rto.service';
 
 /**
@@ -199,7 +204,31 @@ export class VehicleService {
 
 @Controller('ops/vehicles')
 export class VehiclesController {
-  constructor(private readonly vehicles: VehicleService) {}
+  constructor(
+    private readonly vehicles: VehicleService,
+    private readonly registration: RegistrationService,
+  ) {}
+
+  @RequirePermission('acquisition.case.read')
+  @Get(':id/registration')
+  async registrationCheck(@Param('id', ParseUUIDPipe) id: string) {
+    return { data: { enabled: this.registration.enabled, lookup: await this.registration.latest(id) } };
+  }
+
+  @RequirePermission('vehicle.lookup')
+  @Post(':id/registration/lookup')
+  @HttpCode(200)
+  async lookup(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    if (!this.registration.enabled) throw new AppError('UPSTREAM_UNAVAILABLE', 503, 'Registration lookups are not set up yet');
+    return { data: { enabled: true, lookup: await this.registration.lookup(id, 'staff', a.userId, true) } };
+  }
+
+  @RequirePermission('acquisition.route.override')
+  @Post(':id/registration/accept')
+  @HttpCode(200)
+  async accept(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(acceptRegistrationBody)) b: z.infer<typeof acceptRegistrationBody>, @Meta() m: RequestMeta) {
+    return { data: { enabled: this.registration.enabled, lookup: await this.registration.accept(a, id, b.reason, m) } };
+  }
 
   @RequirePermission('acquisition.case.read')
   @Get(':id')
@@ -298,9 +327,30 @@ export class MyRtoTransfersController {
 
 @Module({
   controllers: [VehiclesController, RtoTransfersController, MyRtoTransfersController],
-  providers: [VehicleService, RtoTransfersService],
-  exports: [VehicleService, RtoTransfersService],
+  providers: [
+    { provide: REGISTRATION_PROVIDER, inject: [APP_CONFIG], useFactory: (cfg: AppConfig) => createRegistrationProvider(cfg) },
+    VehicleService,
+    RtoTransfersService,
+    RegistrationService,
+  ],
+  exports: [VehicleService, RtoTransfersService, RegistrationService],
 })
-export class VehicleModule {}
+export class VehicleModule implements OnModuleInit {
+  constructor(
+    private readonly outbox: OutboxService,
+    private readonly registration: RegistrationService,
+    @Inject(DB) private readonly db: Db,
+  ) {}
+
+  onModuleInit(): void {
+    // A new seller lead: check the registration in the background (failures leave it for staff to retry).
+    this.outbox.on('case.created', async (e) => {
+      if (!this.registration.enabled) return;
+      const p = e.payload as { case_id: string };
+      const c = await this.db.selectFrom('acquisition.acquisition_cases').select('vehicle_id').where('id', '=', p.case_id).executeTakeFirst();
+      if (c) await this.registration.lookup(c.vehicle_id, 'seller_intake', null).catch(() => undefined);
+    });
+  }
+}
 
 export const isValidRegistrationNumber = (r: string) => isValidRegistration(normalizeRegistration(r));

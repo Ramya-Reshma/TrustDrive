@@ -62,6 +62,7 @@ export const ERROR_CODES = [
   'PAYOUT_NOT_SENDABLE',
   'RTO_DOCUMENTS_INCOMPLETE',
   'LISTING_BLOCKED_RTO',
+  'REGISTRATION_BLOCKED',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

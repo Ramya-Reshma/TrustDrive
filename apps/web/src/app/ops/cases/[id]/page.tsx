@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { EvaluationPanel } from '@/components/evaluation-panel';
 import { PurchasePanel } from '@/components/purchase-panel';
+import { RegistrationCheck } from '@/components/registration-check';
 import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
 import { api, ApiRequestError, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -139,6 +140,8 @@ export default function OpsCaseDetailPage() {
         </Card>
       )}
       {error && <Alert>{error}</Alert>}
+
+      <RegistrationCheck vehicleId={c.vehicle.id} />
 
       {me?.permissions.includes('inspection.job.read') && (
         <EvaluationPanel

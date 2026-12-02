@@ -67,6 +67,7 @@ describe('launch readiness: metrics, health, headers, limits, production config'
       RAZORPAY_KEY_ID: 'rzp_live_x',
       RAZORPAY_KEY_SECRET: 'secret',
       RAZORPAY_WEBHOOK_SECRET: 'whsec',
+      REGISTRATION_LOOKUP_PROVIDER: 'none',
       PAYOUT_PROVIDER: 'razorpayx',
       RAZORPAYX_KEY_ID: 'rzp_live_y',
       RAZORPAYX_KEY_SECRET: 'secret2',
@@ -86,6 +87,7 @@ describe('launch readiness: metrics, health, headers, limits, production config'
     expect(() => readConfig({ ...base, OTP_DEV_ECHO: 'true' } as NodeJS.ProcessEnv)).toThrow(/OTP_DEV_ECHO/);
     // Payouts: no simulated provider, a bank-account key of its own, RazorpayX fully configured.
     expect(() => readConfig({ ...base, PAYOUT_PROVIDER: 'simulated' } as NodeJS.ProcessEnv)).toThrow(/PAYOUT_PROVIDER=simulated/);
+    expect(() => readConfig({ ...base, REGISTRATION_LOOKUP_PROVIDER: undefined } as unknown as NodeJS.ProcessEnv)).toThrow(/REGISTRATION_LOOKUP_PROVIDER=simulated/);
     expect(() => readConfig({ ...base, BANK_ACCOUNT_KEY: undefined } as unknown as NodeJS.ProcessEnv)).toThrow(/BANK_ACCOUNT_KEY is required/);
     expect(() => readConfig({ ...base, BANK_ACCOUNT_KEY: base.MFA_ENCRYPTION_KEY } as NodeJS.ProcessEnv)).toThrow(/must differ/);
     expect(() => readConfig({ ...base, RAZORPAYX_ACCOUNT_NUMBER: undefined } as unknown as NodeJS.ProcessEnv)).toThrow(/RAZORPAYX_ACCOUNT_NUMBER/);

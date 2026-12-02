@@ -12,6 +12,7 @@ import { OpsTaskService } from '../ops/ops.module';
 import { AuditService } from '../platform/audit.service';
 import { OutboxService } from '../platform/outbox.service';
 import { TransitionService } from '../platform/transition.service';
+import { RegistrationService } from '../vehicle/registration.service';
 import { RoutingService } from './routing.service';
 
 /** Offers above this amount always need a second approver (docs/architecture/03 §3.5). ₹15,00,000. */
@@ -49,6 +50,7 @@ export class OffersService {
     private readonly tasks: OpsTaskService,
     private readonly outbox: OutboxService,
     private readonly audit: AuditService,
+    private readonly registration: RegistrationService,
   ) {}
 
   // ------------------------------------------------------------------ ops side
@@ -60,6 +62,9 @@ export class OffersService {
         if (c.status !== 'route_active') throw Errors.invalidTransition(c.status, 'create_offer');
         const decision = await trx.selectFrom('acquisition.route_decisions').select(['id', 'route']).where('case_id', '=', caseId).where('status', '=', 'active').executeTakeFirst();
         if (decision?.route !== 'direct_purchase') throw Errors.validation('Offers are only made on the direct-purchase route');
+        const caseRow = await trx.selectFrom('acquisition.acquisition_cases').select('vehicle_id').where('id', '=', caseId).executeTakeFirstOrThrow();
+        const regBlock = await this.registration.saleBlocker(trx, caseRow.vehicle_id);
+        if (regBlock) throw new AppError('REGISTRATION_BLOCKED', 409, regBlock);
         const valuation = await trx.selectFrom('acquisition.valuations').select(['id', 'max_purchase_paise']).where('case_id', '=', caseId).orderBy('created_at', 'desc').limit(1).executeTakeFirstOrThrow();
         const previous = await trx.selectFrom('acquisition.purchase_offers').select('id').where('case_id', '=', caseId).orderBy('created_at', 'desc').limit(1).executeTakeFirst();
         const n = (await sql<{ n: string }>`select platform.next_number('OFR') as n`.execute(trx)).rows[0]!.n;

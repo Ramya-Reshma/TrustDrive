@@ -22,6 +22,7 @@ import type { RequestMeta } from '../common/request-context';
 import { DB, isUniqueViolation, type Db, type DbOrTrx, type Trx } from '../db/database';
 import { dealerFacts, eligibleDealers } from '../dealer/eligibility';
 import { InvoicesService } from '../finance/invoices.service';
+import { RegistrationService } from '../vehicle/registration.service';
 import { LedgerService } from '../finance/ledger.service';
 import type { Actor } from '../identity/actor';
 import { AuthzService } from '../identity/authz.service';
@@ -78,6 +79,7 @@ export class AuctionsService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly invoices: InvoicesService,
+    private readonly registration: RegistrationService,
   ) {}
 
   // ================================================================ ops
@@ -158,6 +160,8 @@ export class AuctionsService {
     this.authz.require(actor, 'auction.manage');
     await this.db.transaction().execute(async (trx) => {
       const a = await this.lock(trx, id);
+      const regBlock = await this.registration.saleBlocker(trx, a.vehicle_id);
+      if (regBlock) throw new AppError('REGISTRATION_BLOCKED', 409, regBlock);
       const dealers = await eligibleDealers(trx, a.city_id);
       if (!dealers.length) throw new AppError('DEALER_NOT_ELIGIBLE', 422, 'No eligible dealers in this city yet');
       await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id, event: 'schedule', actorUserId: actor.userId, expectedVersion: version });

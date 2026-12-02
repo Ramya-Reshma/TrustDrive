@@ -1,6 +1,7 @@
 'use client';
 
 import type { VehicleHistoryView } from '@trust-drive/contracts';
+import { RegistrationCheck } from '@/components/registration-check';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Alert, Card, Spinner } from '@/components/ui';
@@ -39,6 +40,7 @@ export default function VehicleHistoryPage() {
         <p className="font-mono text-sm">{h.registration}</p>
         <p className="text-sm text-muted">Current owner: {h.current_owner ?? 'unknown'}</p>
       </Card>
+      <RegistrationCheck vehicleId={h.vehicle_id} />
       <ol className="relative space-y-3 border-l-2 border-line pl-4">
         {h.events.map((e, i) => (
           <li key={i} className="relative">

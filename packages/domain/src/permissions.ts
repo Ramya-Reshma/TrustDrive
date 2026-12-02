@@ -27,6 +27,7 @@ export const PERMISSIONS = [
   'inspection.qc.review',
   // vehicle, valuation, purchase, inventory
   'vehicle.manage',
+  'vehicle.lookup',
   'valuation.manage',
   'acquisition.offer.manage',
   'acquisition.offer.approve',
@@ -121,6 +122,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'dealer.manage',
     'auction.manage',
     'rto.transfer.manage',
+    'vehicle.lookup',
   ],
   pricing_manager: [
     'acquisition.case.read',
@@ -133,6 +135,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'listing.price.manage',
     'listing.manage',
     'reports.read',
+    'vehicle.lookup',
   ],
   admin: [
     'identity.staff.manage',
@@ -167,6 +170,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'auction.manage',
     'reports.read',
     'rto.transfer.manage',
+    'vehicle.lookup',
   ],
   finance: [
     'acquisition.case.read',
