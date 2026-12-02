@@ -49,6 +49,8 @@ export const PERMISSIONS = [
   'finance.expense.approve',
   'finance.payout.manage',
   'finance.journal.adjust',
+  // reporting
+  'reports.read',
   // media
   'media.restricted.read',
   // audit
@@ -128,6 +130,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'vehicle.manage',
     'listing.price.manage',
     'listing.manage',
+    'reports.read',
   ],
   admin: [
     'identity.staff.manage',
@@ -160,6 +163,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'commerce.sale.manage',
     'dealer.manage',
     'auction.manage',
+    'reports.read',
   ],
   finance: [
     'acquisition.case.read',
@@ -170,6 +174,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'finance.payout.manage',
     'finance.journal.adjust',
     'commerce.payment.record',
+    'reports.read',
   ],
   super_admin: [
     'identity.staff.manage',

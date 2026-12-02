@@ -10,6 +10,7 @@ export * from './purchase';
 export * from './commerce';
 export * from './auction';
 export * from './marketplace';
+export * from './reports';
 
 // ---------------------------------------------------------------- common
 export const ERROR_CODES = [

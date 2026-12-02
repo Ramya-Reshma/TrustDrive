@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { InspectionJobView, InspectorView } from '@trust-drive/contracts';
-import { inspectionJobMachine, maskPhone } from '@trust-drive/domain';
+import type { AutoAssignResult, InspectionJobView, InspectorView } from '@trust-drive/contracts';
+import { inspectionJobMachine, maskPhone, pickInspector, type InspectorCandidate } from '@trust-drive/domain';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import type { createEvaluationJobBody, jobListQuery } from '@trust-drive/contracts';
@@ -240,6 +240,79 @@ export class JobsService {
     else if (q.assignee) query = query.where('j.assignee_id', '=', q.assignee);
     const rows = await query.orderBy('j.scheduled_start').limit(q.limit).execute();
     return rows.map((r) => this.toView(r));
+  }
+
+  // ------------------------------------------------------------------ auto-assignment (Phase 7)
+  /** Inspectors with their coverage, daily load and busy windows for the job's day (IST). */
+  private async candidatesFor(db: DbOrTrx, job: { id: string; scheduled_start: Date }): Promise<InspectorCandidate[]> {
+    const ist = 330 * 60_000;
+    const dayStart = new Date(Math.floor((job.scheduled_start.getTime() + ist) / 86_400_000) * 86_400_000 - ist);
+    const dayEnd = new Date(dayStart.getTime() + 86_400_000);
+    const people = await db
+      .selectFrom('identity.role_assignments as ra')
+      .innerJoin('identity.roles as r', 'r.id', 'ra.role_id')
+      .innerJoin('identity.users as u', 'u.id', 'ra.user_id')
+      .leftJoin('identity.staff_profiles as sp', 'sp.user_id', 'u.id')
+      .leftJoin('vehicle.hubs as h', 'h.id', 'sp.hub_id')
+      .select(['u.id', 'u.name', 'sp.max_jobs_per_day', 'sp.active as profile_active', 'h.city_id as hub_city', 'ra.scope_type', 'ra.scope_id'])
+      .where('r.code', 'in', INSPECTOR_ROLES)
+      .where('ra.revoked_at', 'is', null)
+      .where('u.status', '=', 'active')
+      .execute();
+    const byId = new Map<string, InspectorCandidate>();
+    for (const p of people) {
+      if (p.profile_active === false) continue;
+      const c = byId.get(p.id) ?? { id: p.id, name: p.name, cityIds: [], maxJobsPerDay: p.max_jobs_per_day, jobsThatDay: 0, busy: [] };
+      if (p.hub_city && !c.cityIds.includes(p.hub_city)) c.cityIds.push(p.hub_city);
+      if (p.scope_type === 'city' && p.scope_id && !c.cityIds.includes(p.scope_id)) c.cityIds.push(p.scope_id);
+      byId.set(p.id, c);
+    }
+    if (!byId.size) return [];
+    const jobs = await db
+      .selectFrom('inspection.inspection_jobs')
+      .select(['assignee_id', 'scheduled_start', 'scheduled_end'])
+      .where('assignee_id', 'in', [...byId.keys()])
+      .where('id', '<>', job.id)
+      .where('status', 'not in', ['cancelled'])
+      .where('scheduled_start', '>=', dayStart)
+      .where('scheduled_start', '<', dayEnd)
+      .execute();
+    for (const j of jobs) {
+      const c = byId.get(j.assignee_id!)!;
+      c.jobsThatDay++;
+      c.busy.push({ start: j.scheduled_start, end: j.scheduled_end });
+    }
+    return [...byId.values()];
+  }
+
+  /** Picks the least-loaded inspector who covers the city and is free, then assigns through the normal path. */
+  async autoAssign(actor: Actor, jobId: string, meta: RequestMeta): Promise<AutoAssignResult> {
+    const job = await this.db.selectFrom('inspection.inspection_jobs').select(['id', 'job_number', 'status', 'city_id', 'scheduled_start', 'scheduled_end', 'version']).where('id', '=', jobId).executeTakeFirst();
+    if (!job) throw Errors.notFound('Inspection job');
+    this.authz.require(actor, 'inspection.job.manage', { cityId: job.city_id });
+    if (job.status !== 'unassigned') throw Errors.invalidTransition(job.status, 'auto_assign');
+    const { chosen, verdicts } = pickInspector(await this.candidatesFor(this.db, job), { cityId: job.city_id, start: job.scheduled_start, end: job.scheduled_end });
+    if (chosen) await this.assign(actor, jobId, { version: job.version, inspector_id: chosen }, meta);
+    const pick = verdicts.find((v) => v.id === chosen);
+    return { job_id: job.id, job_number: job.job_number, assigned_to: pick ? { id: pick.id, name: pick.name } : null, candidates: verdicts };
+  }
+
+  /** Assigns every unassigned upcoming job in the actor's scope, earliest first (load updates as it goes). */
+  async autoAssignAll(actor: Actor, meta: RequestMeta): Promise<AutoAssignResult[]> {
+    const scope = this.authz.cityScope(actor, 'inspection.job.manage');
+    let q = this.db
+      .selectFrom('inspection.inspection_jobs')
+      .select('id')
+      .where('status', '=', 'unassigned')
+      .where('scheduled_start', '>=', new Date(Date.now() - 86_400_000));
+    if (scope !== 'all') {
+      if (!scope.length) return [];
+      q = q.where('city_id', 'in', scope);
+    }
+    const jobs = await q.orderBy('scheduled_start').limit(100).execute();
+    const out: AutoAssignResult[] = [];
+    for (const j of jobs) out.push(await this.autoAssign(actor, j.id, meta));
+    return out;
   }
 
   async listInspectors(actor: Actor): Promise<InspectorView[]> {

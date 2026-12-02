@@ -84,6 +84,21 @@ export class OpsInspectionController {
     return { data: await this.jobs.assign(a, id, b, m) };
   }
 
+  /** Assign every unassigned upcoming job to the least-loaded free inspector in its city. */
+  @RequirePermission('inspection.job.manage')
+  @Post('inspection-jobs/auto-assign')
+  @HttpCode(200)
+  async autoAssignAll(@CurrentActor() a: Actor, @Meta() m: RequestMeta) {
+    return { data: await this.jobs.autoAssignAll(a, m) };
+  }
+
+  @RequirePermission('inspection.job.manage')
+  @Post('inspection-jobs/:id/auto-assign')
+  @HttpCode(200)
+  async autoAssign(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Meta() m: RequestMeta) {
+    return { data: await this.jobs.autoAssign(a, id, m) };
+  }
+
   @RequirePermission('inspection.job.manage')
   @Post('inspection-jobs/:id/cancel')
   @HttpCode(200)

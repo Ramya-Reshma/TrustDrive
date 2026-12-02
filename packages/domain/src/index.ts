@@ -7,3 +7,4 @@ export * from './inspection';
 export * from './purchase';
 export * from './commerce';
 export * from './auction';
+export * from './assignment';
