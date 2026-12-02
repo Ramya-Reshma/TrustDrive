@@ -6,6 +6,7 @@
  */
 import 'reflect-metadata';
 import { InvoicesService } from './finance/invoices.service';
+import { PayoutsService } from './finance/payouts.service';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import PgBoss from 'pg-boss';
@@ -80,6 +81,14 @@ async function main() {
   await boss.work('invoices.remind', async () => {
     const n = await invoices.remindOverdue();
     if (n) logger.log(`Sent ${n} overdue invoice reminder(s)`);
+  });
+
+  // Every minute: payouts whose bank answer was lost, and penny drops still pending.
+  const payouts = app.get(PayoutsService);
+  await boss.schedule('payouts.reconcile', '* * * * *');
+  await boss.work('payouts.reconcile', async () => {
+    const r = await payouts.reconcile();
+    if (r.checked || r.validations) logger.log(`Payouts: ${r.checked} checked, ${r.validations} bank account check(s) completed`);
   });
 
   let running = true;

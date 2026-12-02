@@ -714,7 +714,7 @@ export interface PayoutsTable {
   payee_party_id: string | null;
   payee_name: string;
   amount_paise: number;
-  status: Generated<'pending_approval' | 'approved' | 'paid' | 'cancelled'>;
+  status: Generated<'pending_approval' | 'approved' | 'processing' | 'paid' | 'failed' | 'reversed' | 'cancelled'>;
   method: Generated<string>;
   utr: string | null;
   created_by: string | null;
@@ -725,6 +725,51 @@ export interface PayoutsTable {
   journal_entry_id: string | null;
   created_at: Generated<Date>;
   version: Generated<number>;
+  bank_account_id: string | null;
+  provider: string | null;
+  provider_payout_id: string | null;
+  attempts: Generated<number>;
+  failure_reason: string | null;
+  sent_by: string | null;
+  sent_at: TimestampNullable;
+  reversed_at: TimestampNullable;
+  fees_paise: number | null;
+}
+export interface BankAccountsTable {
+  id: Generated<string>;
+  party_id: string | null;
+  holder_name: string;
+  ifsc: string;
+  account_enc: string;
+  account_last4: string;
+  fingerprint: string;
+  status: Generated<'pending' | 'verified' | 'name_mismatch' | 'failed' | 'disabled'>;
+  registered_name: string | null;
+  name_score: number | null;
+  failure_reason: string | null;
+  verified_at: TimestampNullable;
+  provider_contact_id: string | null;
+  provider_fund_account_id: string | null;
+  provider_validation_id: string | null;
+  added_via: 'self' | 'staff';
+  added_by: string;
+  override_by: string | null;
+  override_reason: string | null;
+  created_at: Generated<Date>;
+  disabled_at: TimestampNullable;
+  version: Generated<number>;
+}
+export interface PayoutAttemptsTable {
+  id: Generated<string>;
+  payout_id: string;
+  attempt: number;
+  idempotency_key: string;
+  provider: string;
+  provider_payout_id: string | null;
+  status: string;
+  detail: Json;
+  created_by: string | null;
+  created_at: Generated<Date>;
 }
 
 // ---------------------------------------------------------------- phase 4 (0009)
@@ -1153,6 +1198,8 @@ export interface Database {
   'finance.journal_lines': JournalLinesTable;
   'finance.expenses': ExpensesTable;
   'finance.payouts': PayoutsTable;
+  'finance.bank_accounts': BankAccountsTable;
+  'finance.payout_attempts': PayoutAttemptsTable;
   'inspection.checklist_templates': ChecklistTemplatesTable;
   'inspection.checklist_sections': ChecklistSectionsTable;
   'inspection.checklist_items': ChecklistItemsTable;

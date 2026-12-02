@@ -58,6 +58,7 @@ export const ERROR_CODES = [
   'INTERNAL',
   'UPSTREAM_UNAVAILABLE',
   'INTEGRITY_FLAGS_OPEN',
+  'PAYOUT_NOT_SENDABLE',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

@@ -42,15 +42,27 @@ export const purchaseOrderMachine = defineMachine<PurchaseOrderStatus, 'document
   ],
 });
 
-export const payoutMachine = defineMachine<'pending_approval' | 'approved' | 'paid' | 'cancelled', 'approve' | 'mark_paid' | 'cancel'>({
+/**
+ * Payouts. Manual: approved → mark_paid (UTR typed by finance). Automated (RazorpayX): approved → send →
+ * processing → processed (paid, UTR from the bank) | fail (failed; send again or cancel). A paid payout the
+ * bank returns is reversed (money back, liability restored, a new payout is needed).
+ */
+export const payoutMachine = defineMachine<
+  'pending_approval' | 'approved' | 'processing' | 'paid' | 'failed' | 'reversed' | 'cancelled',
+  'approve' | 'mark_paid' | 'send' | 'processed' | 'fail' | 'reverse' | 'cancel'
+>({
   name: 'payout',
   initial: 'pending_approval',
-  states: ['pending_approval', 'approved', 'paid', 'cancelled'],
-  terminal: ['paid', 'cancelled'],
+  states: ['pending_approval', 'approved', 'processing', 'paid', 'failed', 'reversed', 'cancelled'],
+  terminal: ['reversed', 'cancelled'],
   transitions: [
     { from: 'pending_approval', event: 'approve', to: 'approved', permission: 'finance.payout.manage' },
     { from: 'approved', event: 'mark_paid', to: 'paid', permission: 'finance.payout.manage' },
-    { from: ['pending_approval', 'approved'], event: 'cancel', to: 'cancelled', permission: 'finance.payout.manage' },
+    { from: ['approved', 'failed'], event: 'send', to: 'processing', permission: 'finance.payout.manage' },
+    { from: 'processing', event: 'processed', to: 'paid', permission: 'finance.payout.manage' },
+    { from: 'processing', event: 'fail', to: 'failed', permission: 'finance.payout.manage' },
+    { from: 'paid', event: 'reverse', to: 'reversed', permission: 'finance.payout.manage' },
+    { from: ['pending_approval', 'approved', 'failed'], event: 'cancel', to: 'cancelled', permission: 'finance.payout.manage' },
   ],
 });
 

@@ -163,7 +163,53 @@ export interface PayoutView {
   approved_by: string | null;
   paid_at: string | null;
   version: number;
+  method: string;
+  provider: string | null;
+  attempts: number;
+  failure_reason: string | null;
+  sent_at: string | null;
+  fees_paise: number | null;
+  bank_account: BankAccountView | null;
+  /** The viewer typed these bank details, so someone else must send the money. */
+  bank_account_entered_by_me: boolean;
+  /** Why it cannot be sent through the payout provider now (empty when it can). */
+  send_blockers: string[];
 }
+
+// ---------------------------------------------------------------- payee bank accounts
+export interface BankAccountView {
+  id: string;
+  holder_name: string;
+  ifsc: string;
+  /** Only the last four digits are ever shown. */
+  account_masked: string;
+  status: 'pending' | 'verified' | 'name_mismatch' | 'failed' | 'disabled';
+  registered_name: string | null;
+  name_score: number | null;
+  failure_reason: string | null;
+  verified_at: string | null;
+  added_via: 'self' | 'staff';
+  created_at: string;
+  overridden: boolean;
+  override_reason: string | null;
+  /** Other payees with an active account on the same IFSC + number (possible fraud). */
+  shared_with_other_payees: number;
+}
+
+const bankDetails = {
+  holder_name: z.string().trim().min(3).max(120),
+  ifsc: z.string().trim().min(11).max(11),
+  account_number: z.string().trim().min(9).max(24),
+  confirm_account_number: z.string().trim().min(9).max(24),
+};
+const sameNumber = (b: { account_number: string; confirm_account_number: string }) => b.account_number.replace(/[\s-]/g, '') === b.confirm_account_number.replace(/[\s-]/g, '');
+export const addBankAccountBody = z.object(bankDetails).strict().refine(sameNumber, { message: 'The account numbers do not match', path: ['confirm_account_number'] });
+export const myBankAccountBody = z
+  .object({ ...bankDetails, challenge_id: z.string().uuid(), code: z.string().regex(/^\d{6}$/) })
+  .strict()
+  .refine(sameNumber, { message: 'The account numbers do not match', path: ['confirm_account_number'] });
+export const overrideBankAccountBody = z.object({ reason: z.string().trim().min(10).max(500) }).strict();
+export const sendPayoutBody = z.object({ version: z.number().int().min(1) }).strict();
 
 export interface PurchaseOrderView {
   id: string;

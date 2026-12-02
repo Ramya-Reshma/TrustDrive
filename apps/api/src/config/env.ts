@@ -33,6 +33,18 @@ const schema = z.object({
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  /** simulated: local test payouts (refused in production). razorpayx: RazorpayX Payouts API (test or live keys). */
+  PAYOUT_PROVIDER: z.enum(['simulated', 'razorpayx']).default('simulated'),
+  RAZORPAYX_KEY_ID: z.string().optional(),
+  RAZORPAYX_KEY_SECRET: z.string().optional(),
+  RAZORPAYX_WEBHOOK_SECRET: z.string().optional(),
+  /** The RazorpayX current account money is paid from. */
+  RAZORPAYX_ACCOUNT_NUMBER: z.string().optional(),
+  /** AES-256 key (32 bytes, base64) for payee bank account numbers. Falls back to MFA_ENCRYPTION_KEY outside production. */
+  BANK_ACCOUNT_KEY: z
+    .string()
+    .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64')
+    .optional(),
   /** Base URL for published (public bucket) photos, e.g. the CDN in front of R2. Defaults to the local dev route. */
   PUBLIC_MEDIA_BASE_URL: z.string().url().optional(),
   /** json: one JSON object per log line (default in production); pretty: Nest's coloured console. */
@@ -65,6 +77,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (isProduction && cfg.STORAGE_DRIVER === 'local') throw new Error('STORAGE_DRIVER=local is not allowed in production');
   if (isProduction && cfg.SMS_DRIVER === 'console') throw new Error('SMS_DRIVER=console is not allowed in production');
   if (isProduction && cfg.PAYMENT_PROVIDER === 'simulated') throw new Error('PAYMENT_PROVIDER=simulated is not allowed in production');
+  if (isProduction && cfg.PAYOUT_PROVIDER === 'simulated') throw new Error('PAYOUT_PROVIDER=simulated is not allowed in production');
   if (isProduction) {
     const problems: string[] = [];
     if (cfg.OTP_HMAC_SECRET.length < 32) problems.push('OTP_HMAC_SECRET must be at least 32 characters');
@@ -73,10 +86,15 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     if (!cfg.WEB_ORIGIN.startsWith('https://')) problems.push('WEB_ORIGIN must be https');
     if (!cfg.PUBLIC_API_BASE_URL.startsWith('https://')) problems.push('PUBLIC_API_BASE_URL must be https');
     if (cfg.OTP_DEV_ECHO) problems.push('OTP_DEV_ECHO must be off');
+    if (!cfg.BANK_ACCOUNT_KEY) problems.push('BANK_ACCOUNT_KEY is required');
+    else if (cfg.BANK_ACCOUNT_KEY === cfg.MFA_ENCRYPTION_KEY) problems.push('BANK_ACCOUNT_KEY must differ from MFA_ENCRYPTION_KEY');
     if (problems.length) throw new Error(`Unsafe production configuration: ${problems.join('; ')}`);
   }
   if (cfg.PAYMENT_PROVIDER === 'razorpay' && (!cfg.RAZORPAY_KEY_ID || !cfg.RAZORPAY_KEY_SECRET || !cfg.RAZORPAY_WEBHOOK_SECRET)) {
     throw new Error('RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET are required for PAYMENT_PROVIDER=razorpay');
+  }
+  if (cfg.PAYOUT_PROVIDER === 'razorpayx' && (!cfg.RAZORPAYX_KEY_ID || !cfg.RAZORPAYX_KEY_SECRET || !cfg.RAZORPAYX_WEBHOOK_SECRET || !cfg.RAZORPAYX_ACCOUNT_NUMBER)) {
+    throw new Error('RAZORPAYX_KEY_ID, RAZORPAYX_KEY_SECRET, RAZORPAYX_WEBHOOK_SECRET and RAZORPAYX_ACCOUNT_NUMBER are required for PAYOUT_PROVIDER=razorpayx');
   }
   return { ...cfg, LOG_FORMAT: cfg.LOG_FORMAT ?? (isProduction ? 'json' : 'pretty'), otpDevEcho: !isProduction && cfg.OTP_DEV_ECHO === true, isProduction };
 }

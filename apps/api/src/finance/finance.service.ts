@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ExpenseView, PayoutView } from '@trust-drive/contracts';
-import { expenseMachine, payoutMachine } from '@trust-drive/domain';
+import { expenseMachine, payoutMachine, sendBlockers } from '@trust-drive/domain';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import type { createExpenseBody } from '@trust-drive/contracts';
@@ -12,6 +12,7 @@ import { AuthzService } from '../identity/authz.service';
 import { AuditService } from '../platform/audit.service';
 import { OutboxService } from '../platform/outbox.service';
 import { TransitionService } from '../platform/transition.service';
+import { BankAccountsService } from './bank-accounts.service';
 import { LedgerService } from './ledger.service';
 
 /** Expense category → ledger account (docs/architecture/07-finance.md §3). */
@@ -23,7 +24,7 @@ const EXPENSE_ACCOUNT: Record<string, string> = {
   marketing: '6100',
   other: '6900',
 };
-const PAYABLE_ACCOUNT: Record<string, string> = { seller_payment: '2200', loan_payoff: '2210', vendor: '2300' };
+export const PAYABLE_ACCOUNT: Record<string, string> = { seller_payment: '2200', loan_payoff: '2210', vendor: '2300' };
 
 /** Expenses and payouts with maker-checker (creator ≠ approver). Every approval or payment posts to the ledger. */
 @Injectable()
@@ -35,6 +36,7 @@ export class FinanceService {
     private readonly transitions: TransitionService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly accounts: BankAccountsService,
   ) {}
 
   // ------------------------------------------------------------------ expenses
@@ -155,7 +157,7 @@ export class FinanceService {
       const e = await trx.selectFrom('finance.expenses').selectAll().where('id', '=', expenseId).executeTakeFirst();
       if (!e) throw Errors.notFound('Expense');
       if (e.status !== 'approved') throw Errors.invalidTransition(e.status, 'pay');
-      const existing = await trx.selectFrom('finance.payouts').select('id').where('expense_id', '=', expenseId).where('status', '<>', 'cancelled').executeTakeFirst();
+      const existing = await trx.selectFrom('finance.payouts').select('id').where('expense_id', '=', expenseId).where('status', 'not in', ['cancelled', 'reversed']).executeTakeFirst();
       if (existing) throw new AppError('INVALID_TRANSITION', 409, 'A payout already exists for this expense');
       return this.insertPayout(trx, { purpose: 'vendor', expenseId, payeeName: e.vendor_name, amountPaise: e.amount_paise, createdBy: actor.userId }, meta);
     });
@@ -259,7 +261,18 @@ export class FinanceService {
     if (filter.status) q = q.where('status', '=', filter.status as 'approved');
     if (filter.purchaseOrderId) q = q.where('purchase_order_id', '=', filter.purchaseOrderId);
     const rows = await q.orderBy('created_at', 'desc').limit(200).execute();
-    return rows.map((p) => ({
+    const accountIds = await Promise.all(rows.map((p) => this.accounts.forPayout(this.db, p)));
+    const ids = accountIds.filter((x): x is string => !!x);
+    const accounts = await this.accounts.viewMany(ids);
+    const enteredByMe = new Set(
+      ids.length
+        ? (await this.db.selectFrom('finance.bank_accounts').select('id').where('id', 'in', ids).where('added_via', '=', 'staff').where('added_by', '=', actor.userId).execute()).map((r) => r.id)
+        : [],
+    );
+    const now = new Date();
+    return rows.map((p, i) => {
+      const acc = accountIds[i] ? (accounts.get(accountIds[i]!) ?? null) : null;
+      return {
       id: p.id,
       payout_number: p.payout_number,
       purpose: p.purpose,
@@ -273,10 +286,25 @@ export class FinanceService {
       approved_by: p.approved_by,
       paid_at: p.paid_at?.toISOString() ?? null,
       version: p.version,
-    }));
+      method: p.method,
+      provider: p.provider,
+      attempts: p.attempts,
+      failure_reason: p.failure_reason,
+      sent_at: p.sent_at?.toISOString() ?? null,
+      fees_paise: p.fees_paise === null ? null : Number(p.fees_paise),
+      bank_account: acc,
+      bank_account_entered_by_me: !!acc && enteredByMe.has(acc.id),
+      send_blockers: sendBlockers({
+        status: p.status,
+        attempts: p.attempts,
+        account: acc ? { status: acc.status, overridden: acc.overridden, addedVia: acc.added_via, addedAt: new Date(acc.created_at), disabled: acc.status === 'disabled' } : null,
+        now,
+      }),
+      };
+    });
   }
 
-  private async payoutTags(trx: DbOrTrx, p: { purchase_order_id: string | null; expense_id: string | null; payee_party_id: string | null }) {
+  async payoutTags(trx: DbOrTrx, p: { purchase_order_id: string | null; expense_id: string | null; payee_party_id: string | null }) {
     if (p.purchase_order_id) {
       const po = await trx.selectFrom('acquisition.purchase_orders').select(['vehicle_id', 'case_id']).where('id', '=', p.purchase_order_id).executeTakeFirstOrThrow();
       return { vehicleId: po.vehicle_id, caseId: po.case_id, route: 'direct_purchase', partyId: p.payee_party_id };

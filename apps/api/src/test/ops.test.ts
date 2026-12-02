@@ -67,6 +67,12 @@ describe('launch readiness: metrics, health, headers, limits, production config'
       RAZORPAY_KEY_ID: 'rzp_live_x',
       RAZORPAY_KEY_SECRET: 'secret',
       RAZORPAY_WEBHOOK_SECRET: 'whsec',
+      PAYOUT_PROVIDER: 'razorpayx',
+      RAZORPAYX_KEY_ID: 'rzp_live_y',
+      RAZORPAYX_KEY_SECRET: 'secret2',
+      RAZORPAYX_WEBHOOK_SECRET: 'whsec2',
+      RAZORPAYX_ACCOUNT_NUMBER: '2323230099089860',
+      BANK_ACCOUNT_KEY: Buffer.alloc(32, 2).toString('base64'),
       WEB_ORIGIN: 'https://trustdrive.example',
       PUBLIC_API_BASE_URL: 'https://api.trustdrive.example',
       OTP_HMAC_SECRET: 'x'.repeat(40),
@@ -78,5 +84,10 @@ describe('launch readiness: metrics, health, headers, limits, production config'
     expect(() => readConfig({ ...base, OTP_HMAC_SECRET: 'short-secret-16ch' } as NodeJS.ProcessEnv)).toThrow(/OTP_HMAC_SECRET/);
     expect(() => readConfig({ ...base, WEB_ORIGIN: 'http://trustdrive.example' } as NodeJS.ProcessEnv)).toThrow(/WEB_ORIGIN must be https/);
     expect(() => readConfig({ ...base, OTP_DEV_ECHO: 'true' } as NodeJS.ProcessEnv)).toThrow(/OTP_DEV_ECHO/);
+    // Payouts: no simulated provider, a bank-account key of its own, RazorpayX fully configured.
+    expect(() => readConfig({ ...base, PAYOUT_PROVIDER: 'simulated' } as NodeJS.ProcessEnv)).toThrow(/PAYOUT_PROVIDER=simulated/);
+    expect(() => readConfig({ ...base, BANK_ACCOUNT_KEY: undefined } as unknown as NodeJS.ProcessEnv)).toThrow(/BANK_ACCOUNT_KEY is required/);
+    expect(() => readConfig({ ...base, BANK_ACCOUNT_KEY: base.MFA_ENCRYPTION_KEY } as NodeJS.ProcessEnv)).toThrow(/must differ/);
+    expect(() => readConfig({ ...base, RAZORPAYX_ACCOUNT_NUMBER: undefined } as unknown as NodeJS.ProcessEnv)).toThrow(/RAZORPAYX_ACCOUNT_NUMBER/);
   });
 });

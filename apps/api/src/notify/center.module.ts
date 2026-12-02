@@ -279,6 +279,72 @@ export class NotificationRules implements OnModuleInit {
       }));
     });
 
+    // Payouts to people (sellers): money sent, money not sent, money returned by their bank.
+    const payout = async (id: string) =>
+      this.db
+        .selectFrom('finance.payouts as p')
+        .leftJoin('finance.bank_accounts as b', 'b.id', 'p.bank_account_id')
+        .select(['p.id', 'p.amount_paise', 'p.utr', 'p.payee_party_id', 'b.account_last4'])
+        .where('p.id', '=', id)
+        .executeTakeFirst();
+    this.on('payout.paid', async (p) => {
+      const po = await payout(String(p.payout_id));
+      if (!po?.payee_party_id) return [];
+      return (await this.center.partyUsers(po.payee_party_id)).map((u) => ({
+        userId: u,
+        category: 'payments' as const,
+        title: `${formatINR(Number(po.amount_paise))} sent to your bank account`,
+        body: `${po.account_last4 ? `Account ending ${po.account_last4}. ` : ''}${po.utr ? `Bank reference ${po.utr}.` : ''}`.trim() || 'Paid by bank transfer.',
+        link: '/account',
+        essential: true,
+      }));
+    });
+    this.on('payout.failed', async (p) => {
+      const po = await payout(String(p.payout_id));
+      if (!po?.payee_party_id) return [];
+      return (await this.center.partyUsers(po.payee_party_id)).map((u) => ({
+        userId: u,
+        category: 'payments' as const,
+        title: 'We could not send your payment yet',
+        body: `The transfer of ${formatINR(Number(po.amount_paise))} did not go through. Our finance team will retry or call you; check your bank details in your account.`,
+        link: '/account',
+        essential: true,
+      }));
+    });
+    this.on('payout.reversed', async (p) => {
+      const po = await payout(String(p.payout_id));
+      if (!po?.payee_party_id) return [];
+      return (await this.center.partyUsers(po.payee_party_id)).map((u) => ({
+        userId: u,
+        category: 'payments' as const,
+        title: 'Your bank returned our payment',
+        body: `${formatINR(Number(po.amount_paise))} came back from account ending ${po.account_last4 ?? '••••'}. Please update your bank details; we will pay again.`,
+        link: '/account',
+        essential: true,
+      }));
+    });
+    this.on('bank_account.checked', async (p) => {
+      const b = await this.db
+        .selectFrom('finance.bank_accounts')
+        .select(['added_via', 'party_id', 'account_last4', 'status'])
+        .where('id', '=', String(p.bank_account_id))
+        .executeTakeFirst();
+      if (!b || b.added_via !== 'self' || !b.party_id) return [];
+      const ok = b.status === 'verified';
+      return (await this.center.partyUsers(b.party_id)).map((u) => ({
+        userId: u,
+        category: 'account' as const,
+        title: ok ? `Bank account ending ${b.account_last4} verified` : `We could not verify the bank account ending ${b.account_last4}`,
+        body: ok
+          ? 'Payments from Trust Drive will go to this account.'
+          : b.status === 'name_mismatch'
+            ? 'The bank’s name for this account does not match yours. Add an account in your own name, or our team will call you.'
+            : 'The bank could not confirm this account. Check the number and IFSC and add it again.',
+        link: '/account',
+        essential: !ok,
+      }));
+    });
+
     this.on('invoice.overdue', async (p) => {
       const i = await this.db.selectFrom('finance.invoices').select(['id', 'invoice_number', 'amount_paise', 'paid_paise', 'due_at', 'party_id', 'kind']).where('id', '=', String(p.invoice_id)).executeTakeFirstOrThrow();
       const dealer = i.kind !== 'seller_fee';

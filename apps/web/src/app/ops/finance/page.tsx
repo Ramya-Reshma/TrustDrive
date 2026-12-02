@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { INVOICE_KIND, InvoiceStatus, invoiceDay } from '@/components/invoices';
+import { BankAccountForm, BankAccountStatus } from '@/components/bank-account';
 import { Alert, Button, Card, Field, Input, Select, Spinner, StatusBadge } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -154,7 +155,6 @@ function Exports() {
 function Payouts({ myId, canManage }: { myId: string; canManage: boolean }) {
   const [status, setStatus] = useState('pending_approval');
   const [rows, setRows] = useState<PayoutView[] | null>(null);
-  const [utr, setUtr] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
@@ -167,21 +167,15 @@ function Payouts({ myId, canManage }: { myId: string; canManage: boolean }) {
   useEffect(() => {
     void load();
   }, [load]);
-  const act = async (fn: () => Promise<unknown>) => {
-    setError(null);
-    try {
-      await fn();
-      await load();
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  };
   return (
     <div className="space-y-2">
       <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Payout status">
         <option value="pending_approval">Waiting for approval</option>
-        <option value="approved">Approved, not paid</option>
+        <option value="approved">Approved, ready to send</option>
+        <option value="processing">With the bank</option>
+        <option value="failed">Failed</option>
         <option value="paid">Paid</option>
+        <option value="reversed">Returned by the bank</option>
         <option value="">All</option>
       </Select>
       {error && <Alert>{error}</Alert>}
@@ -190,37 +184,137 @@ function Payouts({ myId, canManage }: { myId: string; canManage: boolean }) {
       ) : rows.length === 0 ? (
         <Card className="text-sm text-muted">Nothing here.</Card>
       ) : (
-        rows.map((p) => (
-          <Card key={p.id} className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold">{formatINR(p.amount_paise)}</span>
-              <StatusBadge status={p.status} />
-            </div>
-            <p className="text-sm">
-              {p.purpose.replace('_', ' ')} → {p.payee_name}
-            </p>
-            <p className="text-xs text-muted">
-              {p.payout_number}
-              {p.utr ? ` · UTR ${p.utr}` : ''}
-            </p>
-            {canManage && p.status === 'pending_approval' &&
-              (p.created_by === myId ? (
-                <p className="text-xs text-amber-700">You raised this payout, so another finance user must approve it.</p>
-              ) : (
-                <Button onClick={() => act(() => api(`/ops/finance/payouts/${p.id}/approve`, { method: 'POST', json: { version: p.version } }))}>Approve</Button>
-              ))}
-            {canManage && p.status === 'approved' && (
-              <div className="grid grid-cols-[1fr_auto] gap-2">
-                <Input placeholder="Bank UTR / reference" value={utr[p.id] ?? ''} onChange={(e) => setUtr((u) => ({ ...u, [p.id]: e.target.value.trim() }))} aria-label="UTR" />
-                <Button disabled={(utr[p.id] ?? '').length < 6} onClick={() => act(() => api(`/ops/finance/payouts/${p.id}/mark-paid`, { method: 'POST', json: { version: p.version, utr: utr[p.id] } }))}>
-                  Mark paid
-                </Button>
-              </div>
-            )}
-          </Card>
-        ))
+        rows.map((p) => <PayoutCard key={p.id} p={p} myId={myId} canManage={canManage} onChange={load} onError={setError} />)
       )}
     </div>
+  );
+}
+
+function PayoutCard({ p, myId, canManage, onChange, onError }: { p: PayoutView; myId: string; canManage: boolean; onChange: () => Promise<void>; onError: (e: string | null) => void }) {
+  const [panel, setPanel] = useState<null | 'bank' | 'manual' | 'accept'>(null);
+  const [utr, setUtr] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const act = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    onError(null);
+    try {
+      await fn();
+      setPanel(null);
+      await onChange();
+    } catch (err) {
+      onError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const acc = p.bank_account;
+  const open = ['pending_approval', 'approved', 'failed'].includes(p.status);
+  const sendableNow = canManage && (p.status === 'approved' || p.status === 'failed') && p.send_blockers.length === 0;
+  const sendable = sendableNow && !p.bank_account_entered_by_me;
+  return (
+    <Card className="space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="font-semibold tabular-nums">{formatINR(p.amount_paise)}</span>
+        <StatusBadge status={p.status} />
+      </div>
+      <p className="text-sm">
+        {p.purpose.replace('_', ' ')} → {p.payee_name}
+      </p>
+      <p className="text-xs text-muted">
+        {p.payout_number}
+        {p.utr ? ` · UTR ${p.utr}` : ''}
+        {p.attempts > 0 ? ` · ${p.attempts} attempt${p.attempts === 1 ? '' : 's'}` : ''}
+        {p.fees_paise ? ` · fees ${formatINR(p.fees_paise)}` : ''}
+      </p>
+      {acc ? (
+        <div className="rounded-xl bg-canvas p-2 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono">
+              {acc.account_masked} · {acc.ifsc}
+            </span>
+            <BankAccountStatus account={acc} />
+          </div>
+          <p className="text-xs text-muted">
+            {acc.holder_name}
+            {acc.registered_name && acc.registered_name.toUpperCase() !== acc.holder_name.toUpperCase() ? ` · bank says ${acc.registered_name}` : ''}
+            {acc.added_via === 'self' ? ' · added by the payee' : ' · entered by staff'}
+          </p>
+          {acc.overridden && acc.override_reason && <p className="text-xs text-muted">Name accepted: “{acc.override_reason}”</p>}
+          {acc.shared_with_other_payees > 0 && (
+            <p className="mt-1 text-xs font-semibold text-red-700">
+              Warning: {acc.shared_with_other_payees} other payee{acc.shared_with_other_payees === 1 ? ' uses' : 's use'} this same account.
+            </p>
+          )}
+        </div>
+      ) : null}
+      {sendableNow && p.bank_account_entered_by_me && <p className="text-xs text-amber-800">You entered these bank details, so another finance user must send the money.</p>}
+      {p.failure_reason && <Alert>{p.failure_reason}</Alert>}
+      {open && p.send_blockers.length > 0 && p.status !== 'pending_approval' && <p className="text-xs text-amber-800">{p.send_blockers.join('. ')}</p>}
+
+      {canManage && p.status === 'pending_approval' &&
+        (p.created_by === myId ? (
+          <p className="text-xs text-amber-700">You raised this payout, so another finance user must approve it.</p>
+        ) : (
+          <Button disabled={busy} onClick={() => act(() => api(`/ops/finance/payouts/${p.id}/approve`, { method: 'POST', json: { version: p.version } }))}>
+            Approve
+          </Button>
+        ))}
+      {canManage && (
+        <div className="flex flex-wrap gap-2">
+          {sendable && (
+            <Button disabled={busy} onClick={() => act(() => api(`/ops/finance/payouts/${p.id}/send`, { method: 'POST', json: { version: p.version } }))}>
+              {p.status === 'failed' ? 'Send again' : `Send ${p.amount_paise <= 5_00_000_00 ? 'by IMPS' : 'by RTGS'}`}
+            </Button>
+          )}
+          {open && (
+            <Button variant="secondary" onClick={() => setPanel(panel === 'bank' ? null : 'bank')}>
+              {acc ? 'New bank details' : 'Add bank details'}
+            </Button>
+          )}
+          {acc?.status === 'name_mismatch' && !acc.overridden && (
+            <Button variant="secondary" onClick={() => setPanel(panel === 'accept' ? null : 'accept')}>
+              Accept name
+            </Button>
+          )}
+          {p.status === 'approved' && (
+            <button className="text-sm text-muted underline" onClick={() => setPanel(panel === 'manual' ? null : 'manual')}>
+              Paid outside the system?
+            </button>
+          )}
+        </div>
+      )}
+      {panel === 'bank' && (
+        <div className="rounded-xl border border-line p-3">
+          <BankAccountForm
+            initialHolder={p.payee_name}
+            busy={busy}
+            submitLabel="Check and save"
+            onCancel={() => setPanel(null)}
+            onSubmit={(d) => act(() => api(`/ops/finance/payouts/${p.id}/bank-account`, { method: 'POST', json: d }))}
+          />
+          <p className="mt-2 text-xs text-muted">Someone else must send the money to an account you enter.</p>
+        </div>
+      )}
+      {panel === 'accept' && acc && (
+        <div className="space-y-2 rounded-xl border border-line p-3">
+          <Field label="Why the name is acceptable" hint="E.g. proprietor’s account checked against a cancelled cheque. Kept on record.">
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} />
+          </Field>
+          <Button disabled={busy || reason.trim().length < 10} onClick={() => act(() => api(`/ops/finance/bank-accounts/${acc.id}/accept-name`, { method: 'POST', json: { reason } }))}>
+            Accept this account
+          </Button>
+        </div>
+      )}
+      {panel === 'manual' && (
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <Input placeholder="Bank UTR / reference" value={utr} onChange={(e) => setUtr(e.target.value.trim())} aria-label="UTR" />
+          <Button disabled={busy || utr.length < 6} onClick={() => act(() => api(`/ops/finance/payouts/${p.id}/mark-paid`, { method: 'POST', json: { version: p.version, utr } }))}>
+            Mark paid
+          </Button>
+        </div>
+      )}
+    </Card>
   );
 }
 
