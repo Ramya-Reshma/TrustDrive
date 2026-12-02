@@ -13,3 +13,4 @@ export * from './payouts';
 export * from './rto';
 export * from './registration';
 export * from './addons';
+export * from './alerts';

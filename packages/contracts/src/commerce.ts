@@ -63,6 +63,8 @@ export const listingSearchQuery = z.object({
   transmission: z.enum(['manual', 'automatic']).optional(),
   price_min: z.coerce.number().int().min(0).optional(),
   price_max: z.coerce.number().int().min(0).optional(),
+  year_min: z.coerce.number().int().min(1990).max(2100).optional(),
+  km_max: z.coerce.number().int().min(0).max(2_000_000).optional(),
   sort: z.enum(['newest', 'price_asc', 'price_desc', 'km_asc', 'year_desc']).default('newest'),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   offset: z.coerce.number().int().min(0).max(5000).default(0),
@@ -163,6 +165,32 @@ export const recordPaymentBody = z
   .object({ amount_paise: paise, bank_reference: z.string().trim().min(6).max(40) })
   .strict();
 export const deliverBody = z.object({ version, delivery_km: z.number().int().min(0).max(2_000_000) }).strict();
+
+// ---------------------------------------------------------------- saved searches & price alerts
+export const searchFiltersSchema = z
+  .object({
+    city: z.string().trim().max(60).optional(),
+    make: z.string().trim().max(60).optional(),
+    fuel: z.string().trim().max(20).optional(),
+    transmission: z.enum(['manual', 'automatic']).optional(),
+    price_min: z.number().int().min(0).optional(),
+    price_max: z.number().int().min(0).optional(),
+    year_min: z.number().int().min(1990).max(2100).optional(),
+    km_max: z.number().int().min(0).max(2_000_000).optional(),
+  })
+  .strict();
+export const saveSearchBody = z.object({ name: z.string().trim().max(80).optional(), filters: searchFiltersSchema }).strict();
+export const updateSavedSearchBody = z.object({ alert: z.boolean().optional(), name: z.string().trim().min(2).max(80).optional() }).strict();
+export const wishlistAlertBody = z.object({ price_alert: z.boolean() }).strict();
+export interface SavedSearchView {
+  id: string;
+  name: string;
+  filters: z.infer<typeof searchFiltersSchema>;
+  alert: boolean;
+  /** Cars that match right now. */
+  matching_now: number;
+  created_at: string;
+}
 
 // ---------------------------------------------------------------- add-ons
 export interface AddonOfferView {

@@ -285,6 +285,7 @@ export class ListingsService {
       await trx.insertInto('listing.listing_prices').values({ listing_id: id, price_paise: input.price_paise, set_by: actor.userId, reason: input.reason }).execute();
       await trx.updateTable('listing.listings').set({ version: sql`version + 1` }).where('id', '=', id).execute();
       await this.audit.record(trx, { actorUserId: actor.userId, action: 'listing.price_changed', entityType: 'listing', entityId: id, before: { price_paise: Number(l.price) }, after: { price_paise: input.price_paise, reason: input.reason }, meta });
+      await this.outbox.add(trx, { aggregateType: 'listing', aggregateId: id, eventType: 'listing.price_changed', payload: { listing_id: id, old_price_paise: Number(l.price), new_price_paise: input.price_paise } });
     });
     return this.adminView(id);
   }
@@ -435,6 +436,8 @@ export class ListingsService {
     if (q.transmission) base = base.where('v.transmission', '=', q.transmission);
     if (q.price_min !== undefined) base = base.where(currentPriceSql, '>=', q.price_min);
     if (q.price_max !== undefined) base = base.where(currentPriceSql, '<=', q.price_max);
+    if (q.year_min !== undefined) base = base.where('v.mfg_year', '>=', q.year_min);
+    if (q.km_max !== undefined) base = base.where(sql`(select o.km from vehicle.vehicle_odometer_readings o where o.vehicle_id = l.vehicle_id order by o.recorded_at desc limit 1)`, '<=', q.km_max);
     const order = {
       newest: sql`l.published_at desc nulls last`,
       price_asc: sql`price asc`,

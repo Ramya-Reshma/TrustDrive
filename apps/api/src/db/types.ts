@@ -629,6 +629,15 @@ export interface SaleOrderItemsTable {
   created_at: Generated<Date>;
   removed_at: TimestampNullable;
 }
+export interface SavedSearchesTable {
+  id: Generated<string>;
+  user_id: string;
+  name: string;
+  filters: Json;
+  alert: Generated<boolean>;
+  created_at: Generated<Date>;
+  deleted_at: TimestampNullable;
+}
 export interface SystemSettingsTable {
   key: string;
   version: number;
@@ -926,6 +935,7 @@ export interface WishlistsTable {
   user_id: string;
   listing_id: string;
   created_at: Generated<Date>;
+  price_alert: Generated<boolean>;
 }
 export interface EnquiriesTable {
   id: Generated<string>;
@@ -1340,6 +1350,7 @@ export interface Database {
   'vehicle.registration_lookups': RegistrationLookupsTable;
   'commerce.addon_products': AddonProductsTable;
   'commerce.sale_order_items': SaleOrderItemsTable;
+  'listing.saved_searches': SavedSearchesTable;
   'vehicle.rto_transfer_documents': RtoTransferDocumentsTable;
   'vehicle.cities': CitiesTable;
   'vehicle.hubs': HubsTable;

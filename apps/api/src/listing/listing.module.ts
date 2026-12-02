@@ -1,6 +1,18 @@
-import { Body, Controller, Delete, Get, HttpCode, Module, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Module, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { NotificationCenterModule } from '../notify/center.module';
+import { AlertsService } from './alerts.service';
 import { VehicleModule } from '../vehicle/vehicle.module';
-import { changePriceBody, createListingBody, enquiryBody, listingSearchQuery, publishListingBody, withdrawListingBody } from '@trust-drive/contracts';
+import {
+  changePriceBody,
+  createListingBody,
+  enquiryBody,
+  listingSearchQuery,
+  publishListingBody,
+  saveSearchBody,
+  updateSavedSearchBody,
+  wishlistAlertBody,
+  withdrawListingBody,
+} from '@trust-drive/contracts';
 import { z } from 'zod';
 import { CurrentActor, Meta, Public, RequirePermission, type RequestMeta } from '../common/request-context';
 import { zp } from '../common/zod.pipe';
@@ -96,5 +108,43 @@ export class WishlistController {
   }
 }
 
-@Module({ imports: [VehicleModule], controllers: [OpsListingsController, CarsController, WishlistController], providers: [ListingsService], exports: [ListingsService] })
+/** A buyer's saved searches (alerts on new matching cars) and price-drop alerts on wishlisted cars. */
+@Controller('me')
+export class SavedSearchesController {
+  constructor(private readonly alerts: AlertsService) {}
+
+  @Get('saved-searches')
+  async list(@CurrentActor() a: Actor) {
+    return { data: await this.alerts.mine(a) };
+  }
+
+  @Post('saved-searches')
+  async save(@CurrentActor() a: Actor, @Body(zp(saveSearchBody)) b: z.infer<typeof saveSearchBody>) {
+    return { data: await this.alerts.save(a, b) };
+  }
+
+  @Patch('saved-searches/:id')
+  async update(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(updateSavedSearchBody)) b: z.infer<typeof updateSavedSearchBody>) {
+    return { data: await this.alerts.update(a, id, b) };
+  }
+
+  @Delete('saved-searches/:id')
+  @HttpCode(204)
+  async remove(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    await this.alerts.remove(a, id);
+  }
+
+  @Patch('wishlist/:listingId')
+  @HttpCode(204)
+  async wishlistAlert(@CurrentActor() a: Actor, @Param('listingId', ParseUUIDPipe) id: string, @Body(zp(wishlistAlertBody)) b: z.infer<typeof wishlistAlertBody>) {
+    await this.alerts.setWishlistAlert(a, id, b.price_alert);
+  }
+}
+
+@Module({
+  imports: [VehicleModule, NotificationCenterModule],
+  controllers: [OpsListingsController, CarsController, WishlistController, SavedSearchesController],
+  providers: [ListingsService, AlertsService],
+  exports: [ListingsService],
+})
 export class ListingModule {}

@@ -2,8 +2,10 @@
 
 import type { ListingCard } from '@trust-drive/contracts';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
 import { CarCard } from '@/components/car-card';
+import { SaveSearchButton } from '@/components/saved-searches';
 import { Alert, Select, Spinner } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 
@@ -16,7 +18,23 @@ const BUDGETS = [
 ];
 
 export default function BuyPage() {
-  const [filters, setFilters] = useState({ make: '', fuel: '', transmission: '', price_max: '', sort: 'newest' });
+  return (
+    <Suspense fallback={<Spinner />}>
+      <Buy />
+    </Suspense>
+  );
+}
+
+function Buy() {
+  // A saved search opens the page with its filters in the URL.
+  const params = useSearchParams();
+  const [filters, setFilters] = useState({
+    make: params.get('make') ?? '',
+    fuel: params.get('fuel') ?? '',
+    transmission: params.get('transmission') ?? '',
+    price_max: params.get('price_max') ?? '',
+    sort: 'newest',
+  });
   const [cars, setCars] = useState<ListingCard[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +100,8 @@ export default function BuyPage() {
           <option value="year_desc">Newest model year</option>
         </Select>
       </div>
+
+      <SaveSearchButton filters={filters} />
 
       {error && <Alert>{error}</Alert>}
       {cars === null ? (
