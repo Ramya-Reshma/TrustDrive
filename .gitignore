@@ -7,7 +7,9 @@ coverage/
 .env
 .env.*
 !.env.example
+!deploy/.env.staging.example
 .pg-superuser.local
+dev-users.local.md
 .data/
 .storage/
 .expo/
@@ -16,3 +18,4 @@ apps/inspector/ios/
 npm-debug.log*
 pnpm-debug.log*
 .DS_Store
+backups/

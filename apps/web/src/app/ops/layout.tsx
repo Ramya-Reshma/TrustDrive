@@ -26,8 +26,24 @@ export default function OpsLayout({ children }: { children: ReactNode }) {
 
   const links = [
     { href: '/ops/cases', label: 'Seller leads', perm: 'acquisition.case.read' },
+    { href: '/ops/jobs', label: 'Inspections', perm: 'inspection.job.read' },
+    { href: '/ops/qc', label: 'QC queue', perm: 'inspection.qc.review' },
+    { href: '/ops/integrity', label: 'Integrity', perm: 'inspection.job.manage' },
+    { href: '/ops/team', label: 'Team', perm: 'identity.staff.manage' },
+    { href: '/ops/devices', label: 'Devices', perm: 'identity.device.manage' },
+    { href: '/ops/inventory', label: 'Stock', perm: 'inventory.manage' },
+    { href: '/ops/listings', label: 'Listings', perm: 'listing.manage' },
+    { href: '/ops/test-drives', label: 'Test drives', perm: 'commerce.test_drive.manage' },
+    { href: '/ops/sales', label: 'Sales', perm: ['commerce.sale.manage', 'commerce.payment.record'] },
+    { href: '/ops/auctions', label: 'Auctions', perm: 'auction.manage' },
+    { href: '/ops/dealers', label: 'Dealers', perm: ['dealer.manage', 'commerce.payment.record'] },
+    { href: '/ops/rto', label: 'RTO', perm: 'rto.transfer.manage' },
+    { href: '/ops/addons', label: 'Add-ons', perm: 'addon.manage' },
+    { href: '/ops/finance', label: 'Finance', perm: 'finance.expense.create' },
+    { href: '/ops/reports', label: 'Reports', perm: 'reports.read' },
+    { href: '/ops/system', label: 'System', perm: 'settings.manage' },
     { href: '/ops/tasks', label: 'My tasks', perm: 'ops.task.read' },
-  ].filter((l) => me.permissions.includes(l.perm));
+  ].filter((l) => (Array.isArray(l.perm) ? l.perm : [l.perm]).some((p) => me.permissions.includes(p)));
 
   return (
     <div className="space-y-4">

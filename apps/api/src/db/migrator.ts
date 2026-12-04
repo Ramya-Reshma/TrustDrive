@@ -63,7 +63,7 @@ export async function resetDatabase(connectionString: string): Promise<void> {
   const client = new pg.Client({ connectionString });
   await client.connect();
   try {
-    for (const s of ['acquisition', 'ops', 'notify', 'media', 'vehicle', 'identity', 'platform', 'pgboss', 'migrations']) {
+    for (const s of ['auction', 'commerce', 'listing', 'finance', 'inventory', 'inspection', 'acquisition', 'ops', 'notify', 'media', 'vehicle', 'identity', 'platform', 'pgboss', 'migrations']) {
       await client.query(`drop schema if exists ${s} cascade`);
     }
   } finally {

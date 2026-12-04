@@ -2,16 +2,22 @@
   "expo": {
     "name": "Trust Drive Inspector",
     "slug": "trust-drive-inspector",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "android": {
-      "package": "com.trustdrive.inspector"
+      "package": "com.trustdrive.inspector",
+      "permissions": ["CAMERA", "ACCESS_FINE_LOCATION"]
     },
     "ios": {
       "bundleIdentifier": "com.trustdrive.inspector",
       "supportsTablet": false
     },
-    "plugins": ["expo-secure-store"]
+    "plugins": [
+      "expo-secure-store",
+      "expo-sqlite",
+      ["expo-camera", { "cameraPermission": "Trust Drive uses the camera to photograph cars during inspections." }],
+      ["expo-location", { "locationWhenInUsePermission": "Trust Drive records where an inspection takes place to verify the visit." }]
+    ]
   }
 }

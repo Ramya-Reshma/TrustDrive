@@ -2,8 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
+import { Logo } from './logo';
 
 const tabs = [
   { href: '/', label: 'Home', icon: 'M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
@@ -11,6 +13,38 @@ const tabs = [
   { href: '/sell', label: 'Sell', icon: 'M12 3v12m0 0-4-4m4 4 4-4M5 21h14' },
   { href: '/account', label: 'Account', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0' },
 ];
+
+/** Bell with the unread count; refreshes every minute and when the inbox marks things read. */
+function Bell() {
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      api<{ data: { unread: number } }>('/me/notifications/unread-count')
+        .then((r) => live && setUnread(r.data.unread))
+        .catch(() => {});
+    void load();
+    const t = setInterval(load, 60_000);
+    window.addEventListener('td:notifications', load);
+    return () => {
+      live = false;
+      clearInterval(t);
+      window.removeEventListener('td:notifications', load);
+    };
+  }, []);
+  return (
+    <Link href="/notifications" className="relative rounded-lg p-2 hover:bg-canvas" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
+      <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" />
+      </svg>
+      {unread > 0 && (
+        <span className="absolute right-0.5 top-0.5 min-w-[1.1rem] rounded-full bg-red-600 px-1 text-center text-[0.65rem] font-bold leading-[1.1rem] text-white">
+          {unread > 99 ? '99+' : unread}
+        </span>
+      )}
+    </Link>
+  );
+}
 
 /** Mobile-first shell: compact top bar + bottom tab bar (hidden on desktop widths, where the top bar shows links). */
 export function Shell({ children }: { children: ReactNode }) {
@@ -21,11 +55,10 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col">
-      <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b border-line bg-white print:hidden">
         <div className="flex h-14 items-center gap-3 px-4">
-          <Link href="/" className="flex items-center gap-2 font-bold tracking-tight">
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-500 text-sm text-white">TD</span>
-            <span>Trust Drive</span>
+          <Link href="/" className="flex items-center" aria-label="Trust Drive home">
+            <Logo className="h-10" />
           </Link>
           {isOps && <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Back office</span>}
           <nav className="ml-auto hidden items-center gap-1 text-sm md:flex">
@@ -45,12 +78,17 @@ export function Shell({ children }: { children: ReactNode }) {
               Ops
             </Link>
           )}
+          {me && (
+            <div className={showOpsLink ? '' : 'ml-auto md:ml-0'}>
+              <Bell />
+            </div>
+          )}
         </div>
       </header>
 
-      <main className="flex-1 px-4 pb-28 pt-4 md:pb-10">{children}</main>
+      <main className="flex-1 px-4 pb-28 pt-4 md:pb-10 print:p-0">{children}</main>
 
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface md:hidden" aria-label="Main">
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface md:hidden print:hidden" aria-label="Main">
         <ul className="mx-auto grid max-w-md grid-cols-4">
           {tabs.map((t) => {
             const active = t.href === '/' ? pathname === '/' : pathname.startsWith(t.href);

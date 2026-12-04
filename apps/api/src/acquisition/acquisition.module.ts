@@ -18,6 +18,10 @@ import { Idempotent } from '../platform/idempotency.interceptor';
 import { OutboxService } from '../platform/outbox.service';
 import { VehicleModule } from '../vehicle/vehicle.module';
 import { CasesService } from './cases.service';
+import { OffersService } from './offers.service';
+import { OpsPurchaseController, SellerOffersController } from './purchase.controllers';
+import { PurchaseOrdersService } from './purchase-orders.service';
+import { RoutingService } from './routing.service';
 
 @Controller('me/sell-requests')
 export class SellRequestsController {
@@ -96,13 +100,15 @@ export class OpsCasesController {
 
 @Module({
   imports: [CatalogModule, VehicleModule],
-  controllers: [SellRequestsController, OpsCasesController],
-  providers: [CasesService],
+  controllers: [SellRequestsController, OpsCasesController, OpsPurchaseController, SellerOffersController],
+  providers: [CasesService, RoutingService, OffersService, PurchaseOrdersService],
+  exports: [CasesService, OffersService, PurchaseOrdersService, RoutingService],
 })
 export class AcquisitionModule implements OnModuleInit {
   constructor(
     private readonly outbox: OutboxService,
     private readonly notify: NotifyService,
+    private readonly orders: PurchaseOrdersService,
     @Inject(DB) private readonly db: Db,
   ) {}
 
@@ -120,6 +126,33 @@ export class AcquisitionModule implements OnModuleInit {
         to: seller.phone_e164,
         payload: { case_number: p.case_number, name: seller.name },
       });
+    });
+
+    // Offer sent → WhatsApp the seller a link to review and accept it in the app.
+    this.outbox.on('offer.sent', async (event) => {
+      const p = event.payload as { offer_id: string; case_id: string };
+      const seller = await this.db
+        .selectFrom('acquisition.acquisition_cases as c')
+        .innerJoin('identity.parties as pt', 'pt.id', 'c.seller_party_id')
+        .innerJoin('identity.users as u', 'u.id', 'pt.user_id')
+        .select(['u.id', 'u.phone_e164', 'u.name'])
+        .where('c.id', '=', p.case_id)
+        .executeTakeFirst();
+      if (!seller) return;
+      await this.notify.enqueue(this.db, {
+        dedupeKey: `offer.sent:${p.offer_id}`,
+        templateCode: 'purchase_offer_sent',
+        channel: 'whatsapp',
+        recipientUserId: seller.id,
+        to: seller.phone_e164,
+        payload: { offer_path: `/offers/${p.offer_id}`, name: seller.name },
+      });
+    });
+
+    // All payouts of a purchase order paid → the order moves to `paid`.
+    this.outbox.on('payout.paid', async (event) => {
+      const p = event.payload as { purchase_order_id: string | null };
+      if (p.purchase_order_id) await this.orders.onPayoutPaid(p.purchase_order_id);
     });
   }
 }

@@ -5,6 +5,15 @@
  */
 import { z } from 'zod';
 
+export * from './inspection';
+export * from './purchase';
+export * from './commerce';
+export * from './auction';
+export * from './marketplace';
+export * from './reports';
+export * from './notifications';
+export * from './rto';
+
 // ---------------------------------------------------------------- common
 export const ERROR_CODES = [
   'MALFORMED_REQUEST',
@@ -26,8 +35,34 @@ export const ERROR_CODES = [
   'RATE_LIMITED',
   'UPLOAD_INCOMPLETE',
   'UPLOAD_MISMATCH',
+  'DEVICE_NOT_APPROVED',
+  'JOB_NOT_ACTIVE',
+  'LEASE_HELD_BY_OTHER_DEVICE',
+  'ITEM_LOCKED',
+  'INSPECTION_INCOMPLETE',
+  'QC_LEASE_HELD',
+  'FOUR_EYES_VIOLATION',
+  'OFFER_EXPIRED',
+  'ROUTE_NOT_ELIGIBLE',
+  'ROUTE_NOT_AVAILABLE',
+  'LEDGER_UNBALANCED',
+  'SLOT_TAKEN',
+  'ALREADY_RESERVED',
+  'VEHICLE_CHANNEL_LOCKED',
+  'LISTING_NOT_ELIGIBLE',
+  'PAYMENT_FAILED',
+  'WEBHOOK_SIGNATURE_INVALID',
+  'AUCTION_NOT_LIVE',
+  'BID_TOO_LOW',
+  'BID_INVALID',
+  'DEALER_NOT_ELIGIBLE',
   'INTERNAL',
   'UPSTREAM_UNAVAILABLE',
+  'INTEGRITY_FLAGS_OPEN',
+  'PAYOUT_NOT_SENDABLE',
+  'RTO_DOCUMENTS_INCOMPLETE',
+  'LISTING_BLOCKED_RTO',
+  'REGISTRATION_BLOCKED',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -110,6 +145,8 @@ export interface MeView {
   roles: RoleAssignmentView[];
   permissions: string[];
   mfa: MfaState;
+  /** Single-operator mode: this admin may approve their own offers, documents, expenses and payouts. */
+  can_approve_own_work: boolean;
 }
 
 export const updateMeBody = z.object({ name: z.string().trim().min(1).max(120) }).strict();
@@ -154,6 +191,15 @@ export interface DeviceView {
   created_at: string;
 }
 
+/** A device in the back-office list: who it belongs to, and the version to send with approve/revoke. */
+export interface StaffDeviceRow extends DeviceView {
+  version: number;
+  user_name: string | null;
+  user_phone: string;
+  approved_at: string | null;
+  revoked_at: string | null;
+}
+
 // ---------------------------------------------------------------- catalog
 export interface CityView {
   id: string;
@@ -175,7 +221,7 @@ export interface ModelView {
 }
 
 // ---------------------------------------------------------------- media
-export const MEDIA_CONTEXTS = ['case_submission', 'vehicle_document', 'inspection'] as const;
+export const MEDIA_CONTEXTS = ['case_submission', 'vehicle_document', 'inspection', 'expense_invoice', 'dealer_document'] as const;
 export const ALLOWED_UPLOAD_MIME = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'video/mp4'] as const;
 
 export const uploadSlotBody = z

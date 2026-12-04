@@ -20,7 +20,7 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import type { caseListQuery } from '@trust-drive/contracts';
 import { CatalogService } from '../catalog/catalog.module';
-import { DB, isUniqueViolation, type Db } from '../db/database';
+import { DB, isUniqueViolation, type Db, type Trx } from '../db/database';
 import { decodeCursor, toPage } from '../common/pagination';
 import { AppError, Errors } from '../common/errors';
 import type { RequestMeta } from '../common/request-context';
@@ -338,6 +338,60 @@ export class CasesService {
       });
       return { assigned_to: input.user_id, version: updated.version };
     });
+  }
+
+  // ------------------------------------------------------------------ hooks used by the inspection module
+  /**
+   * qualifying → evaluation_scheduled (first job), or a no-op re-check when rescheduling an already
+   * scheduled case. Returns the data the job needs. Runs inside the caller's transaction.
+   */
+  async prepareEvaluation(trx: Trx, actor: Actor, caseId: string, expectedVersion: number) {
+    const c = await trx
+      .selectFrom('acquisition.acquisition_cases')
+      .select(['id', 'vehicle_id', 'city_id', 'status', 'version', 'case_number'])
+      .where('id', '=', caseId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!c || !this.authz.can(actor, 'acquisition.case.read', { cityId: c.city_id })) throw Errors.notFound('Case');
+    this.authz.require(actor, 'acquisition.case.manage', { cityId: c.city_id });
+    if (c.version !== expectedVersion) throw Errors.versionConflict(c.version);
+    let version = c.version;
+    if (c.status === 'qualifying') {
+      const r = await this.transitions.apply(trx, {
+        machine: acquisitionCaseMachine,
+        table: ['acquisition', 'acquisition_cases'],
+        id: caseId,
+        event: 'schedule_evaluation',
+        actorUserId: actor.userId,
+        set: { updated_at: new Date() },
+      });
+      version = r.version;
+    } else if (c.status !== 'evaluation_scheduled') {
+      throw Errors.invalidTransition(c.status, 'schedule_evaluation');
+    }
+    return { vehicleId: c.vehicle_id, cityId: c.city_id, caseNumber: c.case_number, caseVersion: version };
+  }
+
+  /** evaluation_scheduled → evaluated when QC approves the evaluation report (system event). */
+  async markEvaluated(trx: Trx, caseId: string, actorUserId: string, reportId: string): Promise<boolean> {
+    const c = await trx.selectFrom('acquisition.acquisition_cases').select('status').where('id', '=', caseId).forUpdate().executeTakeFirst();
+    if (c?.status !== 'evaluation_scheduled') return false;
+    await this.transitions.apply(trx, {
+      machine: acquisitionCaseMachine,
+      table: ['acquisition', 'acquisition_cases'],
+      id: caseId,
+      event: 'evaluation_approved',
+      actorUserId,
+      metadata: { report_id: reportId },
+      set: { updated_at: new Date() },
+    });
+    await this.outbox.add(trx, {
+      aggregateType: 'acquisition_case',
+      aggregateId: caseId,
+      eventType: 'case.evaluated',
+      payload: { case_id: caseId, report_id: reportId },
+    });
+    return true;
   }
 
   private baseQuery() {

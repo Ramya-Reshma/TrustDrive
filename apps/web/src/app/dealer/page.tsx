@@ -1,0 +1,255 @@
+'use client';
+
+import type { DealerAuctionView, DealerView, InvoiceView, TradeListingView } from '@trust-drive/contracts';
+import { formatINR } from '@trust-drive/domain';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+import { InvoiceList } from '@/components/invoices';
+import { MyRtoTransfers } from '@/components/rto';
+import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
+import { api, errorMessage } from '@/lib/api';
+import { useSession } from '@/lib/session';
+import { timeLeft } from '@/lib/time';
+import { uploadFile } from '@/lib/upload';
+
+const DOCS = [
+  { type: 'gstin_certificate', label: 'GSTIN certificate', required: true },
+  { type: 'pan_card', label: 'Company PAN card', required: true },
+  { type: 'cancelled_cheque', label: 'Cancelled cheque (bank account)', required: true },
+  { type: 'trade_licence', label: 'Trade licence', required: false },
+] as const;
+
+/** Dealer portal home: apply → wait for KYC → bid on auctions. */
+export default function DealerHome() {
+  const router = useRouter();
+  const { me, loading } = useSession();
+  const [dealer, setDealer] = useState<DealerView | null | undefined>(undefined);
+  const [auctions, setAuctions] = useState<DealerAuctionView[] | null>(null);
+  const [trade, setTrade] = useState<TradeListingView[]>([]);
+  const [now, setNow] = useState(Date.now());
+
+  const load = useCallback(async () => {
+    const d = (await api<{ data: DealerView | null }>('/me/dealer')).data;
+    setDealer(d);
+    if (d?.status === 'active') {
+      setAuctions((await api<{ data: DealerAuctionView[] }>('/dealer/auctions')).data);
+      setTrade((await api<{ data: TradeListingView[] }>('/dealer/trade')).data);
+    }
+  }, []);
+  useEffect(() => {
+    if (!loading && !me) router.replace('/login?next=/dealer');
+    if (me) void load().catch(() => setDealer(null));
+  }, [loading, me, router, load]);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  if (loading || !me || dealer === undefined) return <Spinner />;
+  if (me.is_staff) return <Alert kind="info">Staff accounts cannot be dealers. Manage dealers in the back office.</Alert>;
+  if (dealer === null) return <Apply onDone={load} />;
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">{dealer.trade_name ?? dealer.legal_name}</h1>
+        <StatusBadge status={dealer.status} />
+      </div>
+      {dealer.status === 'applied' && <Alert kind="info">Thanks for applying. Our team is checking your documents; this usually takes one working day.</Alert>}
+      {dealer.status === 'rejected' && <Alert>Your application was not approved{dealer.status_reason ? `: ${dealer.status_reason}` : '.'}</Alert>}
+      {dealer.status === 'suspended' && <Alert>Your account is suspended{dealer.status_reason ? `: ${dealer.status_reason}` : '.'} Contact your account manager.</Alert>}
+
+      <Card className="grid grid-cols-3 gap-2 text-sm">
+        <div>
+          <p className="text-xs text-muted">Security deposit</p>
+          <p className="font-semibold">{formatINR(dealer.deposit_held_paise)}</p>
+          <p className="text-xs text-muted">of {formatINR(dealer.deposit_required_paise)}</p>
+        </div>
+        <div>
+          <p className="text-xs text-muted">Amount due</p>
+          <p className="font-semibold">{formatINR(dealer.commission_due_paise)}</p>
+        </div>
+        <div>
+          <p className="text-xs text-muted">Strikes</p>
+          <p className="font-semibold">{dealer.strikes}</p>
+        </div>
+      </Card>
+      {dealer.status === 'active' && dealer.eligible_reasons.some((r) => r.startsWith('Overdue')) && (
+        <Alert>An invoice is overdue, so bidding and buying are paused. Pay it by bank transfer quoting the invoice number; access returns as soon as finance records it.</Alert>
+      )}
+      <DealerInvoices />
+      <MyRtoTransfers uploadContext="dealer_document" />
+      {dealer.status === 'active' && dealer.deposit_held_paise < dealer.deposit_required_paise && (
+        <Alert kind="info">Transfer the refundable security deposit to Trust Drive&apos;s bank account to start bidding. Our finance team will record it.</Alert>
+      )}
+
+      {dealer.status === 'active' && trade.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Trade marketplace: buy now</h2>
+          <ul className="space-y-2">
+            {trade.map((l) => (
+              <li key={l.id}>
+                <Link href={`/dealer/trade/${l.id}`}>
+                  <Card className="flex gap-3 hover:border-brand-500">
+                    <div className="h-16 w-20 shrink-0 overflow-hidden rounded-lg bg-canvas">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {l.photos[0] && <img src={l.photos[0].url} alt="" className="h-full w-full object-cover" />}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="truncate font-semibold">{l.title}</p>
+                        {l.purchase ? <StatusBadge status="you_bought" /> : null}
+                      </div>
+                      <p className="text-xs text-muted">
+                        {[l.km !== null ? `${l.km.toLocaleString('en-IN')} km` : null, l.fuel, l.city].filter(Boolean).join(' · ')} · score {l.report.overall_score.toFixed(1)}
+                      </p>
+                      <p className="text-sm font-semibold">{formatINR(l.price_paise)}</p>
+                    </div>
+                  </Card>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {dealer.status === 'active' && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Auctions for you</h2>
+          {auctions === null ? (
+            <Spinner />
+          ) : auctions.length === 0 ? (
+            <Card className="text-sm text-muted">No auctions right now. We&apos;ll notify you when new cars are up.</Card>
+          ) : (
+            <ul className="space-y-2">
+              {auctions.map((a) => (
+                <li key={a.id}>
+                  <Link href={`/dealer/auctions/${a.id}`}>
+                    <Card className="flex gap-3 hover:border-brand-500">
+                      <div className="h-16 w-20 shrink-0 overflow-hidden rounded-lg bg-canvas">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        {a.photos[0] && <img src={a.photos[0].url} alt="" className="h-full w-full object-cover" />}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate font-semibold">{a.title}</p>
+                          <StatusBadge status={a.status === 'completed' ? 'completed' : a.award ? (a.award.confirmed ? 'confirmed' : 'you_won') : a.status} />
+                        </div>
+                        <p className="text-xs text-muted">
+                          {[a.km !== null ? `${a.km.toLocaleString('en-IN')} km` : null, a.fuel, a.city].filter(Boolean).join(' · ')} · score {a.report?.overall_score.toFixed(1)}
+                        </p>
+                        <p className="text-xs">
+                          {['scheduled', 'live'].includes(a.status) ? <span className="font-semibold text-brand-700">{timeLeft(a.end_at, now)}</span> : null}
+                          {a.award
+                            ? ` · you won at ${formatINR(a.award.amount_paise)}`
+                            : a.my_bid_paise
+                              ? ` · your bid ${formatINR(a.my_bid_paise)}${a.my_rank ? ` (${a.my_rank === 'highest' ? 'highest' : 'not highest'})` : ''}`
+                              : ` · from ${formatINR(a.start_price_paise)}`}
+                        </p>
+                      </div>
+                    </Card>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Apply({ onDone }: { onDone: () => Promise<void> }) {
+  const [f, setF] = useState({ legal_name: '', trade_name: '', gstin: '', address: '' });
+  const [files, setFiles] = useState<Record<string, File | null>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const ready = f.legal_name.trim().length >= 3 && f.gstin.trim().length === 15 && f.address.trim().length >= 10 && DOCS.filter((d) => d.required).every((d) => files[d.type]);
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    try {
+      const documents = [];
+      for (const d of DOCS) {
+        const file = files[d.type];
+        if (file) documents.push({ doc_type: d.type, media_id: await uploadFile(file, 'dealer_document') });
+      }
+      await api('/dealers/applications', {
+        method: 'POST',
+        json: {
+          legal_name: f.legal_name.trim(),
+          ...(f.trade_name.trim() ? { trade_name: f.trade_name.trim() } : {}),
+          gstin: f.gstin.trim().toUpperCase(),
+          city_slug: 'bengaluru',
+          address: f.address.trim(),
+          operating_city_slugs: ['bengaluru'],
+          documents,
+        },
+      });
+      await onDone();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-md space-y-4">
+      <div>
+        <h1 className="text-2xl font-bold">Become a Trust Drive dealer partner</h1>
+        <p className="text-sm text-muted">Bid on inspected cars from verified sellers and on our own stock. Sealed bids, full inspection reports, no middlemen.</p>
+      </div>
+      <Card className="space-y-3">
+        <Field label="Registered company name">
+          <Input value={f.legal_name} onChange={set('legal_name')} />
+        </Field>
+        <Field label="Trade name" hint="Optional: the name buyers know you by">
+          <Input value={f.trade_name} onChange={set('trade_name')} />
+        </Field>
+        <Field label="GSTIN">
+          <Input value={f.gstin} maxLength={15} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase() })} />
+        </Field>
+        <Field label="Business address (Bengaluru)">
+          <Input value={f.address} onChange={set('address')} />
+        </Field>
+        {DOCS.map((d) => (
+          <Field key={d.type} label={`${d.label}${d.required ? '' : ' (optional)'}`} hint="PDF or photo">
+            <input type="file" accept="application/pdf,image/*" className="block w-full text-sm" onChange={(e) => setFiles({ ...files, [d.type]: e.target.files?.[0] ?? null })} />
+          </Field>
+        ))}
+        {error && <Alert>{error}</Alert>}
+        <Button className="w-full" disabled={!ready || busy} onClick={submit}>
+          {busy ? 'Submitting…' : 'Submit application'}
+        </Button>
+        <p className="text-xs text-muted">A refundable security deposit of ₹25,000 is needed before you can bid.</p>
+      </Card>
+    </div>
+  );
+}
+
+function DealerInvoices() {
+  const [invoices, setInvoices] = useState<InvoiceView[] | null>(null);
+  const [showPaid, setShowPaid] = useState(false);
+  useEffect(() => {
+    api<{ data: InvoiceView[] }>('/me/invoices').then((r) => setInvoices(r.data)).catch(() => setInvoices([]));
+  }, []);
+  if (!invoices || invoices.length === 0) return null;
+  const open = invoices.filter((i) => i.status === 'issued');
+  const paid = invoices.filter((i) => i.status !== 'issued');
+  return (
+    <section className="space-y-2">
+      <h2 className="font-semibold">Invoices</h2>
+      <InvoiceList invoices={open} empty="Nothing to pay. Thank you." />
+      {paid.length > 0 && (
+        <button className="text-sm text-brand-600" onClick={() => setShowPaid(!showPaid)}>
+          {showPaid ? 'Hide paid invoices' : `Show ${paid.length} paid invoice${paid.length === 1 ? '' : 's'}`}
+        </button>
+      )}
+      {showPaid && <InvoiceList invoices={paid} />}
+    </section>
+  );
+}

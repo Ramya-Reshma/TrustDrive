@@ -22,6 +22,6 @@ import { StaffService } from './staff.service';
     AuthGuard,
     StaffService,
   ],
-  exports: [AuthzService, SessionService, AuthGuard, SMS_SENDER],
+  exports: [AuthzService, SessionService, AuthGuard, SMS_SENDER, OtpService],
 })
 export class IdentityModule {}

@@ -53,3 +53,61 @@ jobs:
         run: |
           pnpm --filter @trust-drive/api run build
           pnpm --filter @trust-drive/web run build
+      # Backup → restore into a scratch database → integrity checks and row counts (docs/runbook.md).
+      - name: Install PostgreSQL 16 client tools
+        # From the PostgreSQL project's apt repository: the runner image's own sources may not carry version 16.
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-16
+      - name: Backup restore drill (on the database the test suite just filled)
+        env:
+          PG_BIN: /usr/lib/postgresql/16/bin
+          DATABASE_URL_MIGRATOR: ${{ env.TEST_DATABASE_URL_MIGRATOR }}
+        run: node tools/db/restore-drill.mjs
+
+  inspector-app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/inspector
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/inspector/package-lock.json
+      - run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Bundle for Android (catches Metro / import errors)
+        run: npx expo export --platform android --output-dir /tmp/expo-export
+
+  # Production images build from a clean checkout (catches missing files, workspace and standalone issues).
+  docker-images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build API / worker image
+        run: docker build -f deploy/api.Dockerfile -t trust-drive-api:ci .
+      - name: Build web image
+        run: docker build -f deploy/web.Dockerfile --build-arg API_INTERNAL_URL=http://api:4000 -t trust-drive-web:ci .
+      - name: Smoke test the API image (migrations present, runs as non-root)
+        run: |
+          docker run --rm trust-drive-api:ci sh -c 'ls apps/api/dist/db/migrations/*.sql | wc -l && id -un'
+
+  # Known vulnerabilities in production dependencies; fails only on critical advisories.
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --prod --audit-level critical

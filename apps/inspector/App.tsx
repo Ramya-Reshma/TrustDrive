@@ -1,13 +1,16 @@
 /**
- * Trust Drive Inspector: Phase 0 shell.
- * Implements phone-OTP login (bearer token in secure storage) and device registration/approval status.
- * Jobs, guided capture and the offline sync queue arrive in Phase 2
- * (docs/architecture/04-inspection-qc-offline.md).
+ * Trust Drive Inspector (Phase 2).
+ * Login → device registration/approval → jobs list → offline-first inspection capture.
+ * See docs/architecture/04-inspection-qc-offline.md.
  */
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { api, ApiError, deviceFingerprint, getToken, setToken } from './src/api';
+import { ActivityIndicator, AppState, Platform, Pressable, RefreshControl, SafeAreaView, ScrollView, Text, TextInput, View } from 'react-native';
+import { InspectionScreen } from './src/InspectionScreen';
+import { api, ApiError, deviceFingerprint, getToken, setDeviceId, setToken } from './src/api';
+import { listJobs, syncCounts, wipe, type JobView } from './src/store';
+import { syncNow, type SyncReport } from './src/sync';
+import { Button, Card, colors, styles, Wordmark } from './src/ui';
 
 interface Me {
   id: string;
@@ -27,11 +30,12 @@ export default function App() {
   const loadMe = useCallback(async () => {
     try {
       if (!(await getToken())) return setMe(null);
-      const res = await api<{ data: Me }>('/me');
-      setMe(res.data);
+      setMe((await api<{ data: Me }>('/me')).data);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) await setToken(null);
-      setMe(null);
+      // Offline with a saved session: stay signed in so work can continue.
+      if (err instanceof ApiError && err.status === 0) setMe({ id: 'offline', phone_masked: '', name: null, is_staff: true });
+      else setMe(null);
     } finally {
       setBooting(false);
     }
@@ -41,23 +45,39 @@ export default function App() {
     void loadMe();
   }, [loadMe]);
 
+  async function logout() {
+    const counts = syncCounts();
+    if (counts.pendingMutations || counts.photosWaiting) {
+      const report = await syncNow();
+      const after = syncCounts();
+      if (!report.ok || after.pendingMutations || after.photosWaiting) {
+        alert('Some work has not uploaded yet. Connect to the internet and sync before signing out.');
+        return;
+      }
+    }
+    try {
+      await api('/auth/logout', { method: 'POST' });
+    } catch {
+      /* already offline or expired */
+    }
+    wipe();
+    await setDeviceId(null);
+    await setToken(null);
+    setMe(null);
+  }
+
   return (
-    <SafeAreaView style={styles.root}>
-      <StatusBar style="auto" />
-      <Text style={styles.brand}>Trust Drive · Inspector</Text>
-      {booting ? <ActivityIndicator style={{ marginTop: 40 }} /> : me ? <Home me={me} onLogout={async () => {
-        try {
-          await api('/auth/logout', { method: 'POST' });
-        } catch {
-          /* offline: still clear locally */
-        }
-        await setToken(null);
-        setMe(null);
-      }} /> : <Login onDone={loadMe} />}
+    <SafeAreaView style={styles.screen}>
+      <StatusBar style="dark" />
+      <View style={{ paddingHorizontal: 16, paddingTop: Platform.OS === 'android' ? 36 : 8, paddingBottom: 8, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+        <Wordmark />
+      </View>
+      {booting ? <ActivityIndicator style={{ marginTop: 40 }} /> : me ? <Home me={me} onLogout={logout} /> : <Login onDone={loadMe} />}
     </SafeAreaView>
   );
 }
 
+// ---------------------------------------------------------------- login
 function Login({ onDone }: { onDone: () => void }) {
   const [phone, setPhone] = useState('');
   const [challenge, setChallenge] = useState<{ challenge_id: string; dev_code?: string } | null>(null);
@@ -69,8 +89,7 @@ function Login({ onDone }: { onDone: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ data: { challenge_id: string; dev_code?: string } }>('/auth/otp/request', { method: 'POST', json: { phone } });
-      setChallenge(res.data);
+      setChallenge((await api<{ data: { challenge_id: string; dev_code?: string } }>('/auth/otp/request', { method: 'POST', json: { phone } })).data);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -83,10 +102,7 @@ function Login({ onDone }: { onDone: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ data: { token: string } }>('/auth/otp/verify', {
-        method: 'POST',
-        json: { challenge_id: challenge.challenge_id, code, client: 'mobile' },
-      });
+      const res = await api<{ data: { token: string } }>('/auth/otp/verify', { method: 'POST', json: { challenge_id: challenge.challenge_id, code, client: 'mobile' } });
       await setToken(res.data.token);
       onDone();
     } catch (e) {
@@ -97,112 +113,141 @@ function Login({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <View style={styles.card}>
-      <Text style={styles.title}>Sign in</Text>
-      {!challenge ? (
-        <>
-          <Text style={styles.label}>Mobile number</Text>
-          <TextInput style={styles.input} keyboardType="phone-pad" value={phone} onChangeText={setPhone} placeholder="98765 43210" />
-          <Button label={busy ? 'Sending…' : 'Send code'} onPress={send} disabled={busy || phone.replace(/\D/g, '').length < 10} />
-        </>
-      ) : (
-        <>
-          <Text style={styles.label}>6-digit code</Text>
-          <TextInput
-            style={styles.input}
-            keyboardType="number-pad"
-            maxLength={6}
-            value={code}
-            onChangeText={(v) => setCode(v.replace(/\D/g, ''))}
-            textContentType="oneTimeCode"
-            autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'}
-          />
-          {challenge.dev_code ? <Text style={styles.info}>Development code: {challenge.dev_code}</Text> : null}
-          <Button label={busy ? 'Checking…' : 'Verify'} onPress={verify} disabled={busy || code.length !== 6} />
-        </>
-      )}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+    <View style={styles.content}>
+      <Card>
+        <Text style={styles.title}>Inspector sign in</Text>
+        {!challenge ? (
+          <>
+            <Text style={styles.label}>Mobile number</Text>
+            <TextInput style={styles.input} keyboardType="phone-pad" value={phone} onChangeText={setPhone} placeholder="98765 43210" />
+            <Button label={busy ? 'Sending…' : 'Send code'} onPress={send} disabled={busy || phone.replace(/\D/g, '').length < 10} />
+          </>
+        ) : (
+          <>
+            <Text style={styles.label}>6-digit code</Text>
+            <TextInput
+              style={styles.input}
+              keyboardType="number-pad"
+              maxLength={6}
+              value={code}
+              onChangeText={(v) => setCode(v.replace(/\D/g, ''))}
+              textContentType="oneTimeCode"
+              autoComplete={Platform.OS === 'android' ? 'sms-otp' : 'one-time-code'}
+            />
+            {challenge.dev_code ? <Text style={styles.info}>Development code: {challenge.dev_code}</Text> : null}
+            <Button label={busy ? 'Checking…' : 'Verify'} onPress={verify} disabled={busy || code.length !== 6} />
+          </>
+        )}
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+      </Card>
     </View>
   );
 }
 
+// ---------------------------------------------------------------- home: device + jobs
 function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const [device, setDevice] = useState<Device | null>(null);
+  const [jobs, setJobs] = useState<JobView[]>(() => listJobs());
+  const [open, setOpen] = useState<JobView | null>(null);
+  const [report, setReport] = useState<SyncReport | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const register = useCallback(async () => {
-    setError(null);
     try {
       const res = await api<{ data: Device }>('/inspector/devices', {
         method: 'POST',
-        json: { device_fingerprint: await deviceFingerprint(), platform: Platform.OS === 'ios' ? 'ios' : 'android', app_version: '0.1.0' },
+        json: { device_fingerprint: await deviceFingerprint(), platform: Platform.OS === 'ios' ? 'ios' : 'android', app_version: '0.2.0' },
       });
+      await setDeviceId(res.data.id);
       setDevice(res.data);
+      return res.data;
     } catch (e) {
-      setError((e as Error).message);
+      if (!(e instanceof ApiError && e.status === 0)) setError((e as Error).message);
+      return null;
     }
   }, []);
 
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    setError(null);
+    const d = device?.status === 'approved' ? device : await register();
+    if (d?.status === 'approved') setReport(await syncNow());
+    setJobs(listJobs());
+    setRefreshing(false);
+  }, [device, register]);
+
   useEffect(() => {
-    if (me.is_staff) void register();
-  }, [me.is_staff, register]);
+    if (me.is_staff) void refresh();
+    // Sync every 30 s while the app is open, and whenever it comes back to the foreground.
+    const timer = setInterval(() => void syncNow().then((r) => (setReport(r), setJobs(listJobs()))), 30_000);
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && void syncNow().then(setReport));
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
+  if (open) {
+    return (
+      <InspectionScreen
+        job={open}
+        onBack={() => {
+          setOpen(null);
+          setJobs(listJobs());
+        }}
+      />
+    );
+  }
+
+  const counts = syncCounts();
   return (
-    <View style={styles.card}>
-      <Text style={styles.title}>Hello{me.name ? `, ${me.name}` : ''}</Text>
-      <Text style={styles.muted}>{me.phone_masked}</Text>
-      {!me.is_staff ? (
-        <Text style={styles.error}>This app is for Trust Drive field staff. Ask your supervisor to add you.</Text>
+    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
+      <Card>
+        <Text style={styles.title}>Hello{me.name ? `, ${me.name}` : ''}</Text>
+        {!me.is_staff ? (
+          <Text style={styles.error}>This app is for Trust Drive field staff. Ask your supervisor to add you.</Text>
+        ) : device?.status === 'pending' ? (
+          <Text style={styles.info}>This phone is waiting for supervisor approval. Pull down to refresh.</Text>
+        ) : device?.status === 'revoked' ? (
+          <Text style={styles.error}>This phone was revoked. Contact your supervisor.</Text>
+        ) : (
+          <Text style={styles.muted}>
+            {counts.pendingMutations || counts.photosWaiting
+              ? `${counts.pendingMutations} change(s) and ${counts.photosWaiting} photo(s) waiting to upload`
+              : 'All work uploaded'}
+            {report ? ` · last sync ${new Date(report.at).toLocaleTimeString()}${report.ok ? '' : ' (offline)'}` : ''}
+          </Text>
+        )}
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+      </Card>
+
+      <Text style={styles.h2}>My jobs</Text>
+      {jobs.length === 0 ? (
+        <Card>
+          <Text style={styles.muted}>No jobs assigned. Pull down to refresh.</Text>
+        </Card>
       ) : (
-        <View style={{ marginTop: 16, gap: 8 }}>
-          <Text style={styles.label}>This device</Text>
-          {device ? (
-            <Text style={device.status === 'approved' ? styles.ok : styles.info}>
-              {device.status === 'approved'
-                ? 'Approved. Inspection jobs will appear here (Phase 2).'
-                : device.status === 'pending'
-                  ? 'Waiting for supervisor approval.'
-                  : 'This device was revoked. Contact your supervisor.'}
-            </Text>
-          ) : (
-            <ActivityIndicator />
-          )}
-          <Button label="Refresh status" onPress={register} />
-        </View>
+        jobs.map((j) => (
+          <Pressable key={j.id} onPress={() => setOpen(j)} accessibilityRole="button">
+            <Card>
+              <View style={[styles.row, { justifyContent: 'space-between' }]}>
+                <Text style={[styles.h2, { fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }]}>{j.registration ?? '—'}</Text>
+                <Text style={{ color: j.inspection?.status === 'reshoot_requested' ? colors.amber : colors.greenDark, fontWeight: '700' }}>
+                  {(j.inspection?.status ?? j.status).replace(/_/g, ' ')}
+                </Text>
+              </View>
+              <Text style={styles.muted}>
+                {new Date(j.scheduled_start).toLocaleString()} · {j.job_number}
+              </Text>
+              <Text>{j.address}</Text>
+              {j.seller_first_name ? <Text style={styles.muted}>Seller: {j.seller_first_name}</Text> : null}
+            </Card>
+          </Pressable>
+        ))
       )}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <View style={{ marginTop: 24 }}>
-        <Button label="Sign out" onPress={onLogout} secondary />
-      </View>
-    </View>
+      <Button label="Sign out" variant="secondary" onPress={onLogout} />
+    </ScrollView>
   );
 }
-
-function Button({ label, onPress, disabled, secondary }: { label: string; onPress: () => void; disabled?: boolean; secondary?: boolean }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      disabled={disabled}
-      style={[styles.button, secondary && styles.buttonSecondary, disabled && { opacity: 0.5 }]}
-    >
-      <Text style={[styles.buttonText, secondary && { color: '#1f6fe5' }]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#f6f8fb', padding: 16 },
-  brand: { fontSize: 18, fontWeight: '700', marginTop: 24, marginBottom: 16, color: '#0f172a' },
-  card: { backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#e2e8f0', gap: 8 },
-  title: { fontSize: 22, fontWeight: '700', color: '#0f172a' },
-  label: { fontSize: 14, fontWeight: '600', color: '#0f172a' },
-  muted: { color: '#64748b' },
-  input: { borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 12, minHeight: 48, fontSize: 16 },
-  button: { backgroundColor: '#1f6fe5', borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
-  buttonSecondary: { backgroundColor: '#eef6ff' },
-  buttonText: { color: '#fff', fontWeight: '600', fontSize: 15 },
-  error: { color: '#b91c1c', marginTop: 8 },
-  info: { color: '#124a9e' },
-  ok: { color: '#047857' },
-});

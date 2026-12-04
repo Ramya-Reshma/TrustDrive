@@ -79,8 +79,8 @@ describe('money', () => {
     expect(formatINR(123456789)).toBe('₹12,34,567.89');
     expect(formatINR(84000000)).toBe('₹8,40,000');
     expect(formatINR(50000)).toBe('₹500');
-    expect(formatLakh(84000000)).toBe('8.40 Lakh');
-    expect(formatLakh(1_50_00_000_00)).toBe('1.50 Crore');
+    expect(formatLakh(84000000)).toBe('₹8.40 Lakh');
+    expect(formatLakh(1_50_00_000_00)).toBe('₹1.50 Crore');
   });
 
   it('computes EMI', () => {

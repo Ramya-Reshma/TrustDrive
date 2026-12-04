@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, Query, Req, Res } from '@nestjs/common';
 import { uploadSlotBody, type UploadSlotBody } from '@trust-drive/contracts';
 import type { Request, Response } from 'express';
-import { createReadStream, existsSync, writeFileSync } from 'node:fs';
+import { closeSync, createReadStream, existsSync, openSync, readSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { APP_CONFIG, type AppConfig } from '../config/env';
 import { AppError, Errors } from '../common/errors';
@@ -70,6 +70,18 @@ export class DevStorageController {
     return { ok: true };
   }
 
+  /** Public bucket (published listing photos): no signature, like a CDN. */
+  @Public()
+  @Get('public/:key')
+  getPublic(@Param('key') key: string, @Res() res: Response) {
+    const s = this.local();
+    const path = s.pathFor('public', key);
+    if (!existsSync(path)) throw Errors.notFound('Object');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('Content-Type', sniffMime(path));
+    createReadStream(path).pipe(res);
+  }
+
   @Public()
   @Get(':key')
   get(@Param('key') key: string, @Query() q: Record<string, string>, @Res() res: Response) {
@@ -80,6 +92,27 @@ export class DevStorageController {
     }
     const path = s.pathFor(bucket, key);
     if (!existsSync(path)) throw Errors.notFound('Object');
+    res.setHeader('Content-Type', sniffMime(path));
     createReadStream(path).pipe(res);
   }
+}
+
+/**
+ * Content type of a stored object from its first bytes (keys carry no extension). R2/S3 return the type
+ * given at upload; without one, browsers refuse to show the image because the API sends `nosniff`.
+ */
+function sniffMime(path: string): string {
+  const fd = openSync(path, 'r');
+  const b = Buffer.alloc(12);
+  try {
+    readSync(fd, b, 0, 12, 0);
+  } finally {
+    closeSync(fd);
+  }
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  if (b.toString('latin1', 0, 5) === '%PDF-') return 'application/pdf';
+  if (b.toString('latin1', 4, 8) === 'ftyp') return 'video/mp4';
+  return 'application/octet-stream';
 }

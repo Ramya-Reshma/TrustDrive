@@ -73,6 +73,71 @@ export class OtpService {
   }
 
   /**
+   * Step-up confirmation for a sensitive action (e.g. `offer.accept:<id>`): a fresh OTP to the
+   * signed-in user's own phone, bound to that user and that action. docs/architecture/06-security.md §5.
+   */
+  async requestAction(userId: string, action: string, meta: RequestMeta): Promise<OtpRequestResult> {
+    const user = await this.db.selectFrom('identity.users').select('phone_e164').where('id', '=', userId).executeTakeFirstOrThrow();
+    // Own cooldown and hourly cap, separate from login codes (a seller who just signed in can confirm straight away).
+    const recent = await this.db
+      .selectFrom('identity.otp_challenges')
+      .select('created_at')
+      .where('user_id', '=', userId)
+      .where('purpose', '=', 'confirm_action')
+      .where('created_at', '>', new Date(Date.now() - 3600_000))
+      .orderBy('created_at', 'desc')
+      .execute();
+    if (recent[0]) {
+      const since = (Date.now() - recent[0].created_at.getTime()) / 1000;
+      if (since < OTP_RULES.resendCooldownSeconds) throw Errors.rateLimited(Math.ceil(OTP_RULES.resendCooldownSeconds - since));
+    }
+    if (recent.length >= OTP_RULES.maxPerPhonePerHour) throw Errors.rateLimited(3600);
+    const id = randomUUID();
+    const code = generateOtp();
+    const expiresAt = new Date(Date.now() + OTP_RULES.ttlSeconds * 1000);
+    await this.db
+      .insertInto('identity.otp_challenges')
+      .values({
+        id,
+        phone_e164: user.phone_e164,
+        purpose: 'confirm_action',
+        user_id: userId,
+        action,
+        code_hash: this.hash(id, code),
+        ip: meta.ip,
+        expires_at: expiresAt,
+        max_attempts: OTP_RULES.maxAttempts,
+      })
+      .execute();
+    await this.sms.sendOtp(user.phone_e164, code);
+    return {
+      challenge_id: id,
+      expires_at: expiresAt.toISOString(),
+      resend_after_seconds: OTP_RULES.resendCooldownSeconds,
+      ...(this.cfg.otpDevEcho ? { dev_code: code } : {}),
+    };
+  }
+
+  /** Consumes a step-up code. Throws unless it belongs to this user and exactly this action. */
+  async verifyAction(userId: string, action: string, challengeId: string, code: string): Promise<void> {
+    const outcome = await this.db.transaction().execute(async (trx) => {
+      const ch = await trx.selectFrom('identity.otp_challenges').selectAll().where('id', '=', challengeId).forUpdate().executeTakeFirst();
+      if (!ch || ch.purpose !== 'confirm_action' || ch.user_id !== userId || ch.action !== action || ch.consumed_at) {
+        return new AppError('OTP_INVALID', 422, 'This confirmation code is not valid. Request a new one.');
+      }
+      if (ch.expires_at.getTime() <= Date.now()) return new AppError('OTP_EXPIRED', 422, 'This code has expired. Request a new one.');
+      if (ch.attempts >= ch.max_attempts) return new AppError('OTP_TOO_MANY_ATTEMPTS', 429, 'Too many wrong attempts. Request a new code.');
+      if (!safeEqualHex(ch.code_hash, this.hash(ch.id, code))) {
+        await trx.updateTable('identity.otp_challenges').set({ attempts: ch.attempts + 1 }).where('id', '=', ch.id).execute();
+        return new AppError('OTP_INVALID', 422, 'Incorrect code', { attempts_left: ch.max_attempts - ch.attempts - 1 });
+      }
+      await trx.updateTable('identity.otp_challenges').set({ consumed_at: sql`now()` }).where('id', '=', ch.id).execute();
+      return null;
+    });
+    if (outcome) throw outcome;
+  }
+
+  /**
    * Verifies the code and creates a session. Failed attempts are committed before the error is
    * thrown, so the attempt counter cannot be bypassed by rollback.
    */
@@ -90,7 +155,7 @@ export class OtpService {
         .where('id', '=', args.challengeId)
         .forUpdate()
         .executeTakeFirst();
-      if (!ch || ch.consumed_at) return { error: new AppError('OTP_INVALID', 422, 'This code is not valid. Request a new one.') };
+      if (!ch || ch.consumed_at || ch.purpose !== 'login') return { error: new AppError('OTP_INVALID', 422, 'This code is not valid. Request a new one.') };
       if (ch.expires_at.getTime() <= Date.now()) return { error: new AppError('OTP_EXPIRED', 422, 'This code has expired. Request a new one.') };
       if (ch.attempts >= ch.max_attempts) {
         return { error: new AppError('OTP_TOO_MANY_ATTEMPTS', 429, 'Too many wrong attempts. Request a new code.') };

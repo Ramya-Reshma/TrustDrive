@@ -3,13 +3,24 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { sql } from 'kysely';
 import { AcquisitionModule } from './acquisition/acquisition.module';
 import { CatalogModule } from './catalog/catalog.module';
+import { AuctionModule } from './auction/auction.module';
+import { CommerceModule } from './commerce/commerce.module';
+import { DealerModule } from './dealer/dealer.module';
 import { AllExceptionsFilter } from './common/http-exception.filter';
 import { Public, RequestIdMiddleware } from './common/request-context';
 import { DB, type Db } from './db/database';
 import { AuthGuard } from './identity/auth.guard';
+import { FinanceModule } from './finance/finance.module';
 import { IdentityModule } from './identity/identity.module';
+import { InventoryModule } from './inventory/inventory.module';
+import { InspectionModule } from './inspection/inspection.module';
+import { ListingModule } from './listing/listing.module';
+import { MarketplaceModule } from './marketplace/marketplace.module';
+import { ReportsModule } from './reports/reports.module';
+import { SystemModule } from './platform/system.module';
 import { MediaModule } from './media/media.module';
 import { NotifyModule } from './notify/notify.module';
+import { NotificationCenterModule } from './notify/center.module';
 import { OpsModule } from './ops/ops.module';
 import { IdempotencyInterceptor } from './platform/idempotency.interceptor';
 import { PlatformModule } from './platform/platform.module';
@@ -34,7 +45,27 @@ export class HealthController {
 }
 
 @Module({
-  imports: [PlatformModule, IdentityModule, NotifyModule, MediaModule, OpsModule, CatalogModule, VehicleModule, AcquisitionModule],
+  imports: [
+    PlatformModule,
+    IdentityModule,
+    NotifyModule,
+    NotificationCenterModule,
+    MediaModule,
+    OpsModule,
+    FinanceModule,
+    CatalogModule,
+    VehicleModule,
+    AcquisitionModule,
+    InspectionModule,
+    InventoryModule,
+    ListingModule,
+    CommerceModule,
+    DealerModule,
+    AuctionModule,
+    MarketplaceModule,
+    ReportsModule,
+    SystemModule,
+  ],
   controllers: [HealthController],
   providers: [
     { provide: APP_GUARD, useExisting: AuthGuard },

@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { Agent } from 'node:http';
 import * as OTPAuth from 'otpauth';
 import pg from 'pg';
 import request from 'supertest';
@@ -12,11 +13,33 @@ export interface TestApp {
   close: () => Promise<void>;
 }
 
+const VERBS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head']);
+
 export async function bootApp(): Promise<TestApp> {
-  const app = await createApp({ logger: false });
-  await app.init();
-  const http = request(app.getHttpServer());
-  return { app, http, db: app.get<Db>(DB), close: () => app.close() };
+  // Set TD_TEST_LOGS=1 to see server logs (e.g. stack traces behind a 500) while debugging a test.
+  const app = await createApp(process.env.TD_TEST_LOGS ? {} : { logger: false });
+  // Listen once and reuse connections. supertest's default (a new listener and socket per request)
+  // exhausts Windows' ephemeral ports once the suite makes a few thousand requests (EADDRINUSE).
+  await app.listen(0, '127.0.0.1');
+  const address = app.getHttpServer().address() as { port: number };
+  const keepAlive = new Agent({ keepAlive: true, maxSockets: 32 });
+  const base = request(`http://127.0.0.1:${address.port}`);
+  const http = new Proxy(base, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver) as unknown;
+      if (typeof value !== 'function' || !VERBS.has(String(prop))) return value;
+      return (url: string) => (value as (u: string) => request.Test).call(target, url).agent(keepAlive);
+    },
+  });
+  return {
+    app,
+    http,
+    db: app.get<Db>(DB),
+    close: async () => {
+      keepAlive.destroy();
+      await app.close();
+    },
+  };
 }
 
 const usedPhones = new Set<string>();

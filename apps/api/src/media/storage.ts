@@ -1,7 +1,7 @@
-import { HeadObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { CopyObjectCommand, HeadObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs';
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import type { AppConfig } from '../config/env';
 
@@ -19,6 +19,12 @@ export interface Storage {
   presignDownload(bucket: Bucket, key: string, ttlSeconds: number): Promise<string>;
   /** Size and (when the backend can provide it) SHA-256 of a stored object, or null if absent. */
   stat(bucket: Bucket, key: string): Promise<{ bytes: number; sha256Hex: string | null } | null>;
+  /** Server-side copy (used to publish approved photos from the private to the public bucket). */
+  copy(from: { bucket: Bucket; key: string }, to: { bucket: Bucket; key: string }): Promise<void>;
+  /** Permanent URL of an object in the public bucket (CDN in production). */
+  publicUrl(key: string): string;
+  /** Whole object (used for image hashing of inspection photos; files are a few MB). */
+  read(bucket: Bucket, key: string): Promise<Buffer | null>;
 }
 export const STORAGE = Symbol('STORAGE');
 
@@ -29,8 +35,19 @@ export class LocalStorage implements Storage {
     rootDir: string,
     private readonly baseUrl: string,
     private readonly secret: string,
+    private readonly publicBase?: string,
   ) {
     this.root = resolve(rootDir);
+  }
+
+  async copy(from: { bucket: Bucket; key: string }, to: { bucket: Bucket; key: string }) {
+    const target = this.pathFor(to.bucket, to.key);
+    this.ensureDir(target);
+    copyFileSync(this.pathFor(from.bucket, from.key), target);
+  }
+
+  publicUrl(key: string): string {
+    return this.publicBase ? `${this.publicBase.replace(/\/$/, '')}/${key}` : `${this.baseUrl}/v1/dev-storage/public/${encodeURIComponent(key)}`;
   }
 
   pathFor(bucket: Bucket, key: string): string {
@@ -75,6 +92,11 @@ export class LocalStorage implements Storage {
     return { bytes: statSync(p).size, sha256Hex: hash.digest('hex') };
   }
 
+  async read(bucket: Bucket, key: string) {
+    const p = this.pathFor(bucket, key);
+    return existsSync(p) ? readFileSync(p) : null;
+  }
+
   ensureDir(p: string) {
     mkdirSync(dirname(p), { recursive: true });
   }
@@ -112,6 +134,24 @@ export class S3Storage implements Storage {
   async presignDownload(bucket: Bucket, key: string, ttlSeconds: number) {
     return getSignedUrl(this.client, new GetObjectCommand({ Bucket: this.bucketName(bucket), Key: key }), { expiresIn: ttlSeconds });
   }
+  async copy(from: { bucket: Bucket; key: string }, to: { bucket: Bucket; key: string }) {
+    await this.client.send(
+      new CopyObjectCommand({ Bucket: this.bucketName(to.bucket), Key: to.key, CopySource: `${this.bucketName(from.bucket)}/${encodeURIComponent(from.key)}` }),
+    );
+  }
+  publicUrl(key: string): string {
+    if (!this.cfg.PUBLIC_MEDIA_BASE_URL) throw new Error('PUBLIC_MEDIA_BASE_URL is required with STORAGE_DRIVER=s3');
+    return `${this.cfg.PUBLIC_MEDIA_BASE_URL.replace(/\/$/, '')}/${key}`;
+  }
+  async read(bucket: Bucket, key: string) {
+    try {
+      const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucketName(bucket), Key: key }));
+      return res.Body ? Buffer.from(await res.Body.transformToByteArray()) : null;
+    } catch (err) {
+      if ((err as { name?: string }).name === 'NoSuchKey') return null;
+      throw err;
+    }
+  }
   async stat(bucket: Bucket, key: string) {
     try {
       const head = await this.client.send(new HeadObjectCommand({ Bucket: this.bucketName(bucket), Key: key, ChecksumMode: 'ENABLED' }));
@@ -126,5 +166,5 @@ export class S3Storage implements Storage {
 
 export function createStorage(cfg: AppConfig): Storage {
   if (cfg.STORAGE_DRIVER === 's3') return new S3Storage(cfg);
-  return new LocalStorage(cfg.STORAGE_LOCAL_DIR, cfg.PUBLIC_API_BASE_URL, cfg.STORAGE_SIGNING_SECRET);
+  return new LocalStorage(cfg.STORAGE_LOCAL_DIR, cfg.PUBLIC_API_BASE_URL, cfg.STORAGE_SIGNING_SECRET, cfg.PUBLIC_MEDIA_BASE_URL);
 }

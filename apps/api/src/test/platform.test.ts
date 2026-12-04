@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { bootApp, login, loginStaff, randomPhone, randomRegistration, type TestApp } from './helpers';
+import { PGBOSS_CRON_QUEUE, QUEUES } from '../jobs/queues';
+import { bootApp, login, loginStaff, migratorQuery, randomPhone, randomRegistration, type TestApp } from './helpers';
 
 describe('platform: append-only data, media uploads, health, catalog', () => {
   let t: TestApp;
@@ -10,6 +11,14 @@ describe('platform: append-only data, media uploads, health, catalog', () => {
   });
   afterAll(async () => {
     await t.close();
+  });
+
+  it('scheduled jobs can run: every queue and the pg-boss internal cron queue are installed by the migrator', async () => {
+    // The worker's role cannot create tables; pg-boss swallows that error, so a missing cron queue means
+    // scheduled jobs silently never run.
+    const rows = await migratorQuery<{ name: string }>(`select name from pgboss.queue`);
+    const names = rows.map((r) => r.name);
+    for (const q of [...QUEUES, PGBOSS_CRON_QUEUE]) expect(names).toContain(q);
   });
 
   it('health endpoints respond without auth', async () => {

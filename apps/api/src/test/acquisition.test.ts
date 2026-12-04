@@ -206,7 +206,10 @@ describe('acquisition: seller intake and ops case handling', () => {
     // Simulate re-delivery of the same event.
     await migratorQuery(`update platform.outbox_events set dispatched_at = null where aggregate_id = $1`, [c.body.data.case_id]);
     await outbox.dispatchBatch(t.db);
-    await notify.deliverQueued(100);
+    // Drain the whole queue (as the worker does): other test files leave queued notifications behind.
+    while ((await notify.deliverQueued(100)) > 0) {
+      /* drain */
+    }
     const notes = await migratorQuery<{ status: string; template_code: string }>(
       `select status, template_code from notify.notifications where dedupe_key = $1`,
       [`case.created:${c.body.data.case_id}:seller`],

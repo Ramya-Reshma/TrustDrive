@@ -78,6 +78,8 @@ export interface OtpChallengesTable {
   id: Generated<string>;
   phone_e164: string;
   purpose: 'login' | 'confirm_action';
+  user_id: string | null;
+  action: string | null;
   code_hash: string;
   attempts: Generated<number>;
   max_attempts: Generated<number>;
@@ -133,6 +135,7 @@ export interface PartiesTable {
   type: 'person' | 'organisation';
   display_name: string | null;
   user_id: string | null;
+  organisation_id: Generated<string | null>;
   kyc_status: Generated<'none' | 'pending' | 'verified' | 'rejected'>;
   created_at: Generated<Date>;
 }
@@ -177,6 +180,8 @@ export interface MediaObjectsTable {
   status: Generated<'pending' | 'uploaded' | 'processed' | 'quarantined' | 'deleted'>;
   created_at: Generated<Date>;
   uploaded_at: TimestampNullable;
+  phash: string | null;
+  phash_status: 'done' | 'not_an_image' | null;
   version: Generated<number>;
 }
 
@@ -192,7 +197,7 @@ export interface NotificationsTable {
   id: Generated<string>;
   dedupe_key: string | null;
   template_code: string;
-  channel: 'sms' | 'whatsapp' | 'push' | 'email';
+  channel: 'sms' | 'whatsapp' | 'push' | 'email' | 'in_app';
   recipient_user_id: string | null;
   to_address: string;
   payload: Json;
@@ -202,6 +207,11 @@ export interface NotificationsTable {
   last_error: string | null;
   created_at: Generated<Date>;
   sent_at: TimestampNullable;
+  category: string | null;
+  title: string | null;
+  body: string | null;
+  link: string | null;
+  read_at: TimestampNullable;
 }
 
 export interface OpsTasksTable {
@@ -311,7 +321,1013 @@ export interface CaseSubmissionsTable {
   submitted_at: Generated<Date>;
 }
 
+// ---------------------------------------------------------------- inspection (0007)
+export interface ChecklistTemplatesTable {
+  id: Generated<string>;
+  code: string;
+  version: number;
+  status: Generated<'draft' | 'published' | 'retired'>;
+  created_at: Generated<Date>;
+}
+export interface ChecklistSectionsTable {
+  id: Generated<string>;
+  template_id: string;
+  code: string;
+  label: string;
+  weight: ColumnType<number, number | undefined, number>;
+  position: number;
+}
+export interface ChecklistItemsTable {
+  id: Generated<string>;
+  template_id: string;
+  section_id: string;
+  code: string;
+  label: string;
+  input_type: 'condition' | 'flag' | 'number' | 'text';
+  required: Generated<boolean>;
+  weight: ColumnType<number, number | undefined, number>;
+  red_flag: Generated<boolean>;
+  requires_photo_on: Generated<string[]>;
+  position: number;
+}
+export interface ShotRequirementsTable {
+  id: Generated<string>;
+  template_id: string;
+  code: string;
+  label: string;
+  required: Generated<boolean>;
+  position: number;
+}
+export interface InspectionJobsTable {
+  id: Generated<string>;
+  job_number: string;
+  purpose: 'evaluation' | 'certification' | 'pickup_check' | 'reinspection';
+  vehicle_id: string;
+  case_id: string | null;
+  inventory_unit_id: Generated<string | null>;
+  city_id: string;
+  template_code: Generated<string>;
+  address: string;
+  scheduled_start: Timestamp;
+  scheduled_end: Timestamp;
+  assignee_id: string | null;
+  status: Generated<string>;
+  lock_device_id: string | null;
+  lock_expires_at: TimestampNullable;
+  cancel_reason: string | null;
+  created_by: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface InspectionsTable {
+  id: string;
+  job_id: string;
+  template_id: string;
+  inspector_id: string;
+  device_id: string;
+  status: Generated<string>;
+  started_at: Timestamp;
+  received_at: Generated<Date>;
+  device_submitted_at: TimestampNullable;
+  submitted_at: TimestampNullable;
+  checkin_at: TimestampNullable;
+  checkin_lat: number | null;
+  checkin_lng: number | null;
+  checkin_accuracy_m: number | null;
+  registration_seen: string | null;
+  vin_entered: string | null;
+  odometer_km: number | null;
+  test_drive_skipped_reason: string | null;
+  notes: string | null;
+  flags: Generated<string[]>;
+  qc_lease_user_id: string | null;
+  qc_lease_expires_at: TimestampNullable;
+  integrity_checked_at: TimestampNullable;
+  version: Generated<number>;
+}
+export interface IntegrityFlagsTable {
+  id: Generated<string>;
+  inspection_id: string;
+  code: string;
+  subject: Generated<string>;
+  severity: 'critical' | 'warning' | 'info';
+  message: string;
+  detail: Json;
+  status: Generated<'open' | 'cleared' | 'resolved'>;
+  cleared_by: string | null;
+  cleared_reason: string | null;
+  cleared_at: TimestampNullable;
+  first_seen_at: Generated<Date>;
+  last_seen_at: Generated<Date>;
+}
+export interface InspectionAnswersTable {
+  id: string;
+  inspection_id: string;
+  item_id: string;
+  severity: 'ok' | 'minor' | 'major' | 'na' | null;
+  value: Json | null;
+  note: string | null;
+  device_updated_at: Timestamp;
+  updated_at: Generated<Date>;
+}
+export interface DamageMarksTable {
+  id: string;
+  inspection_id: string;
+  panel_code: string;
+  x: number | null;
+  y: number | null;
+  damage_type: string;
+  severity: number;
+  repair_estimate_paise: number | null;
+  note: string | null;
+  deleted: Generated<boolean>;
+  device_updated_at: Timestamp;
+}
+export interface TyreReadingsTable {
+  inspection_id: string;
+  position: 'fl' | 'fr' | 'rl' | 'rr' | 'spare';
+  tread_mm: ColumnType<number, number, number>;
+  brand: string | null;
+  dot_week_year: string | null;
+  condition: string | null;
+}
+export interface ObdCodesTable {
+  id: string;
+  inspection_id: string;
+  code: string;
+  description: string | null;
+  status: Generated<'stored' | 'pending' | 'permanent'>;
+}
+export interface InspectionMediaTable {
+  id: Generated<string>;
+  inspection_id: string;
+  media_id: string;
+  shot_code: string | null;
+  item_code: string | null;
+  damage_mark_id: string | null;
+  captured_at: Timestamp;
+  lat: number | null;
+  lng: number | null;
+  created_at: Generated<Date>;
+}
+export interface QcReviewsTable {
+  id: Generated<string>;
+  inspection_id: string;
+  reviewer_id: string;
+  outcome: 'approved' | 'reshoot' | 'rejected';
+  notes: string | null;
+  created_at: Generated<Date>;
+}
+export interface QcFindingsTable {
+  id: Generated<string>;
+  qc_review_id: string;
+  inspection_id: string;
+  target_type: 'shot' | 'item' | 'damage';
+  target_ref: string;
+  finding: 'reshoot' | 'adjust';
+  reason_code: string;
+  original_value: Json | null;
+  adjusted_value: Json | null;
+  resolved_at: TimestampNullable;
+}
+export interface InspectionReportsTable {
+  id: Generated<string>;
+  vehicle_id: string;
+  inspection_id: string;
+  job_id: string;
+  case_id: string | null;
+  version: number;
+  overall_score: ColumnType<number, number, number>;
+  section_scores: Json;
+  red_flags: Generated<string[]>;
+  retail_eligible: boolean;
+  public_payload: Json;
+  internal_payload: Json;
+  generated_at: Generated<Date>;
+  superseded_by: string | null;
+}
+export interface InspectionQuarantineTable {
+  id: Generated<string>;
+  job_id: string | null;
+  inspection_id: string | null;
+  user_id: string;
+  device_id: string | null;
+  mutation: Json;
+  reason: string;
+  created_at: Generated<Date>;
+  resolved_by: string | null;
+  resolution: string | null;
+  resolved_at: TimestampNullable;
+}
+
+// ---------------------------------------------------------------- phase 3 (0008)
+export interface VehicleDocumentsTable {
+  id: Generated<string>;
+  vehicle_id: string;
+  type: 'rc' | 'insurance' | 'puc' | 'noc' | 'form29' | 'form30' | 'service_record' | 'invoice' | 'other';
+  media_id: string;
+  doc_version: Generated<number>;
+  valid_from: TimestampNullable;
+  valid_to: TimestampNullable;
+  verification_status: Generated<'pending' | 'verified' | 'rejected'>;
+  verified_by: string | null;
+  verified_at: TimestampNullable;
+  created_at: Generated<Date>;
+}
+export interface RtoTransfersTable {
+  id: Generated<string>;
+  transfer_number: string;
+  vehicle_id: string;
+  ownership_id: string;
+  from_party_id: string;
+  to_party_id: string;
+  source_type: string;
+  source_id: string;
+  responsible: 'trust_drive' | 'dealer' | 'buyer';
+  hypothecated: Generated<boolean>;
+  status: Generated<'documents_pending' | 'submitted' | 'approved' | 'rejected' | 'cancelled'>;
+  rto_office: string | null;
+  application_number: string | null;
+  fees_paise: number | null;
+  submitted_at: TimestampNullable;
+  submitted_by: string | null;
+  new_rc_number: string | null;
+  rc_issued_on: ColumnType<Date | string | null, string | null | undefined, string | null>;
+  rc_media_id: string | null;
+  approved_at: TimestampNullable;
+  approved_by: string | null;
+  rejection_reason: string | null;
+  cancel_reason: string | null;
+  due_at: Timestamp;
+  last_reminder_at: TimestampNullable;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface RtoTransferDocumentsTable {
+  id: Generated<string>;
+  transfer_id: string;
+  doc_type: string;
+  media_id: string;
+  status: Generated<'uploaded' | 'verified' | 'rejected'>;
+  note: string | null;
+  uploaded_by: string;
+  verified_by: string | null;
+  verified_at: TimestampNullable;
+  created_at: Generated<Date>;
+}
+export interface RegistrationLookupsTable {
+  id: Generated<string>;
+  vehicle_id: string;
+  registration: string;
+  provider: string;
+  trigger: 'seller_intake' | 'staff';
+  requested_by: string | null;
+  found: boolean;
+  record: Json;
+  flags: Json;
+  blocking: Generated<boolean>;
+  accepted_by: string | null;
+  accepted_reason: string | null;
+  accepted_at: TimestampNullable;
+  created_at: Generated<Date>;
+}
+export interface AddonProductsTable {
+  id: Generated<string>;
+  code: string;
+  kind: string;
+  name: string;
+  description: string;
+  price_paise: number;
+  cost_paise: Generated<number>;
+  provider_name: string;
+  term_months: number;
+  max_vehicle_age_years: number | null;
+  max_km: number | null;
+  active: Generated<boolean>;
+  updated_by: string | null;
+  updated_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface SaleOrderItemsTable {
+  id: Generated<string>;
+  sale_order_id: string;
+  addon_id: string;
+  kind: string;
+  name: string;
+  price_paise: number;
+  cost_paise: Generated<number>;
+  provider_name: string;
+  term_months: number;
+  status: Generated<'active' | 'removed'>;
+  certificate_number: string | null;
+  starts_on: ColumnType<Date | string | null, string | null | undefined, string | null>;
+  ends_on: ColumnType<Date | string | null, string | null | undefined, string | null>;
+  added_by: string;
+  removed_by: string | null;
+  created_at: Generated<Date>;
+  removed_at: TimestampNullable;
+}
+export interface SavedSearchesTable {
+  id: Generated<string>;
+  user_id: string;
+  name: string;
+  filters: Json;
+  alert: Generated<boolean>;
+  created_at: Generated<Date>;
+  deleted_at: TimestampNullable;
+}
+export interface SystemSettingsTable {
+  key: string;
+  version: number;
+  value: Json;
+  changed_by: string | null;
+  changed_at: Generated<Date>;
+}
+export interface VehicleOwnershipsTable {
+  id: Generated<string>;
+  vehicle_id: string;
+  owner_party_id: string;
+  owner_serial: number | null;
+  period: string; // tstzrange literal
+  source: 'manual' | 'registration_lookup' | 'purchase_order' | 'sale_order' | 'auction_result';
+  source_id: string | null;
+  rto_transfer_status: Generated<'not_required' | 'pending' | 'done'>;
+  created_at: Generated<Date>;
+}
+export interface ValuationsTable {
+  id: Generated<string>;
+  case_id: string;
+  vehicle_id: string;
+  inspection_report_id: string | null;
+  model_version: string;
+  source: 'model' | 'manual';
+  inputs: Json;
+  retail_estimate_paise: number;
+  refurb_estimate_paise: number;
+  holding_cost_paise: number;
+  target_margin_bps: number;
+  max_purchase_paise: number;
+  notes: string | null;
+  created_by: string;
+  created_at: Generated<Date>;
+}
+export interface RoutingRuleSetsTable {
+  id: Generated<string>;
+  version: number;
+  rules: Json;
+  active: Generated<boolean>;
+  created_at: Generated<Date>;
+}
+export interface RoutingEvaluationsTable {
+  id: Generated<string>;
+  case_id: string;
+  valuation_id: string;
+  rule_set_id: string;
+  results: Json;
+  recommended_route: string | null;
+  created_at: Generated<Date>;
+}
+export interface RouteDecisionsTable {
+  id: Generated<string>;
+  case_id: string;
+  route: 'direct_purchase' | 'dealer_auction' | 'owner_listing' | 'trade_listing';
+  routing_evaluation_id: string;
+  overridden: Generated<boolean>;
+  reason: string | null;
+  decided_by: string;
+  decided_at: Generated<Date>;
+  status: Generated<'active' | 'succeeded' | 'failed' | 'withdrawn'>;
+  ended_reason: string | null;
+  ended_at: TimestampNullable;
+}
+export interface PurchaseOffersTable {
+  id: Generated<string>;
+  offer_number: string;
+  case_id: string;
+  route_decision_id: string;
+  valuation_id: string;
+  amount_paise: number;
+  valid_until: Timestamp;
+  terms_version: Generated<string>;
+  conditions: Json;
+  status: Generated<string>;
+  supersedes_offer_id: string | null;
+  seller_counter_paise: number | null;
+  created_by: string;
+  approved_by: string | null;
+  approved_at: TimestampNullable;
+  sent_at: TimestampNullable;
+  responded_at: TimestampNullable;
+  response_meta: Json | null;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface PurchaseOrdersTable {
+  id: Generated<string>;
+  po_number: string;
+  case_id: string;
+  offer_id: string;
+  vehicle_id: string;
+  seller_party_id: string;
+  agreed_price_paise: number;
+  loan_payoff_paise: Generated<number>;
+  lender_name: string | null;
+  status: Generated<string>;
+  handover_km: number | null;
+  hub_id: string | null;
+  completed_at: TimestampNullable;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface PoDocumentChecklistTable {
+  po_id: string;
+  doc_type: 'rc' | 'insurance' | 'seller_id' | 'form29' | 'form30' | 'noc';
+  required: Generated<boolean>;
+  vehicle_document_id: string | null;
+  status: Generated<'missing' | 'uploaded' | 'verified' | 'rejected'>;
+  verified_by: string | null;
+  verified_at: TimestampNullable;
+  note: string | null;
+}
+export interface InventoryUnitsTable {
+  id: Generated<string>;
+  unit_number: string;
+  vehicle_id: string;
+  purchase_order_id: string | null;
+  hub_id: string;
+  status: Generated<string>;
+  acquired_at: Generated<Date>;
+  ready_at: TimestampNullable;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface LedgerAccountsTable {
+  code: string;
+  name: string;
+  type: 'asset' | 'liability' | 'equity' | 'income' | 'expense';
+  normal_side: 'debit' | 'credit';
+  active: Generated<boolean>;
+}
+export interface JournalEntriesTable {
+  id: Generated<string>;
+  entry_number: string;
+  fiscal_date: Generated<Date>;
+  entry_type: string;
+  source_type: string;
+  source_id: string;
+  description: string;
+  reverses_entry_id: string | null;
+  posted_by: string | null;
+  posted_at: Generated<Date>;
+  idempotency_key: string;
+}
+export interface JournalLinesTable {
+  id: Generated<string>;
+  entry_id: string;
+  account_code: string;
+  debit_paise: Generated<number>;
+  credit_paise: Generated<number>;
+  vehicle_id: string | null;
+  case_id: string | null;
+  route: string | null;
+  party_id: string | null;
+  inventory_unit_id: string | null;
+  memo: string | null;
+}
+export interface ExpensesTable {
+  id: Generated<string>;
+  expense_number: string;
+  category: 'inspection' | 'refurb' | 'logistics' | 'rto' | 'marketing' | 'other';
+  vehicle_id: string | null;
+  inventory_unit_id: string | null;
+  vendor_name: string;
+  description: string;
+  amount_paise: number;
+  invoice_media_id: string | null;
+  status: Generated<'submitted' | 'approved' | 'rejected'>;
+  created_by: string;
+  approved_by: string | null;
+  approved_at: TimestampNullable;
+  rejected_reason: string | null;
+  journal_entry_id: string | null;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface PayoutsTable {
+  id: Generated<string>;
+  payout_number: string;
+  purpose: 'seller_payment' | 'loan_payoff' | 'vendor';
+  purchase_order_id: string | null;
+  expense_id: string | null;
+  payee_party_id: string | null;
+  payee_name: string;
+  amount_paise: number;
+  status: Generated<'pending_approval' | 'approved' | 'processing' | 'paid' | 'failed' | 'reversed' | 'cancelled'>;
+  method: Generated<string>;
+  utr: string | null;
+  created_by: string | null;
+  approved_by: string | null;
+  approved_at: TimestampNullable;
+  paid_by: string | null;
+  paid_at: TimestampNullable;
+  journal_entry_id: string | null;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+  bank_account_id: string | null;
+  provider: string | null;
+  provider_payout_id: string | null;
+  attempts: Generated<number>;
+  failure_reason: string | null;
+  sent_by: string | null;
+  sent_at: TimestampNullable;
+  reversed_at: TimestampNullable;
+  fees_paise: number | null;
+}
+export interface BankAccountsTable {
+  id: Generated<string>;
+  party_id: string | null;
+  holder_name: string;
+  ifsc: string;
+  account_enc: string;
+  account_last4: string;
+  fingerprint: string;
+  status: Generated<'pending' | 'verified' | 'name_mismatch' | 'failed' | 'disabled'>;
+  registered_name: string | null;
+  name_score: number | null;
+  failure_reason: string | null;
+  verified_at: TimestampNullable;
+  provider_contact_id: string | null;
+  provider_fund_account_id: string | null;
+  provider_validation_id: string | null;
+  added_via: 'self' | 'staff';
+  added_by: string;
+  override_by: string | null;
+  override_reason: string | null;
+  created_at: Generated<Date>;
+  disabled_at: TimestampNullable;
+  version: Generated<number>;
+}
+export interface PayoutAttemptsTable {
+  id: Generated<string>;
+  payout_id: string;
+  attempt: number;
+  idempotency_key: string;
+  provider: string;
+  provider_payout_id: string | null;
+  status: string;
+  detail: Json;
+  created_by: string | null;
+  created_at: Generated<Date>;
+}
+
+// ---------------------------------------------------------------- phase 4 (0009)
+export interface VehicleChannelLocksTable {
+  id: Generated<string>;
+  vehicle_id: string;
+  holder_type: 'listing' | 'auction';
+  holder_id: string;
+  acquired_at: Generated<Date>;
+  released_at: TimestampNullable;
+}
+export interface ListingsTable {
+  id: Generated<string>;
+  listing_number: string;
+  vehicle_id: string;
+  channel: Generated<'retail' | 'owner' | 'trade'>;
+  inventory_unit_id: string | null;
+  inspection_report_id: string;
+  city_id: string;
+  hub_id: string | null;
+  slug: string;
+  title: string;
+  highlights: Generated<string[]>;
+  status: Generated<string>;
+  plates_checked_by: string | null;
+  audience: Generated<'public' | 'dealers'>;
+  seller_party_id: string | null;
+  case_id: string | null;
+  expires_at: TimestampNullable;
+  published_at: TimestampNullable;
+  ended_at: TimestampNullable;
+  end_reason: string | null;
+  created_by: string;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface ListingPricesTable {
+  id: Generated<string>;
+  listing_id: string;
+  price_paise: number;
+  effective_from: Generated<Date>;
+  set_by: string;
+  reason: string | null;
+}
+export interface ListingMediaTable {
+  listing_id: string;
+  source_media_id: string;
+  public_key: string;
+  label: string | null;
+  position: number;
+}
+export interface WishlistsTable {
+  user_id: string;
+  listing_id: string;
+  created_at: Generated<Date>;
+  price_alert: Generated<boolean>;
+}
+export interface EnquiriesTable {
+  id: Generated<string>;
+  listing_id: string;
+  user_id: string;
+  message: string;
+  status: Generated<'open' | 'closed'>;
+  created_at: Generated<Date>;
+}
+export interface TestDrivesTable {
+  id: Generated<string>;
+  listing_id: string;
+  vehicle_id: string;
+  customer_user_id: string;
+  type: Generated<'hub' | 'home'>;
+  hub_id: string | null;
+  slot: string; // tstzrange
+  status: Generated<string>;
+  cancel_reason: string | null;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface ReservationsTable {
+  id: Generated<string>;
+  reservation_number: string;
+  listing_id: string;
+  vehicle_id: string;
+  customer_user_id: string;
+  price_snapshot_paise: number;
+  listing_price_id: string;
+  deposit_paise: number;
+  hold_expires_at: Timestamp;
+  status: Generated<string>;
+  cancel_reason: string | null;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface SaleOrdersTable {
+  id: Generated<string>;
+  so_number: string;
+  listing_id: string;
+  reservation_id: string | null;
+  vehicle_id: string;
+  inventory_unit_id: string;
+  buyer_user_id: string;
+  buyer_party_id: string;
+  agreed_price_paise: number;
+  status: Generated<string>;
+  delivered_at: TimestampNullable;
+  delivery_km: number | null;
+  created_by: string;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+  addons_paise: Generated<number>;
+}
+export interface PaymentsTable {
+  id: Generated<string>;
+  payment_number: string;
+  purpose: 'reservation_deposit' | 'sale_payment';
+  reservation_id: string | null;
+  sale_order_id: string | null;
+  payer_user_id: string;
+  amount_paise: number;
+  provider: 'razorpay' | 'simulated' | 'bank_transfer';
+  provider_order_id: string | null;
+  provider_payment_id: string | null;
+  status: Generated<'created' | 'captured' | 'failed' | 'refunded'>;
+  captured_at: TimestampNullable;
+  recorded_by: string | null;
+  journal_entry_id: string | null;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface RefundsTable {
+  id: Generated<string>;
+  refund_number: string;
+  payment_id: string;
+  amount_paise: number;
+  reason: string;
+  provider_refund_id: string | null;
+  status: Generated<'requested' | 'processed' | 'failed'>;
+  attempts: Generated<number>;
+  last_error: string | null;
+  requested_by: string | null;
+  journal_entry_id: string | null;
+  created_at: Generated<Date>;
+  processed_at: TimestampNullable;
+  version: Generated<number>;
+}
+export interface WebhookEventsTable {
+  id: Generated<string>;
+  provider: string;
+  provider_event_id: string;
+  event_type: string;
+  payload: Json;
+  signature_valid: boolean;
+  received_at: Generated<Date>;
+  processed_at: TimestampNullable;
+  error: string | null;
+}
+
+// ---------------------------------------------------------------- phase 5 (0010)
+export interface OrganisationsTable {
+  id: Generated<string>;
+  legal_name: string;
+  trade_name: string | null;
+  gstin: string | null;
+  pan_last4: string | null;
+  city_id: string;
+  address: string;
+  created_at: Generated<Date>;
+}
+export interface OrganisationMembersTable {
+  organisation_id: string;
+  user_id: string;
+  member_role: 'owner' | 'buyer';
+  added_at: Generated<Date>;
+}
+export interface DealerProfilesTable {
+  organisation_id: string;
+  id: ColumnType<string, never, never>;
+  status: Generated<string>;
+  deposit_required_paise: number;
+  strikes: Generated<number>;
+  operating_city_ids: string[];
+  applied_by: string;
+  decided_by: string | null;
+  decided_at: TimestampNullable;
+  status_reason: string | null;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface DealerDocumentsTable {
+  organisation_id: string;
+  doc_type: string;
+  media_id: string;
+  status: Generated<'uploaded' | 'verified' | 'rejected'>;
+  uploaded_by: string;
+  verified_by: string | null;
+  verified_at: TimestampNullable;
+  note: string | null;
+}
+export interface CommissionRulesTable {
+  id: Generated<string>;
+  code: string;
+  version: number;
+  route: string;
+  payer_side: 'buyer' | 'seller';
+  basis: 'slab' | 'percent' | 'flat';
+  slabs: Json | null;
+  rate_bps: number | null;
+  flat_paise: number | null;
+  min_paise: number | null;
+  max_paise: number | null;
+  gst_rate_bps: number;
+  active: Generated<boolean>;
+  effective_from: Generated<Date>;
+}
+export interface CommissionPostingsTable {
+  id: Generated<string>;
+  source_type: 'auction_result' | 'sale_order' | 'trade' | 'trade_purchase' | 'owner_sale';
+  source_id: string;
+  rule_id: string;
+  base_paise: number;
+  commission_paise: number;
+  gst_paise: Generated<number>;
+  payer_party_id: string;
+  journal_entry_id: string;
+  created_at: Generated<Date>;
+}
+export interface DealerReceiptsTable {
+  id: Generated<string>;
+  receipt_number: string;
+  organisation_id: string;
+  purpose: 'deposit' | 'commission' | 'vehicle_payment';
+  amount_paise: number;
+  bank_reference: string;
+  recorded_by: string;
+  journal_entry_id: string;
+  created_at: Generated<Date>;
+}
+export interface AuctionsTable {
+  id: Generated<string>;
+  auction_number: string;
+  type: Generated<'sealed'>;
+  vehicle_id: string;
+  case_id: string | null;
+  inventory_unit_id: string | null;
+  route_decision_id: string | null;
+  inspection_report_id: string;
+  city_id: string;
+  start_price_paise: number;
+  reserve_price_paise: number | null;
+  min_increment_paise: number;
+  start_at: Timestamp;
+  end_at: Timestamp;
+  decision_deadline: Timestamp;
+  confirm_hours: Generated<number>;
+  status: Generated<string>;
+  commission_rule_id: string;
+  cancel_reason: string | null;
+  created_by: string;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface AuctionInvitationsTable {
+  auction_id: string;
+  dealer_org_id: string;
+  eligibility_snapshot: Json;
+  invited_at: Generated<Date>;
+}
+export interface BidsTable {
+  id: Generated<string>;
+  auction_id: string;
+  dealer_org_id: string;
+  placed_by_user_id: string;
+  amount_paise: number;
+  placed_at: Generated<Date>;
+  status: Generated<'active' | 'outbid' | 'won' | 'lost' | 'void'>;
+  idempotency_key: string | null;
+}
+export interface AuctionResultsTable {
+  id: Generated<string>;
+  auction_id: string;
+  winning_bid_id: string;
+  dealer_org_id: string;
+  amount_paise: number;
+  below_reserve: boolean;
+  seller_decided_by: string;
+  seller_decided_at: Generated<Date>;
+  confirm_deadline: Timestamp;
+  dealer_confirmed_at: TimestampNullable;
+  dealer_confirmed_by: string | null;
+  status: Generated<'awarded' | 'completed' | 'defaulted'>;
+  buyer_premium_paise: number;
+  rule_snapshot: Json;
+  payment_reference: string | null;
+  completed_at: TimestampNullable;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+
+// ---------------------------------------------------------------- phase 6 (0011)
+export interface ListingAgreementsTable {
+  id: Generated<string>;
+  listing_id: string;
+  terms_version: string;
+  fee_rule_id: string;
+  fee_snapshot: Json;
+  accepted_by: string;
+  accepted_at: Generated<Date>;
+  challenge_id: string;
+  ip: string | null;
+  user_agent: string | null;
+}
+export interface TradePurchasesTable {
+  id: Generated<string>;
+  purchase_number: string;
+  listing_id: string;
+  dealer_org_id: string;
+  placed_by_user_id: string;
+  price_paise: number;
+  buyer_premium_paise: number;
+  rule_snapshot: Json;
+  status: Generated<string>;
+  payment_reference: string | null;
+  cancel_reason: string | null;
+  completed_at: TimestampNullable;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface OwnerSalesTable {
+  id: Generated<string>;
+  listing_id: string;
+  buyer_party_id: string;
+  sale_price_paise: number;
+  success_fee_paise: number;
+  rule_snapshot: Json;
+  transfer_media_id: string | null;
+  recorded_by: string;
+  created_at: Generated<Date>;
+}
+
+// ---------------------------------------------------------------- notifications & invoices (0014)
+export interface NotifyPreferencesTable {
+  user_id: string;
+  whatsapp: Generated<boolean>;
+  sms: Generated<boolean>;
+  updated_at: Generated<Date>;
+}
+export interface InvoicesTable {
+  id: Generated<string>;
+  invoice_number: string;
+  kind: 'dealer_fee' | 'seller_fee' | 'vehicle_sale';
+  party_id: string;
+  source_type: string;
+  source_id: string;
+  vehicle_id: string | null;
+  description: string;
+  amount_paise: number;
+  paid_paise: Generated<number>;
+  status: Generated<'issued' | 'paid' | 'cancelled'>;
+  issued_at: Generated<Date>;
+  due_at: Timestamp;
+  paid_at: TimestampNullable;
+  journal_entry_id: string | null;
+  last_reminder_at: TimestampNullable;
+  version: Generated<number>;
+}
+export interface CustomerReceiptsTable {
+  id: Generated<string>;
+  receipt_number: string;
+  party_id: string;
+  amount_paise: number;
+  bank_reference: string;
+  recorded_by: string;
+  journal_entry_id: string;
+  created_at: Generated<Date>;
+}
+export interface InvoiceAllocationsTable {
+  id: Generated<string>;
+  invoice_id: string;
+  receipt_type: 'dealer_receipt' | 'customer_receipt';
+  receipt_id: string;
+  amount_paise: number;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
+  'notify.preferences': NotifyPreferencesTable;
+  'finance.invoices': InvoicesTable;
+  'finance.customer_receipts': CustomerReceiptsTable;
+  'finance.invoice_allocations': InvoiceAllocationsTable;
+  'listing.listing_agreements': ListingAgreementsTable;
+  'listing.trade_purchases': TradePurchasesTable;
+  'listing.owner_sales': OwnerSalesTable;
+  'identity.organisations': OrganisationsTable;
+  'identity.organisation_members': OrganisationMembersTable;
+  'identity.dealer_profiles': DealerProfilesTable;
+  'identity.dealer_documents': DealerDocumentsTable;
+  'finance.commission_rules': CommissionRulesTable;
+  'finance.commission_postings': CommissionPostingsTable;
+  'finance.dealer_receipts': DealerReceiptsTable;
+  'auction.auctions': AuctionsTable;
+  'auction.auction_invitations': AuctionInvitationsTable;
+  'auction.bids': BidsTable;
+  'auction.auction_results': AuctionResultsTable;
+  'vehicle.vehicle_channel_locks': VehicleChannelLocksTable;
+  'listing.listings': ListingsTable;
+  'listing.listing_prices': ListingPricesTable;
+  'listing.listing_media': ListingMediaTable;
+  'listing.wishlists': WishlistsTable;
+  'listing.enquiries': EnquiriesTable;
+  'commerce.test_drives': TestDrivesTable;
+  'commerce.reservations': ReservationsTable;
+  'commerce.sale_orders': SaleOrdersTable;
+  'commerce.payments': PaymentsTable;
+  'commerce.refunds': RefundsTable;
+  'platform.webhook_events': WebhookEventsTable;
+  'vehicle.vehicle_documents': VehicleDocumentsTable;
+  'vehicle.vehicle_ownerships': VehicleOwnershipsTable;
+  'acquisition.valuations': ValuationsTable;
+  'acquisition.routing_rule_sets': RoutingRuleSetsTable;
+  'acquisition.routing_evaluations': RoutingEvaluationsTable;
+  'acquisition.route_decisions': RouteDecisionsTable;
+  'acquisition.purchase_offers': PurchaseOffersTable;
+  'acquisition.purchase_orders': PurchaseOrdersTable;
+  'acquisition.po_document_checklist': PoDocumentChecklistTable;
+  'inventory.inventory_units': InventoryUnitsTable;
+  'finance.ledger_accounts': LedgerAccountsTable;
+  'finance.journal_entries': JournalEntriesTable;
+  'finance.journal_lines': JournalLinesTable;
+  'finance.expenses': ExpensesTable;
+  'finance.payouts': PayoutsTable;
+  'finance.bank_accounts': BankAccountsTable;
+  'finance.payout_attempts': PayoutAttemptsTable;
+  'inspection.checklist_templates': ChecklistTemplatesTable;
+  'inspection.checklist_sections': ChecklistSectionsTable;
+  'inspection.checklist_items': ChecklistItemsTable;
+  'inspection.shot_requirements': ShotRequirementsTable;
+  'inspection.inspection_jobs': InspectionJobsTable;
+  'inspection.inspections': InspectionsTable;
+  'inspection.integrity_flags': IntegrityFlagsTable;
+  'inspection.inspection_answers': InspectionAnswersTable;
+  'inspection.damage_marks': DamageMarksTable;
+  'inspection.tyre_readings': TyreReadingsTable;
+  'inspection.obd_codes': ObdCodesTable;
+  'inspection.inspection_media': InspectionMediaTable;
+  'inspection.qc_reviews': QcReviewsTable;
+  'inspection.qc_findings': QcFindingsTable;
+  'inspection.inspection_reports': InspectionReportsTable;
+  'inspection.inspection_quarantine': InspectionQuarantineTable;
   'platform.audit_log': AuditLogTable;
   'platform.status_transitions': StatusTransitionsTable;
   'platform.outbox_events': OutboxEventsTable;
@@ -329,6 +1345,13 @@ export interface Database {
   'media.media_access_log': MediaAccessLogTable;
   'notify.notifications': NotificationsTable;
   'ops.ops_tasks': OpsTasksTable;
+  'ops.system_settings': SystemSettingsTable;
+  'vehicle.rto_transfers': RtoTransfersTable;
+  'vehicle.registration_lookups': RegistrationLookupsTable;
+  'commerce.addon_products': AddonProductsTable;
+  'commerce.sale_order_items': SaleOrderItemsTable;
+  'listing.saved_searches': SavedSearchesTable;
+  'vehicle.rto_transfer_documents': RtoTransferDocumentsTable;
   'vehicle.cities': CitiesTable;
   'vehicle.hubs': HubsTable;
   'vehicle.makes': MakesTable;
