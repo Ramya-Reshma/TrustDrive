@@ -187,6 +187,16 @@ export interface DeviceView {
   app_version: string | null;
   status: 'pending' | 'approved' | 'revoked';
   created_at: string;
+  version: number;
+}
+/** A device as supervisors see it: whose phone it is, and who approved it. */
+export interface StaffDeviceView extends DeviceView {
+  user_name: string | null;
+  user_phone_masked: string;
+  roles: string[];
+  approved_by_name: string | null;
+  approved_at: string | null;
+  revoked_at: string | null;
 }
 
 // ---------------------------------------------------------------- catalog

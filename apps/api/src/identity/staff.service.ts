@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { DeviceView } from '@trust-drive/contracts';
-import { normalizeIndianMobile, PRIVILEGED_ROLES, ROLES, staffDeviceMachine, type Role } from '@trust-drive/domain';
+import type { DeviceView, StaffDeviceView } from '@trust-drive/contracts';
+import { maskPhone, normalizeIndianMobile, PRIVILEGED_ROLES, ROLES, staffDeviceMachine, type Role } from '@trust-drive/domain';
 import { sql } from 'kysely';
 import { DB, isUniqueViolation, type Db } from '../db/database';
 import { AppError, Errors } from '../common/errors';
@@ -189,11 +189,38 @@ export class StaffService {
     return this.toDevice(row);
   }
 
-  async listDevices(actor: Actor, status?: string) {
+  async listDevices(actor: Actor, status?: string): Promise<StaffDeviceView[]> {
     this.authz.require(actor, 'identity.device.manage');
-    let q = this.db.selectFrom('identity.staff_devices').selectAll().orderBy('created_at', 'desc').limit(200);
-    if (status) q = q.where('status', '=', status as 'pending');
-    return (await q.execute()).map((d) => this.toDevice(d));
+    if (status && !['pending', 'approved', 'revoked'].includes(status)) throw Errors.validation('status must be pending, approved or revoked');
+    let q = this.db
+      .selectFrom('identity.staff_devices as d')
+      .innerJoin('identity.users as u', 'u.id', 'd.user_id')
+      .leftJoin('identity.users as a', 'a.id', 'd.approved_by')
+      .selectAll('d')
+      .select(['u.name as user_name', 'u.phone_e164 as user_phone', 'a.name as approved_by_name'])
+      .select((eb) =>
+        eb
+          .selectFrom('identity.role_assignments as ra')
+          .innerJoin('identity.roles as r', 'r.id', 'ra.role_id')
+          .select(sql<string[]>`coalesce(array_agg(distinct r.code::text order by r.code::text), '{}')`.as('codes'))
+          .whereRef('ra.user_id', '=', 'd.user_id')
+          .where('ra.revoked_at', 'is', null)
+          .where('r.code', '<>', 'customer')
+          .as('roles'),
+      )
+      .orderBy(sql`case d.status when 'pending' then 0 when 'approved' then 1 else 2 end`)
+      .orderBy('d.created_at', 'desc')
+      .limit(200);
+    if (status) q = q.where('d.status', '=', status as 'pending');
+    return (await q.execute()).map((d) => ({
+      ...this.toDevice(d),
+      user_name: d.user_name,
+      user_phone_masked: maskPhone(d.user_phone),
+      roles: d.roles ?? [],
+      approved_by_name: d.approved_by_name,
+      approved_at: d.approved_at ? d.approved_at.toISOString() : null,
+      revoked_at: d.revoked_at ? d.revoked_at.toISOString() : null,
+    }));
   }
 
   async decideDevice(actor: Actor, deviceId: string, event: 'approve' | 'revoke', version: number, meta: RequestMeta) {
@@ -224,6 +251,7 @@ export class StaffService {
     app_version: string | null;
     status: 'pending' | 'approved' | 'revoked';
     created_at: Date;
+    version: number;
   }): DeviceView {
     return {
       id: d.id,
@@ -233,6 +261,7 @@ export class StaffService {
       app_version: d.app_version,
       status: d.status,
       created_at: d.created_at.toISOString(),
+      version: d.version,
     };
   }
 }

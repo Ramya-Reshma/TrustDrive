@@ -76,9 +76,19 @@ describe('staff, roles and devices', () => {
     expect(reg.body.data.status).toBe('pending');
     const lead = await loginStaff(t, 'qc_lead');
     const pending = await lead.auth(t.http.get('/v1/ops/staff-devices?status=pending')).expect(200);
-    expect(pending.body.data.some((d: { id: string }) => d.id === reg.body.data.id)).toBe(true);
+    // Supervisors see whose phone it is (masked number, staff roles) and the version to approve with.
+    const mine = pending.body.data.find((d: { id: string }) => d.id === reg.body.data.id);
+    expect(mine).toMatchObject({ status: 'pending', version: 1, model: 'Pixel 7', roles: ['inspector'], approved_by_name: null });
+    expect(mine.user_phone_masked).toMatch(/^\+91\*+\d{4}$/);
+    const own = await inspector.auth(t.http.get('/v1/ops/staff-devices')).expect(403);
+    expect(own.body.error.code).toBe('FORBIDDEN');
+    await lead.auth(t.http.get('/v1/ops/staff-devices?status=bogus')).expect(422);
     const approved = await lead.auth(t.http.post(`/v1/ops/staff-devices/${reg.body.data.id}/approve`)).send({ version: 1 }).expect(200);
     expect(approved.body.data.to).toBe('approved');
+    const after = await lead.auth(t.http.get('/v1/ops/staff-devices?status=approved')).expect(200);
+    const done = after.body.data.find((d: { id: string }) => d.id === reg.body.data.id);
+    expect(done.version).toBe(2);
+    expect(done.approved_at).not.toBeNull();
     // Stale version → conflict; approving twice → invalid transition.
     const stale = await lead.auth(t.http.post(`/v1/ops/staff-devices/${reg.body.data.id}/revoke`)).send({ version: 1 }).expect(409);
     expect(stale.body.error.code).toBe('VERSION_CONFLICT');
