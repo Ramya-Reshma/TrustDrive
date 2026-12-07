@@ -38,12 +38,42 @@ const TYRES: { code: string; label: string }[] = [
 
 type CameraTarget = { kind: 'shot'; code: string; label: string } | { kind: 'item'; code: string; label: string };
 
+/** How long check-in waits for a fresh GPS fix, and how old a last-known position may be instead. */
+const CHECKIN_FIX_TIMEOUT_MS = 15_000;
+const CHECKIN_LAST_KNOWN_MAX_AGE_MS = 10 * 60_000;
+
+type Fix = { lat: number; lng: number; accuracy_m: number };
+
+/**
+ * A position for check-in. Indoors a high-accuracy fix may never arrive, so wait at most
+ * CHECKIN_FIX_TIMEOUT_MS for a balanced fix, then fall back to a recent last-known position.
+ * Returns null with a reason the inspector can act on.
+ */
+async function checkInFix(): Promise<{ fix: Fix } | { fix: null; reason: string }> {
+  if (!(await Location.hasServicesEnabledAsync())) {
+    return { fix: null, reason: 'Location is turned off on this phone. Turn it on in the quick settings, then try again.' };
+  }
+  try {
+    const pos = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), CHECKIN_FIX_TIMEOUT_MS)),
+    ]);
+    if (pos) return { fix: { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy_m: Math.round(pos.coords.accuracy ?? 0) } };
+  } catch {
+    /* fall through to the last known position */
+  }
+  const last = await Location.getLastKnownPositionAsync({ maxAge: CHECKIN_LAST_KNOWN_MAX_AGE_MS }).catch(() => null);
+  if (last) return { fix: { lat: last.coords.latitude, lng: last.coords.longitude, accuracy_m: Math.round(last.coords.accuracy ?? 0) } };
+  return { fix: null, reason: 'Could not find your location. Step near a window or outside, wait a few seconds, and try again.' };
+}
+
 export function InspectionScreen({ job, onBack }: { job: JobView; onBack: () => void }) {
   const template = useMemo(() => getTemplate(job.template_id), [job.template_id]);
   const [insp, setInsp] = useState<LocalInspection>(() => startInspection(job));
   const [camera, setCamera] = useState<CameraTarget | null>(null);
   const [counts, setCounts] = useState(() => syncCounts(insp.id));
   const [problems, setProblems] = useState(() => rejectedMutations(insp.id));
+  const [locating, setLocating] = useState(false);
 
   // Reshoot mode: only the targets QC reopened can change.
   const reshoot = useMemo(() => new Set(job.reshoot.map((r) => `${r.target_type}:${r.target_ref}`)), [job.reshoot]);
@@ -59,10 +89,13 @@ export function InspectionScreen({ job, onBack }: { job: JobView; onBack: () => 
     return () => clearInterval(t);
   }, [refreshCounts]);
 
+  // Functional update: check-in and photos finish after an await, when `insp` from that render may be stale.
   const update = (patch: Partial<LocalInspection>) => {
-    const next = { ...insp, ...patch };
-    saveInspection(next);
-    setInsp(next);
+    setInsp((prev) => {
+      const next = { ...prev, ...patch };
+      saveInspection(next);
+      return next;
+    });
   };
   const queue = (type: string, payload: Record<string, unknown>) => {
     enqueue(insp.id, type, { inspection_id: insp.id, ...payload });
@@ -81,14 +114,26 @@ export function InspectionScreen({ job, onBack }: { job: JobView; onBack: () => 
 
   // ---------------------------------------------------------------- actions
   async function checkIn() {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Location needed', 'Check-in records where the inspection takes place.');
-      return;
+    if (locating) return;
+    setLocating(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Location needed', 'Check-in records where the inspection takes place. Allow location for Expo Go / Trust Drive in the phone settings, then try again.');
+        return;
+      }
+      const r = await checkInFix();
+      if (!r.fix) {
+        Alert.alert('Check-in not recorded', r.reason);
+        return;
+      }
+      queue('CHECK_IN', { at: new Date().toISOString(), ...r.fix });
+      update({ checkedIn: true });
+    } catch (e) {
+      Alert.alert('Check-in not recorded', (e as Error).message || 'Location failed. Try again.');
+    } finally {
+      setLocating(false);
     }
-    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-    queue('CHECK_IN', { at: new Date().toISOString(), lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy_m: pos.coords.accuracy ?? 0 });
-    update({ checkedIn: true });
   }
 
   function saveIdentity() {
@@ -202,7 +247,11 @@ export function InspectionScreen({ job, onBack }: { job: JobView; onBack: () => 
 
         <Card>
           <Text style={styles.h2}>1. Check-in & vehicle</Text>
-          <Button label={insp.checkedIn ? 'Checked in ✓' : 'Check in at this location'} onPress={checkIn} disabled={insp.checkedIn || locked('section')} />
+          <Button
+            label={insp.checkedIn ? 'Checked in ✓' : locating ? 'Getting location…' : 'Check in at this location'}
+            onPress={() => void checkIn()}
+            disabled={insp.checkedIn || locating || locked('section')}
+          />
           <Text style={styles.label}>Registration on the plate</Text>
           <TextInput style={styles.input} autoCapitalize="characters" value={insp.identity.registration} editable={!locked('section')} onChangeText={(v) => update({ identity: { ...insp.identity, registration: v.toUpperCase() } })} />
           <Text style={styles.label}>VIN / chassis number (optional)</Text>

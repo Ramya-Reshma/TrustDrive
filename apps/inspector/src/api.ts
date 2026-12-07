@@ -56,23 +56,36 @@ export async function deviceFingerprint(): Promise<string> {
   return id;
 }
 
+/**
+ * Every call gives up after this long. Without a limit, a request whose connection silently died (server
+ * restarted, Wi-Fi dropped mid-request) never settles, and since only one sync runs at a time, every later
+ * sync would wait behind it forever.
+ */
+export const API_TIMEOUT_MS = 20_000;
+
 export async function api<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
   const [token, deviceId] = await Promise.all([getToken(), getDeviceId()]);
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (deviceId) headers['X-Device-Id'] = deviceId;
   if (init.json !== undefined) headers['content-type'] = 'application/json';
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), API_TIMEOUT_MS);
   let res: Response;
+  let text: string;
   try {
     res = await fetch(`${API_URL}/v1${path}`, {
       method: init.method ?? 'GET',
       headers,
       body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
+      signal: abort.signal,
     });
+    text = await res.text();
   } catch {
     throw new ApiError(0, 'NETWORK', 'No connection. Your work is kept on the phone.');
+  } finally {
+    clearTimeout(timer);
   }
-  const text = await res.text();
   const body = text ? JSON.parse(text) : null;
   if (!res.ok) {
     throw new ApiError(res.status, body?.error?.code ?? 'INTERNAL', body?.error?.message ?? `Request failed (${res.status})`, body?.error?.details);

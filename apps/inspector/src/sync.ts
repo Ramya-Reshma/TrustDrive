@@ -23,6 +23,27 @@ import {
 } from './store';
 
 const MAX_BACKOFF_MS = 10 * 60_000;
+/** A photo upload that has not finished in this long is cancelled and retried on a later sync. */
+const UPLOAD_TIMEOUT_MS = 120_000;
+
+/** PUTs a file to a signed upload URL, cancelling it if it hangs (see API_TIMEOUT_MS in api.ts). */
+async function uploadFile(url: string, fileUri: string, headers: Record<string, string>): Promise<number> {
+  const task = FileSystem.createUploadTask(url, fileUri, { httpMethod: 'PUT', uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT, headers });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      void task.cancelAsync().catch(() => undefined);
+      reject(new Error('Upload timed out'));
+    }, UPLOAD_TIMEOUT_MS);
+  });
+  try {
+    const res = await Promise.race([task.uploadAsync(), timeout]);
+    if (!res) throw new Error('Upload cancelled');
+    return res.status;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const backoff = (attempts: number) => Math.min(MAX_BACKOFF_MS, 5_000 * 2 ** attempts) * (0.75 + Math.random() * 0.5);
 
 export interface SyncReport {
@@ -102,12 +123,8 @@ async function processMedia(): Promise<boolean> {
           attached = true;
         }
         if (slot.data.upload) {
-          const up = await FileSystem.uploadAsync(slot.data.upload.url, m.file_uri, {
-            httpMethod: 'PUT',
-            uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
-            headers: slot.data.upload.headers,
-          });
-          if (up.status < 200 || up.status >= 300) throw new Error(`Upload failed (${up.status})`);
+          const status = await uploadFile(slot.data.upload.url, m.file_uri, slot.data.upload.headers);
+          if (status < 200 || status >= 300) throw new Error(`Upload failed (${status})`);
         }
         await api(`/media/${m.id}/complete`, { method: 'POST' });
         updateMedia(m.id, { state: 'uploaded', last_error: null });
