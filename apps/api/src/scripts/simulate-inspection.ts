@@ -2,7 +2,10 @@
  * DEVELOPMENT TOOL: plays the inspector app against a running local API so the QC screens can be
  * exercised before the phone app is run on a device.
  *
- *   pnpm --filter @trust-drive/api run simulate:inspection -- --phone 9000000003 [--minor brakes] [--api http://localhost:4000]
+ *   pnpm --filter @trust-drive/api run simulate:inspection -- --phone 9000000003 [--minor brakes] [--km 43500] [--api http://localhost:4000]
+ *
+ * --km is the odometer reading (default 43,250). A certification after purchase needs a reading at or above
+ * the handover km, or the integrity checks flag an odometer rollback and the car cannot be retailed.
  *
  * It logs in by OTP (needs OTP_DEV_ECHO=true), registers + approves a device (direct DB approval,
  * development only), takes the first assigned job without an inspection, uploads generated photos,
@@ -65,6 +68,8 @@ async function main() {
   const api = arg('api') ?? process.env.PUBLIC_API_BASE_URL ?? 'http://localhost:4000';
   const phone = arg('phone');
   const minor = arg('minor');
+  const km = Number(arg('km') ?? 43250);
+  if (!Number.isInteger(km) || km < 0) throw new Error('--km must be a whole number of kilometres');
   if (!phone) throw new Error('Pass --phone of a user with the inspector role (pnpm db:seed-staff -- --phone ... --role inspector)');
 
   let token = '';
@@ -107,7 +112,7 @@ async function main() {
   const mutations = [
     m('START_INSPECTION', { inspection_id: inspectionId, job_id: job.id, template_id: template.id, started_at: now() }),
     m('CHECK_IN', { inspection_id: inspectionId, at: now(), lat: 12.9716, lng: 77.5946, accuracy_m: 12 }),
-    m('SET_IDENTITY', { inspection_id: inspectionId, registration_seen: job.registration ?? 'KA01AA0001', odometer_km: 43250 }),
+    m('SET_IDENTITY', { inspection_id: inspectionId, registration_seen: job.registration ?? 'KA01AA0001', odometer_km: km }),
     ...['fl', 'fr', 'rl', 'rr'].map((position, i) => m('UPSERT_TYRE', { inspection_id: inspectionId, position, tread_mm: 6 - i * 0.5 })),
   ];
   for (const item of template.items) {

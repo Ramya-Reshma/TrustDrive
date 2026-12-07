@@ -112,7 +112,9 @@ the back office:
 pnpm --filter @trust-drive/api run seed:demo-stock -- --reg KA03NB7316 --year 2022 --model creta
 ```
 
-Back office → **Stock → Certify**, assign the inspector under **Inspections**, run the simulator above, approve
+Back office → **Stock → Certify**, assign the inspector under **Inspections**, run the simulator above (for a car
+you bought through a seller lead, add `--km` with a reading at or above the handover km, or the odometer-rollback
+check makes the car ineligible for retail), approve
 in **QC**, then **Stock → Create listing** → choose photos → **Publish**. The car appears under **Buy**; reserve
 it and pay with the test gateway (`PAYMENT_PROVIDER=simulated`, no real money). Then **Sales → Start sale**;
 a user with the `finance` role records the balance, and ops marks it delivered.
