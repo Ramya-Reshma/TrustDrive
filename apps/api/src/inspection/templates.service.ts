@@ -65,6 +65,7 @@ export class TemplatesService {
         requires_photo_on: i.requires_photo_on as ('ok' | 'minor' | 'major' | 'na')[],
       })),
       shots: shots.map((s) => ({ code: s.code, label: s.label, required: s.required })),
+      tyre_readings_required: t.tyre_readings_required,
     };
     const loaded: LoadedTemplate = {
       view,
@@ -85,6 +86,7 @@ export class TemplatesService {
           requiresPhotoOn: i.requires_photo_on as Severity[],
         })),
         shots: view.shots,
+        tyreReadingsRequired: t.tyre_readings_required,
       },
     };
     if (t.status !== 'draft') this.cache.set(templateId, loaded);

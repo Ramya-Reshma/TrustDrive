@@ -17,6 +17,7 @@ import { IntegrityService } from './integrity.service';
 import { JobsService } from './jobs.service';
 import { SyncService } from './sync.service';
 import { TemplatesService } from './templates.service';
+import { advanceSubmissionForJob } from '../verified/inspection-link';
 
 const QC_LEASE_MINUTES = 30;
 
@@ -26,14 +27,14 @@ export class QcService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly authz: AuthzService,
-    private readonly transitions: TransitionService,
+    readonly transitions: TransitionService,
     private readonly templates: TemplatesService,
     private readonly sync: SyncService,
     private readonly jobs: JobsService,
     private readonly cases: CasesService,
     private readonly vehicles: VehicleService,
     private readonly tasks: OpsTaskService,
-    private readonly outbox: OutboxService,
+    readonly outbox: OutboxService,
     private readonly integrity: IntegrityService,
     private readonly audit: AuditService,
   ) {}
@@ -166,6 +167,7 @@ export class QcService {
         reportId = await this.generateReport(trx, actor, i, captured, review.id);
         if (i.odometer_km !== null) await this.vehicles.recordOdometer(trx, i.vehicle_id, i.odometer_km, 'inspection', inspectionId);
         if (i.case_id && (i.purpose === 'evaluation' || i.purpose === 'reinspection')) await this.cases.markEvaluated(trx, i.case_id, actor.userId, reportId);
+        await advanceSubmissionForJob(trx, this, i.job_id, 'inspection_approved', actor.userId);
         await this.outbox.add(trx, { aggregateType: 'inspection', aggregateId: inspectionId, eventType: 'inspection.approved', payload: { inspection_id: inspectionId, report_id: reportId, job_id: i.job_id } });
       } else if (body.outcome === 'reshoot') {
         await this.transitions.apply(trx, { machine: inspectionMachine, table: ['inspection', 'inspections'], id: inspectionId, event: 'request_reshoot', actorUserId: actor.userId, reason: body.notes ?? null, set: clearLease });
@@ -187,7 +189,10 @@ export class QcService {
           reason: 'qc_rejected',
           set: { cancel_reason: 'qc_rejected', lock_device_id: null, lock_expires_at: null, updated_at: new Date() },
         });
-        reinspectionJobId = await this.createReinspection(trx, actor, i.job_id);
+        // A verified listing goes back to the admin, who books the next inspection; other routes get an
+        // unassigned reinspection job as before.
+        const verified = await advanceSubmissionForJob(trx, this, i.job_id, 'inspection_rejected', actor.userId);
+        if (!verified) reinspectionJobId = await this.createReinspection(trx, actor, i.job_id);
       }
 
       await this.audit.record(trx, {

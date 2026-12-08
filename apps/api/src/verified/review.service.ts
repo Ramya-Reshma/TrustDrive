@@ -15,6 +15,7 @@ import {
   LISTING_SUBMISSION_LABEL,
   LISTING_SUBMISSION_STATES,
   listingSubmissionMachine,
+  VERIFIED_TEMPLATE_CODE,
   maskPhone,
   normalizeRegistration,
   type ListingSubmissionEvent,
@@ -382,7 +383,7 @@ export class ReviewService {
           s.case_id,
           { case_version: null, scheduled_start: body.scheduled_start, address: body.address, assignee_id: body.inspector_id },
           meta,
-          { qualifyIfNew: true, instructions: body.instructions || null },
+          { qualifyIfNew: true, instructions: body.instructions || null, templateCode: VERIFIED_TEMPLATE_CODE },
         );
         await trx.updateTable('acquisition.listing_submissions').set({ inspection_job_id: jobId }).where('id', '=', id).execute();
         await this.outbox.add(trx, {

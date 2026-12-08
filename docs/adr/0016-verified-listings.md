@@ -63,6 +63,30 @@ marketplace). Those routes must keep working unchanged.
     their resubmission returns to `pending_admin_review` and tells the admins. Rejection is final: it records the
     reason for the seller, cancels a booked inspection and closes the seller lead where those can still move, and
     the car may be submitted again later.
+12. **The 10-item checklist (phase 4)** is its own template, `verified` v1: exterior, tyres, interior, engine,
+    mechanical, odometer, documents, ownership, accident history and additional observations, answered **Good /
+    Average / Poor / Not verified**. They are stored as the usual `ok / minor / major / na`, so scoring, QC
+    adjustments and integrity checks work unchanged. "Poor" on a physical item needs a close-up photo; the inspector's
+    own odometer photo is required and any number of extra photos may be added. Tyres are rated as an item, so this
+    template turns tread-depth readings off (`checklist_templates.tyre_readings_required`). Verified bookings use it;
+    every other route keeps `standard`.
+13. **Web inspector portal** (`/inspector`, API `inspector/...`, permission `inspection.perform`): assigned, pending,
+    in-progress and completed counts, and per job the TD id, registration, car details, schedule, the admin's
+    instructions and the seller's 20 originals. Every query filters by assignee, so another inspector's job is
+    "not found". Starting in the portal is the check-in (browser location) and records an inspection with
+    `channel = 'web'` and no device; the phone app keeps `channel = 'app'` and its device lease. One inspection per
+    job: whichever channel starts it finishes it. Both submit through the same step (`SyncService.submitInspection`),
+    so completeness rules, QC and redo requests are identical.
+14. **Seller photos for the inspector.** `media.downloadUrl` lets the inspector of the open job (assigned, in progress
+    or submitted) open that submission's current seller photos; the view is logged. Reassignment or a closed job
+    ends the access. A photo whose bytes match one of the seller's is flagged `seller_photo_reused` for QC.
+15. **Remarks.** `notes` stay private to staff; `public_remarks` are what the inspector proposes for buyers and are
+    only published after the admin's final approval (phase 5–7).
+16. **Status sync.** `advanceSubmissionForJob` moves the submission in the same transaction as the inspection:
+    check-in → inspection_in_progress, submit → inspection_completed, QC approval → pending_final_approval. A QC
+    rejection sends it back to `under_admin_review` (new event `inspection_rejected`) with the job unlinked, and no
+    automatic reinspection job is created for verified listings: the admin books the next inspection. Admins are
+    notified at each step. Inspectors cannot approve, reject or publish anything.
 
 ## Consequences
 

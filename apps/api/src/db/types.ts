@@ -329,6 +329,7 @@ export interface ChecklistTemplatesTable {
   code: string;
   version: number;
   status: Generated<'draft' | 'published' | 'retired'>;
+  tyre_readings_required: Generated<boolean>;
   created_at: Generated<Date>;
 }
 export interface ChecklistSectionsTable {
@@ -389,7 +390,10 @@ export interface InspectionsTable {
   job_id: string;
   template_id: string;
   inspector_id: string;
-  device_id: string;
+  /** Null for inspections recorded in the web portal. */
+  device_id: string | null;
+  channel: Generated<'app' | 'web'>;
+  public_remarks: string | null;
   status: Generated<string>;
   started_at: Timestamp;
   received_at: Generated<Date>;

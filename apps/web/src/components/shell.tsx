@@ -50,8 +50,12 @@ function Bell() {
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { me } = useSession();
-  const isOps = pathname.startsWith('/ops');
+  const isOps = pathname.startsWith('/ops') || pathname.startsWith('/inspector');
   const showOpsLink = me?.is_staff;
+  // Field inspectors land in their own portal; everyone else in the back office.
+  const inspectorOnly = !!me?.permissions.includes('inspection.perform') && !me.permissions.includes('acquisition.case.read');
+  const staffHome = inspectorOnly ? '/inspector' : '/ops/cases';
+  const staffLabel = inspectorOnly ? 'Inspections' : 'Ops';
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col">
@@ -60,7 +64,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <Link href="/" className="flex items-center" aria-label="Trust Drive home">
             <Logo className="h-10" />
           </Link>
-          {isOps && <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Back office</span>}
+          {isOps && <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{pathname.startsWith('/inspector') ? 'Inspector' : 'Back office'}</span>}
           <nav className="ml-auto hidden items-center gap-1 text-sm md:flex">
             {tabs.map((t) => (
               <Link key={t.href} href={t.href} className="rounded-lg px-3 py-2 hover:bg-canvas">
@@ -68,14 +72,14 @@ export function Shell({ children }: { children: ReactNode }) {
               </Link>
             ))}
             {showOpsLink && (
-              <Link href="/ops/cases" className="rounded-lg px-3 py-2 font-medium text-brand-600 hover:bg-brand-50">
-                Ops
+              <Link href={staffHome} className="rounded-lg px-3 py-2 font-medium text-brand-600 hover:bg-brand-50">
+                {staffLabel}
               </Link>
             )}
           </nav>
           {showOpsLink && (
-            <Link href="/ops/cases" className="ml-auto rounded-lg px-2 py-1 text-sm font-medium text-brand-600 md:hidden">
-              Ops
+            <Link href={staffHome} className="ml-auto rounded-lg px-2 py-1 text-sm font-medium text-brand-600 md:hidden">
+              {staffLabel}
             </Link>
           )}
           {me && (

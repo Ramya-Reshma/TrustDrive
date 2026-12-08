@@ -87,6 +87,7 @@ export type ListingSubmissionEvent =
   | 'start_inspection'
   | 'complete_inspection'
   | 'inspection_approved'
+  | 'inspection_rejected'
   | 'request_reinspection'
   | 'approve'
   | 'publish'
@@ -138,6 +139,8 @@ export const listingSubmissionMachine = defineMachine<ListingSubmissionStatus, L
     { from: 'inspector_assigned', event: 'start_inspection', to: 'inspection_in_progress' },
     { from: ['inspector_assigned', 'inspection_in_progress'], event: 'complete_inspection', to: 'inspection_completed' },
     { from: 'inspection_completed', event: 'inspection_approved', to: 'pending_final_approval' },
+    // QC rejected the report: back to the admin, who books another inspection.
+    { from: 'inspection_completed', event: 'inspection_rejected', to: 'under_admin_review' },
     {
       from: ['inspection_completed', 'pending_final_approval'],
       event: 'request_reinspection',
@@ -156,3 +159,19 @@ export const listingSubmissionMachine = defineMachine<ListingSubmissionStatus, L
 export const PUBLIC_SUBMISSION_STATES: readonly ListingSubmissionStatus[] = ['published'];
 /** A vehicle may have at most one submission that is not finished. */
 export const ACTIVE_SUBMISSION_STATES: readonly ListingSubmissionStatus[] = LISTING_SUBMISSION_STATES.filter((s) => s !== 'rejected' && s !== 'sold');
+
+// ---------------------------------------------------------------- inspection (phase 4)
+/** Checklist used for verified listings: the spec's 10 items. */
+export const VERIFIED_TEMPLATE_CODE = 'verified';
+
+/** How the verified checklist names each condition; stored as the usual severities so scoring and QC keep working. */
+export const VERIFIED_CONDITION_LABEL = { ok: 'Good', minor: 'Average', major: 'Poor', na: 'Not verified' } as const;
+const STANDARD_CONDITION_LABEL = { ok: 'OK', minor: 'Minor', major: 'Major', na: 'N/A' } as const;
+
+/** Label for a condition answer in the given checklist template. */
+export function conditionLabel(templateCode: string, severity: 'ok' | 'minor' | 'major' | 'na'): string {
+  return (templateCode === VERIFIED_TEMPLATE_CODE ? VERIFIED_CONDITION_LABEL : STANDARD_CONDITION_LABEL)[severity];
+}
+
+/** Inspector remarks shown to buyers after final approval: plain text only. */
+export const PUBLIC_REMARKS_MAX = 1000;

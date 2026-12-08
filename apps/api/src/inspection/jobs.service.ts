@@ -54,7 +54,7 @@ export class JobsService {
     caseId: string,
     body: Omit<z.infer<typeof createEvaluationJobBody>, 'case_version'> & { case_version: number | null },
     meta: RequestMeta,
-    opts: { qualifyIfNew?: boolean; instructions?: string | null } = {},
+    opts: { qualifyIfNew?: boolean; instructions?: string | null; templateCode?: string } = {},
   ): Promise<string> {
     const start = new Date(body.scheduled_start);
     const end = body.scheduled_end ? new Date(body.scheduled_end) : new Date(start.getTime() + DEFAULT_WINDOW_MINUTES * 60_000);
@@ -78,6 +78,7 @@ export class JobsService {
         assignee_id: body.assignee_id ?? null,
         status,
         instructions: opts.instructions ?? null,
+        ...(opts.templateCode ? { template_code: opts.templateCode } : {}),
         created_by: actor.userId,
       })
       .returning('id')

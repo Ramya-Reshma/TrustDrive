@@ -19,6 +19,7 @@ import type { Actor } from '../identity/actor';
 import { AuthzService } from '../identity/authz.service';
 import { OutboxService } from '../platform/outbox.service';
 import { TransitionService } from '../platform/transition.service';
+import { advanceSubmissionForJob } from '../verified/inspection-link';
 import { TemplatesService } from './templates.service';
 
 const LEASE_HOURS = 72;
@@ -27,7 +28,7 @@ const LATE_SYNC_HOURS = 6;
 const QUARANTINE_CODES = new Set(['JOB_NOT_ACTIVE', 'LEASE_HELD_BY_OTHER_DEVICE']);
 
 /** Expected, per-mutation rejection (stored as the mutation's final outcome). */
-class Reject extends Error {
+export class Reject extends Error {
   constructor(
     readonly code: string,
     message: string,
@@ -37,7 +38,7 @@ class Reject extends Error {
   }
 }
 
-type InspectionRow = { id: string; job_id: string; template_id: string; inspector_id: string; device_id: string; status: string; flags: string[]; device_submitted_at: Date | null };
+type InspectionRow = { id: string; job_id: string; template_id: string; inspector_id: string; device_id: string | null; status: string; flags: string[]; device_submitted_at: Date | null };
 type JobRow = { id: string; status: string; assignee_id: string | null; lock_device_id: string | null; lock_expires_at: Date | null; template_code: string; vehicle_id: string; version: number };
 
 /**
@@ -55,8 +56,8 @@ export class SyncService {
     @Inject(DB) private readonly db: Db,
     private readonly authz: AuthzService,
     private readonly templates: TemplatesService,
-    private readonly transitions: TransitionService,
-    private readonly outbox: OutboxService,
+    readonly transitions: TransitionService,
+    readonly outbox: OutboxService,
   ) {}
 
   // ------------------------------------------------------------------ device
@@ -88,7 +89,8 @@ export class SyncService {
       .leftJoin('acquisition.acquisition_cases as c', 'c.id', 'j.case_id')
       .leftJoin('identity.parties as p', 'p.id', 'c.seller_party_id')
       .leftJoin('identity.users as su', 'su.id', 'p.user_id')
-      .select(['j.id', 'j.job_number', 'j.purpose', 'j.status', 'j.template_code', 'j.address', 'j.scheduled_start', 'j.scheduled_end', 'v.registration_normalized', 'su.name as seller_name'])
+      .leftJoin('acquisition.listing_submissions as ls', 'ls.inspection_job_id', 'j.id')
+      .select(['j.id', 'j.job_number', 'j.purpose', 'j.status', 'j.template_code', 'j.address', 'j.scheduled_start', 'j.scheduled_end', 'j.instructions', 'v.registration_normalized', 'v.td_number', 'ls.id as submission_id', 'su.name as seller_name'])
       .where('j.assignee_id', '=', actor.userId)
       .where('j.status', 'in', ['assigned', 'in_progress', 'submitted'])
       .orderBy('j.scheduled_start')
@@ -122,6 +124,9 @@ export class SyncService {
         status: j.status,
         template_id: templateId,
         registration: j.registration_normalized,
+        td_number: j.td_number,
+        instructions: j.instructions,
+        verified: !!j.submission_id,
         address: j.address,
         scheduled_start: j.scheduled_start.toISOString(),
         scheduled_end: j.scheduled_end.toISOString(),
@@ -416,7 +421,7 @@ export class SyncService {
         return;
       }
       case 'SUBMIT_INSPECTION':
-        return this.submit(trx, actor, insp, job, new Date(m.payload.submitted_at));
+        return this.submitInspection(trx, actor, insp, job, new Date(m.payload.submitted_at));
     }
   }
 
@@ -441,6 +446,7 @@ export class SyncService {
     await this.takeLease(trx, job.id, deviceId);
     if (job.status === 'assigned') {
       await this.transitions.apply(trx, { machine: inspectionJobMachine, table: ['inspection', 'inspection_jobs'], id: job.id, event: 'start', actorUserId: actor.userId });
+      await advanceSubmissionForJob(trx, this, job.id, 'start_inspection', actor.userId);
     }
     if (!live) {
       await trx
@@ -451,7 +457,8 @@ export class SyncService {
     }
   }
 
-  private async submit(trx: Trx, actor: Actor, insp: InspectionRow, job: JobRow, deviceSubmittedAt: Date) {
+  /** Completeness check and hand-over to QC; shared by the phone sync and the web inspector portal. */
+  async submitInspection(trx: Trx, actor: Actor, insp: Pick<InspectionRow, 'id' | 'template_id' | 'flags'>, job: Pick<JobRow, 'id'>, deviceSubmittedAt: Date) {
     const t = await this.templates.load(insp.template_id);
     const captured = await this.loadCaptured(trx, insp.id);
     const issues = completenessIssues(t.domain, captured);
@@ -472,6 +479,7 @@ export class SyncService {
       },
     });
     await this.transitions.apply(trx, { machine: inspectionJobMachine, table: ['inspection', 'inspection_jobs'], id: job.id, event: 'submit', actorUserId: actor.userId });
+    await advanceSubmissionForJob(trx, this, job.id, 'complete_inspection', actor.userId);
     // Reshoot findings are answered by this submission.
     await trx.updateTable('inspection.qc_findings').set({ resolved_at: sql`now()` }).where('inspection_id', '=', insp.id).where('resolved_at', 'is', null).execute();
     await this.outbox.add(trx, {

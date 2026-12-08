@@ -3,6 +3,7 @@
  * allow-listed public shape and never returns these.
  */
 import { z } from 'zod';
+import type { TemplateView } from './inspection';
 
 const uuid = z.string().uuid();
 const version = z.number().int().min(1);
@@ -211,4 +212,99 @@ export interface InspectorOption {
   name: string | null;
   phone_masked: string;
   open_jobs: number;
+}
+
+// ---------------------------------------------------------------- inspector portal (phase 4)
+/** Dashboard groups: assigned = every open job; pending = not started; completed = submitted or approved. */
+export const INSPECTOR_BUCKETS = ['assigned', 'pending', 'in_progress', 'completed'] as const;
+export type InspectorBucket = (typeof INSPECTOR_BUCKETS)[number];
+export const inspectorJobListQuery = z.object({ bucket: z.enum(INSPECTOR_BUCKETS).optional() }).strict();
+
+/** Starting in the portal is also the check-in: the browser's location when the inspector arrives. */
+export const inspectorStartBody = z
+  .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), accuracy_m: z.number().min(0).max(100_000) })
+  .strict();
+
+const conditionAnswer = z
+  .object({ item_code: z.string().min(2).max(60), severity: z.enum(['ok', 'minor', 'major', 'na']), note: z.string().trim().max(500).nullish() })
+  .strict();
+
+/** Saves what is filled in so far; every field is optional so the form can be saved part-way. */
+export const inspectorReportBody = z
+  .object({
+    registration_seen: z.string().trim().min(4).max(15).optional(),
+    odometer_km: z.number().int().min(0).max(2_000_000).optional(),
+    answers: z.array(conditionAnswer).max(60).optional(),
+    notes: z.string().trim().max(2000).nullish(),
+    public_remarks: z.string().trim().max(1000).nullish(),
+  })
+  .strict();
+
+export const inspectorPhotoBody = z
+  .object({ media_id: uuid, shot_code: z.string().min(2).max(40).optional(), item_code: z.string().min(2).max(60).optional() })
+  .strict()
+  .refine((b) => !!b.shot_code !== !!b.item_code, 'Give either shot_code or item_code');
+
+export interface InspectorPortalCounts {
+  assigned: number;
+  pending: number;
+  in_progress: number;
+  completed: number;
+}
+
+export interface InspectorPortalJobSummary {
+  id: string;
+  job_number: string;
+  purpose: string;
+  status: string;
+  /** Internal ids: only ever shown to the assigned inspector and the back office. */
+  td_number: string;
+  registration: string | null;
+  title: string;
+  city: string;
+  address: string;
+  scheduled_start: string;
+  /** A TrustDrive verified listing (has the seller's photos and the 10-item checklist). */
+  verified: boolean;
+  inspection_status: string | null;
+}
+
+export interface InspectorPortalPhoto {
+  media_id: string;
+  shot_code: string | null;
+  item_code: string | null;
+  captured_at: string;
+}
+
+export interface InspectorPortalInspection {
+  id: string;
+  channel: 'app' | 'web';
+  status: string;
+  started_at: string;
+  checked_in_at: string | null;
+  registration_seen: string | null;
+  odometer_km: number | null;
+  notes: string | null;
+  public_remarks: string | null;
+  answers: { item_code: string; severity: 'ok' | 'minor' | 'major' | 'na' | null; note: string | null }[];
+  photos: InspectorPortalPhoto[];
+  submitted_at: string | null;
+  /** Items and shots QC asked to redo; while any are open only those can change. */
+  reshoot: { target_type: string; target_ref: string; reason_code: string }[];
+  /** True when this portal can still change it (web inspections that are in progress or reopened by QC). */
+  editable: boolean;
+  /** What is still missing before it can be submitted. */
+  missing: { code: string; ref?: string }[];
+}
+
+export interface InspectorPortalJobView extends InspectorPortalJobSummary {
+  scheduled_end: string;
+  instructions: string | null;
+  vehicle: { make: string | null; model: string | null; mfg_year: number | null; fuel: string | null; km_driven: number | null; owner_number: number | null };
+  /** The seller's 20 original photos, exactly as uploaded (verified listings, while the job is open). */
+  seller_photos: SubmissionPhotoView[];
+  template: TemplateView;
+  inspection: InspectorPortalInspection | null;
+  /** The web form handles the verified checklist; other inspections are done in the phone app. */
+  web_supported: boolean;
 }

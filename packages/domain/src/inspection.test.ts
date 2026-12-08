@@ -85,6 +85,13 @@ describe('completeness', () => {
     expect(completenessIssues(template, c)).toEqual([]);
   });
 
+  it('skips tyre tread readings for templates that rate tyres as a checklist item', () => {
+    const c = complete();
+    c.tyres = [];
+    expect(completenessIssues(template, c).map((i) => i.code)).toContain('TYRE_MISSING');
+    expect(completenessIssues({ ...template, tyreReadingsRequired: false }, c)).toEqual([]);
+  });
+
   it('ignores deleted damage marks', () => {
     const c = complete();
     c.damages = [{ id: 'd1', severity: 3, deleted: true }];

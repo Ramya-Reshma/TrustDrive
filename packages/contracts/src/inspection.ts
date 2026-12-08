@@ -70,6 +70,8 @@ export interface TemplateView {
     requires_photo_on: ('ok' | 'minor' | 'major' | 'na')[];
   }[];
   shots: { code: string; label: string; required: boolean }[];
+  /** False for templates that rate tyres as a checklist item instead of tread depth. */
+  tyre_readings_required: boolean;
 }
 
 // ---------------------------------------------------------------- inspector sync: pull
@@ -80,6 +82,12 @@ export interface InspectorJobView {
   status: string;
   template_id: string;
   registration: string | null;
+  /** Permanent TrustDrive vehicle id (internal; never shown to buyers). */
+  td_number: string;
+  /** Admin's notes for this inspection, if any. */
+  instructions: string | null;
+  /** A TrustDrive verified listing: the seller's photos are at GET /inspector/jobs/:id. */
+  verified: boolean;
   address: string;
   scheduled_start: string;
   scheduled_end: string;

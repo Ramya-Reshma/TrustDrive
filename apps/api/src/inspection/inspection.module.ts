@@ -1,10 +1,14 @@
-import { Body, Controller, Get, Headers, HttpCode, Inject, Module, OnModuleInit, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Module, OnModuleInit, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
   assignJobBody,
   cancelJobBody,
   clearFlagBody,
   createCertificationJobBody,
   createEvaluationJobBody,
+  inspectorJobListQuery,
+  inspectorPhotoBody,
+  inspectorReportBody,
+  inspectorStartBody,
   jobListQuery,
   qcDecisionBody,
   syncPushBody,
@@ -21,6 +25,7 @@ import { OutboxService } from '../platform/outbox.service';
 import { VehicleModule } from '../vehicle/vehicle.module';
 import { IntegrityService } from './integrity.service';
 import { JobsService } from './jobs.service';
+import { InspectorPortalService } from './portal.service';
 import { QcService } from './qc.service';
 import { SyncService } from './sync.service';
 import { TemplatesService } from './templates.service';
@@ -195,10 +200,70 @@ export class InspectorSyncController {
   }
 }
 
+/**
+ * Web inspector portal (ADR 0016). Each inspector sees only the jobs assigned to them; the service filters every
+ * query by assignee, so another inspector's job answers "not found".
+ */
+@Controller('inspector')
+export class InspectorPortalController {
+  constructor(private readonly portal: InspectorPortalService) {}
+
+  @RequirePermission('inspection.perform')
+  @Get('summary')
+  async summary(@CurrentActor() a: Actor) {
+    return { data: await this.portal.counts(a) };
+  }
+
+  @RequirePermission('inspection.perform')
+  @Get('jobs')
+  async list(@CurrentActor() a: Actor, @Query(zp(inspectorJobListQuery)) q: z.infer<typeof inspectorJobListQuery>) {
+    return { data: await this.portal.list(a, q.bucket) };
+  }
+
+  @RequirePermission('inspection.perform')
+  @Get('jobs/:id')
+  async get(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.portal.view(a, id) };
+  }
+
+  @RequirePermission('inspection.perform')
+  @Post('jobs/:id/start')
+  @HttpCode(200)
+  async start(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(inspectorStartBody)) b: z.infer<typeof inspectorStartBody>, @Meta() m: RequestMeta) {
+    return { data: await this.portal.start(a, id, b, m) };
+  }
+
+  @RequirePermission('inspection.perform')
+  @Put('jobs/:id/report')
+  async save(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(inspectorReportBody)) b: z.infer<typeof inspectorReportBody>) {
+    return { data: await this.portal.saveReport(a, id, b) };
+  }
+
+  @RequirePermission('inspection.perform')
+  @Post('jobs/:id/photos')
+  @HttpCode(200)
+  async addPhoto(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(inspectorPhotoBody)) b: z.infer<typeof inspectorPhotoBody>) {
+    return { data: await this.portal.addPhoto(a, id, b) };
+  }
+
+  @RequirePermission('inspection.perform')
+  @Delete('jobs/:id/photos/:mediaId')
+  async removePhoto(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Param('mediaId', ParseUUIDPipe) mediaId: string) {
+    return { data: await this.portal.removePhoto(a, id, mediaId) };
+  }
+
+  @RequirePermission('inspection.perform')
+  @Post('jobs/:id/submit')
+  @HttpCode(200)
+  async submit(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Meta() m: RequestMeta) {
+    return { data: await this.portal.submit(a, id, m) };
+  }
+}
+
 @Module({
   imports: [AcquisitionModule, VehicleModule],
-  controllers: [OpsInspectionController, InspectorSyncController],
-  providers: [TemplatesService, JobsService, SyncService, QcService, IntegrityService],
+  controllers: [OpsInspectionController, InspectorSyncController, InspectorPortalController],
+  providers: [TemplatesService, JobsService, SyncService, QcService, IntegrityService, InspectorPortalService],
   exports: [JobsService],
 })
 export class InspectionModule implements OnModuleInit {

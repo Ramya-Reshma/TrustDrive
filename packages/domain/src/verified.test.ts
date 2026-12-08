@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findTransition } from './state-machine';
-import { ACTIVE_SUBMISSION_STATES, listingSubmissionMachine, photoSetProblems, SELLER_PHOTO_POLICY, SELLER_PHOTO_SLOT_CODES } from './verified';
+import { ACTIVE_SUBMISSION_STATES, conditionLabel, listingSubmissionMachine, VERIFIED_TEMPLATE_CODE, photoSetProblems, SELLER_PHOTO_POLICY, SELLER_PHOTO_SLOT_CODES } from './verified';
 
 const full = () => SELLER_PHOTO_SLOT_CODES.map((slot, i) => ({ slot, mediaId: `m${i}` }));
 const media = (over: Record<string, { mime: string; bytes: number }> = {}) =>
@@ -53,5 +53,23 @@ describe('verified listing lifecycle', () => {
     expect(go('published', 'reject')).toBeNull();
     expect(ACTIVE_SUBMISSION_STATES).not.toContain('rejected');
     expect(ACTIVE_SUBMISSION_STATES).not.toContain('sold');
+  });
+});
+
+describe('verified inspection (phase 4)', () => {
+  it('names conditions Good / Average / Poor / Not verified on the verified checklist only', () => {
+    expect((['ok', 'minor', 'major', 'na'] as const).map((s) => conditionLabel(VERIFIED_TEMPLATE_CODE, s))).toEqual(['Good', 'Average', 'Poor', 'Not verified']);
+    expect(conditionLabel('standard', 'minor')).toBe('Minor');
+  });
+
+  it('moves with the inspection: started, completed, approved by QC or sent back to the admin', () => {
+    const go = (from: Parameters<typeof findTransition>[1], event: string) => findTransition(listingSubmissionMachine, from as never, event as never)?.to ?? null;
+    expect(go('inspector_assigned', 'start_inspection')).toBe('inspection_in_progress');
+    expect(go('inspection_in_progress', 'complete_inspection')).toBe('inspection_completed');
+    expect(go('inspection_completed', 'inspection_approved')).toBe('pending_final_approval');
+    expect(go('inspection_completed', 'inspection_rejected')).toBe('under_admin_review');
+    expect(go('pending_final_approval', 'inspection_rejected')).toBeNull();
+    // The inspector's milestones carry no permission: they never approve or publish.
+    expect(findTransition(listingSubmissionMachine, 'inspection_in_progress', 'complete_inspection')?.permission).toBeUndefined();
   });
 });

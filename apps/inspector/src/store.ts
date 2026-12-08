@@ -51,6 +51,8 @@ export interface TemplateView {
   sections: { code: string; label: string }[];
   items: { code: string; section: string; label: string; input_type: 'condition' | 'flag' | 'number' | 'text'; required: boolean; requires_photo_on: Severity[] }[];
   shots: { code: string; label: string; required: boolean }[];
+  /** False for the verified checklist, which rates tyres as an item instead (older cached copies lack it). */
+  tyre_readings_required?: boolean;
 }
 export interface JobView {
   id: string;
@@ -59,6 +61,9 @@ export interface JobView {
   status: string;
   template_id: string;
   registration: string | null;
+  td_number?: string;
+  instructions?: string | null;
+  verified?: boolean;
   address: string;
   scheduled_start: string;
   seller_first_name: string | null;

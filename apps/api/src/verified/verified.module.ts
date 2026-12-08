@@ -155,6 +155,21 @@ export class VerifiedListingsModule implements OnModuleInit {
       body: `The seller of the ${s.title} has sent the changes you asked for. Review it again.`,
     }));
 
+    // Inspection milestones, so the admin knows when the report is in and when it has passed QC.
+    toAdmins('listing_submission.inspection_started', (s) => ({ title: `Inspection started: ${s.td_number}`, body: `The inspector has checked in at the ${s.title}.` }));
+    toAdmins('listing_submission.inspection_completed', (s) => ({
+      title: `Inspection report in: ${s.td_number}`,
+      body: `The inspector submitted the report for the ${s.title}. It goes through QC next.`,
+    }));
+    toAdmins('listing_submission.inspection_approved', (s) => ({
+      title: `Ready for final approval: ${s.td_number}`,
+      body: `QC approved the inspection of the ${s.title}. Compare the photos and give your final decision.`,
+    }));
+    toAdmins('listing_submission.inspection_rejected', (s) => ({
+      title: `Inspection rejected by QC: ${s.td_number}`,
+      body: `QC did not accept the inspection of the ${s.title}. Book another inspection.`,
+    }));
+
     // The seller hears about decisions on their car: correction requests, rejection and the agreed amount. Only
     // notes written for the seller are included, never internal remarks.
     const toSeller = (eventType: string, build: (s: SubmissionSummary & { note: string | null; final: number | null }) => { title: string; body: string }) =>

@@ -100,12 +100,31 @@ export class MediaService {
     const row = await this.db.selectFrom('media.media_objects').selectAll().where('id', '=', mediaId).executeTakeFirst();
     if (!row || row.status === 'deleted' || row.status === 'pending') throw Errors.notFound('Media');
     const isOwner = row.uploaded_by === actor.userId;
-    if (!isOwner && !this.authz.can(actor, 'media.restricted.read')) throw Errors.notFound('Media');
+    if (!isOwner && !this.authz.can(actor, 'media.restricted.read') && !(await this.assignedInspectorMay(actor, row))) throw Errors.notFound('Media');
     if (row.sensitivity === 'restricted' && !isOwner) {
       await this.db.insertInto('media.media_access_log').values({ media_id: row.id, user_id: actor.userId, purpose: 'download' }).execute();
     }
     const url = await this.storage.presignDownload(row.bucket, row.object_key, DOWNLOAD_TTL_SECONDS);
     return { url, expires_at: new Date(Date.now() + DOWNLOAD_TTL_SECONDS * 1000).toISOString() };
+  }
+
+  /**
+   * A seller's current verified-listing photo may be opened by the inspector assigned to that car's open
+   * inspection (and nobody else outside the back office). Every such view is logged like any restricted file.
+   */
+  private async assignedInspectorMay(actor: Actor, row: MediaRow): Promise<boolean> {
+    if (row.owner_context_type !== 'seller_photo' || !this.authz.hasAnywhere(actor, 'inspection.perform')) return false;
+    const hit = await this.db
+      .selectFrom('acquisition.submission_photos as p')
+      .innerJoin('acquisition.listing_submissions as s', 's.id', 'p.submission_id')
+      .innerJoin('inspection.inspection_jobs as j', 'j.id', 's.inspection_job_id')
+      .select('p.id')
+      .where('p.media_id', '=', row.id)
+      .where('p.replaced_at', 'is', null)
+      .where('j.assignee_id', '=', actor.userId)
+      .where('j.status', 'in', ['assigned', 'in_progress', 'submitted'])
+      .executeTakeFirst();
+    return !!hit;
   }
 
   /** Validates that media ids belong to the actor, are uploaded and have the expected context. */
