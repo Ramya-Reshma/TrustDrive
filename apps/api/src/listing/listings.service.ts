@@ -501,6 +501,10 @@ export class ListingsService {
       hub_id: r.hub_id,
       in_wishlist: !!wish,
       verified: verified ? await verifiedPublicReport(this.db, r.id, r.inspection_report_id) : null,
+      report_pdf_url:
+        verified && (await this.db.selectFrom('listing.listing_report_pdfs').select('id').where('listing_id', '=', r.id).limit(1).executeTakeFirst())
+          ? `/v1/cars/${r.slug}/report.pdf`
+          : null,
     };
     const out = pickKeys(body, PUBLIC_DETAIL_KEYS) as ListingDetail;
     if (verified) {

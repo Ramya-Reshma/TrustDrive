@@ -351,6 +351,18 @@ function ReportCard({ car }: { car: ListingDetail }) {
         ))}
       </ul>
       {car.verified && <VerifiedChecks v={car.verified} />}
+      {car.report_pdf_url && (
+        <a
+          href={car.report_pdf_url}
+          download
+          className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold text-brand-700 hover:bg-canvas"
+        >
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14" />
+          </svg>
+          Download the TrustDrive report (PDF)
+        </a>
+      )}
       {r.tyres.length > 0 && (
         <p className="text-sm">
           <span className="text-muted">Tyre tread: </span>

@@ -932,6 +932,20 @@ export interface ListingPricesTable {
   set_by: string;
   reason: string | null;
 }
+/** Phase 7 (0025): branded PDF reports of verified listings, one row per version. */
+export interface ListingReportPdfsTable {
+  id: Generated<string>;
+  listing_id: string;
+  version: number;
+  reference: string;
+  object_key: string;
+  bytes: number;
+  sha256: string;
+  content_hash: string;
+  reason: 'published' | 'price_changed' | 'manual';
+  generated_by: string | null;
+  generated_at: Generated<Date>;
+}
 export interface ListingMediaTable {
   listing_id: string;
   source_media_id: string;
@@ -1362,6 +1376,7 @@ export interface Database {
   'auction.auction_results': AuctionResultsTable;
   'vehicle.vehicle_channel_locks': VehicleChannelLocksTable;
   'listing.listings': ListingsTable;
+  'listing.listing_report_pdfs': ListingReportPdfsTable;
   'listing.listing_prices': ListingPricesTable;
   'listing.listing_media': ListingMediaTable;
   'listing.wishlists': WishlistsTable;

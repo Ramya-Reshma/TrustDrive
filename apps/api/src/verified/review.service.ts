@@ -33,6 +33,7 @@ import { AuditService } from '../platform/audit.service';
 import { OutboxService } from '../platform/outbox.service';
 import { TransitionService } from '../platform/transition.service';
 import { submissionListing, submissionReport } from './report-view';
+import { ReportPdfService } from '../listing/report-pdf.service';
 import { SubmissionsService } from './submissions.service';
 
 const TABLE: [string, string] = ['acquisition', 'listing_submissions'];
@@ -56,6 +57,7 @@ export class ReviewService {
     private readonly transitions: TransitionService,
     private readonly outbox: OutboxService,
     private readonly audit: AuditService,
+    private readonly pdfs: ReportPdfService,
   ) {}
 
   async counts(): Promise<AdminSubmissionCounts> {
@@ -150,7 +152,7 @@ export class ReviewService {
       .executeTakeFirst();
     if (!r) throw Errors.notFound('Submission');
 
-    const [photos, prices, history, job, report, listing, approver] = await Promise.all([
+    const [photos, prices, history, job, report, listing, approver, pdf] = await Promise.all([
       this.submissions.currentPhotos(this.db, id),
       this.db
         .selectFrom('acquisition.submission_price_history as h')
@@ -178,6 +180,7 @@ export class ReviewService {
       submissionReport(this.db, r.inspection_job_id, r.registration_normalized ?? ''),
       submissionListing(this.db, r.listing_id),
       r.approved_by ? this.db.selectFrom('identity.users').select(['name', 'phone_e164']).where('id', '=', r.approved_by).executeTakeFirst() : Promise.resolve(undefined),
+      r.listing_id ? this.pdfs.latest(r.listing_id) : Promise.resolve(undefined),
     ]);
     const who = (name: string | null, phone: string | null) => name ?? (phone ? maskPhone(phone) : null);
 
@@ -250,6 +253,10 @@ export class ReviewService {
           }
         : null,
       listing,
+      report_pdf:
+        pdf && listing
+          ? { reference: pdf.reference, version: pdf.version, reason: pdf.reason, generated_at: pdf.generated_at.toISOString(), bytes: pdf.bytes, url: `/v1/cars/${listing.slug}/report.pdf` }
+          : null,
       actions: this.actions(actor, r.status as ListingSubmissionStatus),
     };
   }
@@ -258,6 +265,16 @@ export class ReviewService {
     const out: string[] = allowedEvents(listingSubmissionMachine, status).filter((e) => ADMIN_EVENTS.includes(e) && this.authz.can(actor, 'verified_listing.manage'));
     if (!PRICE_LOCKED.includes(status) && this.authz.can(actor, 'verified_listing.price')) out.push('set_final_price');
     return out;
+  }
+
+  /** Makes the buyers' PDF again now (normally automatic; for when a generation failed). */
+  async regeneratePdf(actor: Actor, id: string, meta: RequestMeta) {
+    const s = await this.db.selectFrom('acquisition.listing_submissions').select(['status', 'listing_id']).where('id', '=', id).executeTakeFirst();
+    if (!s) throw Errors.notFound('Submission');
+    if (s.status !== 'published' || !s.listing_id) throw Errors.invalidTransition(s.status, 'regenerate_pdf');
+    const row = await this.pdfs.generate(s.listing_id, 'manual', actor.userId);
+    await this.audit.record(this.db, { actorUserId: actor.userId, action: 'listing_submission.pdf_regenerated', entityType: 'listing_submission', entityId: id, after: { version: row?.version ?? null }, meta });
+    return this.view(actor, id);
   }
 
   // ---------------------------------------------------------------- commands

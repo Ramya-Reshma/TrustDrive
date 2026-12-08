@@ -123,12 +123,25 @@ marketplace). Those routes must keep working unchanged.
     before it is sent: a hit fails the request (500, logged) instead of leaking, and a leaking card is left out of
     search and wishlist results. (c) Other routes keep their masked registration on the public page; verified
     listings never carry it.
+24. **The PDF report (phase 7)** is made with PDFKit (0.20.2) in the worker, from the outbox: when the car is
+    published, and when the price changes on a live listing. It is drawn only from the car's public page (point 22,
+    already allow-listed and identifier-checked) and its clean public photo copies, so it cannot carry the
+    registration, the TrustDrive id, the listing number, the seller or inspector notes. It has the vector TrustDrive
+    wordmark (the PNG logo is not in the repository yet), the "Listed by TrustDrive" badge, price, highlights,
+    photos, section scores, the 10 checks and the approved remarks. Text is written uncompressed so the finished file
+    is read back word by word and checked again before it is stored; a hit stops it.
+25. **Versions.** `listing.listing_report_pdfs` is append-only: version, a random public reference (`R-XXXXXXXX`,
+    the same for every version of a listing), file, size, SHA-256, a hash of the content and why it was made
+    (published, price_changed, manual). Identical content never makes a new version, so outbox replays are harmless.
+    Files live in private storage and are served by `GET /v1/cars/:slug/report.pdf` (attachment, no-store) only
+    while the verified listing is live; an unpublished car's report is no longer downloadable, and a republished car
+    gets a new listing with its own reference. Admins see the current version on the review page and can make it
+    again by hand (`POST /v1/ops/verified/:id/report-pdf`) if a generation failed.
 
 ## Consequences
 
 - The existing quick "get a direct offer" flow and the four routes are untouched; `CasesService.intake` is shared so
   a verified submission opens (or joins) the seller lead in the same transaction.
 - Admins can only review a submission once photos are complete, so the review queue never shows half-filled cars.
-- The PDF report (phase 7) uses the same public shape and checks.
 - The seller's lead stays `evaluated` while the car is listed: the verified route is recorded on the submission, not as
   a route decision, so the routing rules and the four existing routes are unchanged.

@@ -270,6 +270,8 @@ export interface AdminSubmissionView {
   /** What the admin approved for buyers (phase 5). */
   approval: { approved_at: string; approved_by: string | null; public_remarks: string | null; highlights: string[]; photo_media_ids: string[] } | null;
   listing: SubmissionListingView | null;
+  /** The buyers' PDF report of the live listing (phase 7). */
+  report_pdf: { reference: string; version: number; reason: string; generated_at: string; bytes: number; url: string } | null;
   /** What the admin may do now, given the status and their permissions. */
   actions: string[];
 }

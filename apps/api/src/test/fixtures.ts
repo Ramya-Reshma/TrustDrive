@@ -255,3 +255,52 @@ export async function activeDealer(t: TestApp, ops: Session, finance: Session, n
   await finance.auth(t.http.post(`/v1/ops/dealers/${orgId}/receipts`)).send({ purpose: 'deposit', amount_paise: 25_000_00, bank_reference: `DEP${randomUUID().slice(0, 12)}` }).expect(201);
   return { session, orgId, name };
 }
+
+/**
+ * A verified listing waiting for the admin's final decision: submitted, reviewed, inspected on the web portal (Exterior
+ * Poor with a note, Tyres Average, Documents Not verified, the rest Good; private notes and proposed remarks), QC
+ * approved and priced at `pricePaise`.
+ */
+export async function verifiedReadyForDecision(
+  t: TestApp,
+  who: { admin: Session; qc: Session; inspector: Inspector },
+  opts: { pricePaise?: number; privateNote?: string; itemNote?: string } = {},
+): Promise<VerifiedSubmission> {
+  const { admin, qc, inspector } = who;
+  const sub = async (id: string) => (await admin.auth(t.http.get(`/v1/ops/verified/${id}`)).expect(200)).body.data;
+  const s = await submitVerifiedListing(t);
+  const r = await admin.auth(t.http.post(`/v1/ops/verified/${s.id}/start-review`)).send({ version: (await sub(s.id)).version }).expect(200);
+  const a = await admin
+    .auth(t.http.post(`/v1/ops/verified/${s.id}/assign-inspector`))
+    .send({ version: r.body.data.version, inspector_id: inspector.session.userId, scheduled_start: new Date(Date.now() + 86_400_000).toISOString(), address: '12 MG Road, Bengaluru' })
+    .expect(200);
+  const jobId = a.body.data.inspection.job_id;
+  const ins = inspector.session;
+  const items = ['exterior_condition', 'tyre_condition', 'interior_condition', 'engine_condition', 'mechanical_condition', 'odometer_reading', 'document_verification', 'ownership_verification', 'accident_history', 'additional_observations'];
+  await ins.auth(t.http.post(`/v1/inspector/jobs/${jobId}/start`)).send({ lat: 12.97, lng: 77.59, accuracy_m: 12 }).expect(200);
+  await ins
+    .auth(t.http.put(`/v1/inspector/jobs/${jobId}/report`))
+    .send({
+      registration_seen: s.registration,
+      odometer_km: 41500,
+      answers: items.map((item_code) => ({
+        item_code,
+        severity: item_code === 'exterior_condition' ? 'major' : item_code === 'tyre_condition' ? 'minor' : item_code === 'document_verification' ? 'na' : 'ok',
+        note: item_code === 'exterior_condition' ? (opts.itemNote ?? 'Scratch near the rear number plate') : null,
+      })),
+      notes: opts.privateNote ?? 'Seller wants cash quickly',
+      public_remarks: 'Well kept. Front bumper scuffed.',
+    })
+    .expect(200);
+  for (const p of [{ shot_code: 'odometer' }, { item_code: 'exterior_condition' }]) {
+    await ins.auth(t.http.post(`/v1/inspector/jobs/${jobId}/photos`)).send({ media_id: await uploadFile(t, ins, 'inspection'), ...p }).expect(200);
+  }
+  const done = (await ins.auth(t.http.post(`/v1/inspector/jobs/${jobId}/submit`)).expect(200)).body.data;
+  const claimed = await qc.auth(t.http.post(`/v1/ops/inspections/${done.inspection.id}/qc/claim`)).expect(200);
+  await qc.auth(t.http.post(`/v1/ops/inspections/${done.inspection.id}/qc/decision`)).send({ version: claimed.body.data.version, outcome: 'approved' }).expect(200);
+  await admin
+    .auth(t.http.put(`/v1/ops/verified/${s.id}/final-price`))
+    .send({ version: (await sub(s.id)).version, final_price_paise: opts.pricePaise ?? 610000_00, remark: 'Agreed on call' })
+    .expect(200);
+  return s;
+}

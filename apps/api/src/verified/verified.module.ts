@@ -130,6 +130,13 @@ export class OpsVerifiedController {
     return { data: await this.review.assignInspector(a, id, b, m) };
   }
 
+  @RequirePermission('verified_listing.manage')
+  @Post(':id/report-pdf')
+  @HttpCode(200)
+  async regeneratePdf(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Meta() m: RequestMeta) {
+    return { data: await this.review.regeneratePdf(a, id, m) };
+  }
+
   // ---------------------------------------------------------------- final decision (phase 5)
   /** Approves and publishes at once. */
   @RequirePermission('verified_listing.manage')

@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, Module, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Module, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import { Errors } from '../common/errors';
 import { NotificationCenterModule } from '../notify/center.module';
 import { AlertsService } from './alerts.service';
 import { VehicleModule } from '../vehicle/vehicle.module';
@@ -18,6 +20,7 @@ import { CurrentActor, Meta, Public, RequirePermission, type RequestMeta } from 
 import { zp } from '../common/zod.pipe';
 import type { Actor } from '../identity/actor';
 import { ListingsService } from './listings.service';
+import { ReportPdfService } from './report-pdf.service';
 
 @Controller('ops/listings')
 export class OpsListingsController {
@@ -66,13 +69,29 @@ export class OpsListingsController {
 /** Public catalogue. Signed-in customers additionally see their wishlist state. */
 @Controller('cars')
 export class CarsController {
-  constructor(private readonly listings: ListingsService) {}
+  constructor(
+    private readonly listings: ListingsService,
+    private readonly pdfs: ReportPdfService,
+  ) {}
 
   @Public()
   @Get()
   async search(@Query(zp(listingSearchQuery)) q: z.infer<typeof listingSearchQuery>) {
     const r = await this.listings.search(q);
     return { data: r.data, total: r.total };
+  }
+
+  /** The branded PDF report of a verified listing (no registration, TrustDrive id or seller details in it). */
+  @Public()
+  @Get(':slug/report.pdf')
+  async reportPdf(@Param('slug') slug: string, @Res() res: Response) {
+    if (!/^[a-z0-9-]{3,120}$/.test(slug)) throw Errors.notFound('Report');
+    const f = await this.pdfs.download(slug);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${f.filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(f.body);
   }
 
   @Public()
@@ -144,7 +163,7 @@ export class SavedSearchesController {
 @Module({
   imports: [VehicleModule, NotificationCenterModule],
   controllers: [OpsListingsController, CarsController, WishlistController, SavedSearchesController],
-  providers: [ListingsService, AlertsService],
-  exports: [ListingsService],
+  providers: [ListingsService, AlertsService, ReportPdfService],
+  exports: [ListingsService, ReportPdfService],
 })
 export class ListingModule {}

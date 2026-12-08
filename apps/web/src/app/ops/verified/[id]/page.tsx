@@ -134,6 +134,7 @@ export default function VerifiedReviewPage() {
               s={s}
               onUnpublish={can('unpublish') ? (reason) => act('unpublish', 'POST', { reason }, 'Taken off sale.') : undefined}
               onPublish={can('publish') ? () => act('publish', 'POST', {}, 'Published again.') : undefined}
+              onRegeneratePdf={s.status === 'published' ? () => act('report-pdf', 'POST', {}, 'PDF made again.') : undefined}
             />
           )}
           {can('set_final_price') && <FinalPrice s={s} onSave={(paise, remark) => act('final-price', 'PUT', { final_price_paise: paise, remark }, 'Final amount saved.')} />}

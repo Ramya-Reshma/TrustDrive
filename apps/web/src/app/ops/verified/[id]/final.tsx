@@ -294,7 +294,17 @@ export function FinalDecision({ s, onApprove }: { s: AdminSubmissionView; onAppr
 }
 
 /** The live listing made from this submission, and what was approved for it. */
-export function LiveListing({ s, onUnpublish, onPublish }: { s: AdminSubmissionView; onUnpublish?: (reason: string) => Promise<boolean>; onPublish?: () => Promise<boolean> }) {
+export function LiveListing({
+  s,
+  onUnpublish,
+  onPublish,
+  onRegeneratePdf,
+}: {
+  s: AdminSubmissionView;
+  onUnpublish?: (reason: string) => Promise<boolean>;
+  onPublish?: () => Promise<boolean>;
+  onRegeneratePdf?: () => Promise<boolean>;
+}) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const run = async (f: () => Promise<boolean>) => {
@@ -331,6 +341,28 @@ export function LiveListing({ s, onUnpublish, onPublish }: { s: AdminSubmissionV
           </p>
           {a.highlights.length > 0 && <p>Highlights: {a.highlights.join(', ')}</p>}
           {a.public_remarks && <p>Buyer remarks: “{a.public_remarks}”</p>}
+        </div>
+      )}
+      {s.status === 'published' && (
+        <div className="space-y-1 border-t border-line pt-2 text-xs">
+          {s.report_pdf ? (
+            <p>
+              Buyers’ PDF:{' '}
+              <a href={s.report_pdf.url} className="font-semibold text-brand-600">
+                {s.report_pdf.reference} v{s.report_pdf.version}
+              </a>{' '}
+              <span className="text-muted">
+                · {s.report_pdf.reason === 'price_changed' ? 'new price' : s.report_pdf.reason} · {when(s.report_pdf.generated_at)} · {Math.round(s.report_pdf.bytes / 1024)} KB
+              </span>
+            </p>
+          ) : (
+            <p className="text-muted">Buyers’ PDF: being made (it appears within a minute of publishing).</p>
+          )}
+          {onRegeneratePdf && (
+            <button type="button" disabled={busy} onClick={() => run(onRegeneratePdf)} className="font-semibold text-brand-600 disabled:opacity-50">
+              Make the PDF again
+            </button>
+          )}
         </div>
       )}
       {onPublish && (

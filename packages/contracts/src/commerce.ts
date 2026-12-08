@@ -114,6 +114,8 @@ export interface ListingDetail extends ListingCard {
    * Not verified. Never any identifier, seller detail or inspector note.
    */
   verified: VerifiedPublicReport | null;
+  /** Verified listings: the branded PDF report to download, once it has been made. */
+  report_pdf_url: string | null;
 }
 
 export interface VerifiedPublicReport {
@@ -125,7 +127,7 @@ export interface VerifiedPublicReport {
 /** Every key the public car card may carry; the API builds cards from this list only. */
 export const PUBLIC_CARD_KEYS = ['id', 'slug', 'title', 'price_paise', 'year', 'km', 'fuel', 'transmission', 'city', 'hub', 'score', 'status', 'cover_url', 'highlights', 'channel'] as const;
 /** Every key the public car page may carry, on top of the card's. */
-export const PUBLIC_DETAIL_KEYS = [...PUBLIC_CARD_KEYS, 'registration_masked', 'photos', 'report', 'hub_id', 'in_wishlist', 'verified'] as const;
+export const PUBLIC_DETAIL_KEYS = [...PUBLIC_CARD_KEYS, 'registration_masked', 'photos', 'report', 'hub_id', 'in_wishlist', 'verified', 'report_pdf_url'] as const;
 
 export const enquiryBody = z.object({ message: z.string().trim().min(5).max(1000) }).strict();
 
