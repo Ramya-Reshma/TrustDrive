@@ -223,33 +223,73 @@ export class VerifiedListingsModule implements OnModuleInit {
 
     // The seller hears about decisions on their car: correction requests, rejection and the agreed amount. Only
     // notes written for the seller are included, never internal remarks.
-    const toSeller = (eventType: string, build: (s: SubmissionSummary & { note: string | null; final: number | null }) => { title: string; body: string }) =>
+    const toSeller = (
+      eventType: string,
+      build: (s: SubmissionSummary & { note: string | null; final: number | null; status: string }) => { title: string; body: string },
+      when: (payload: Record<string, unknown>) => boolean = () => true,
+    ) =>
       this.outbox.on(eventType, async (e) => {
+        if (!when(e.payload as Record<string, unknown>)) return;
         const s = await this.summary((e.payload as { submission_id: string }).submission_id);
         if (!s) return;
         const row = await this.db
           .selectFrom('acquisition.listing_submissions')
-          .select(['seller_user_id', 'correction_note', 'rejection_reason', 'final_price_paise'])
+          .select(['seller_user_id', 'correction_note', 'rejection_reason', 'final_price_paise', 'status'])
           .where('id', '=', s.id)
           .executeTakeFirstOrThrow();
         const note = eventType.endsWith('rejected') ? row.rejection_reason : row.correction_note;
-        const text = build({ ...s, note, final: row.final_price_paise === null ? null : Number(row.final_price_paise) });
+        const text = build({ ...s, note, final: row.final_price_paise === null ? null : Number(row.final_price_paise), status: row.status });
         await this.center.send(this.db, `${eventType}:${e.id}`, [{ userId: row.seller_user_id, category: 'selling', title: text.title, body: text.body, link: `/my-submissions/${s.id}` }]);
       });
     toSeller('listing_submission.correction_requested', (s) => ({ title: `Please update your ${s.title}`, body: s.note ?? 'TrustDrive asked for a change to your submission.' }));
     toSeller('listing_submission.rejected', (s) => ({ title: `We can’t list your ${s.title}`, body: s.note ?? 'Your submission was not accepted.' }));
     toSeller('listing_submission.price_agreed', (s) => ({
       title: `Agreed amount for your ${s.title}`,
-      body: s.final ? `${formatINR(s.final)}, as agreed with TrustDrive. We’ll keep you posted on the inspection.` : 'The agreed amount was updated.',
+      body: !s.final
+        ? 'The agreed amount was updated.'
+        : s.status === 'published'
+          ? `${formatINR(s.final)}, as agreed with TrustDrive. Your listing now shows this price.`
+          : `${formatINR(s.final)}, as agreed with TrustDrive. We’ll keep you posted on the inspection.`,
     }));
 
-    // Final decision: the seller hears that the car is approved and live; admins see unpublishing.
-    toSeller('listing_submission.published', (s) => ({
-      title: `Your ${s.title} is live on TrustDrive`,
-      body: s.final ? `Buyers can now see it, listed by TrustDrive at ${formatINR(s.final)}. We’ll call you when a buyer is interested.` : 'Buyers can now see it.',
+    // Final decision (spec event 6): approval publishes at once, so the seller gets one message for both. A later
+    // "publish again" (after taking the car off sale) has its own message.
+    toSeller('listing_submission.approved', (s) => ({
+      title: `TrustDrive approved your ${s.title}`,
+      body: `It passed our inspection and is now listed by TrustDrive${s.final ? ` at ${formatINR(s.final)}` : ''}. Buyers can see it now; we’ll call you when one is interested.`,
     }));
+    toSeller(
+      'listing_submission.published',
+      (s) => ({ title: `Your ${s.title} is live again`, body: `Buyers can see it again${s.final ? `, listed by TrustDrive at ${formatINR(s.final)}` : ''}.` }),
+      (p) => p.republish === true,
+    );
     toSeller('listing_submission.unpublished', (s) => ({ title: `Your ${s.title} is off sale for now`, body: 'TrustDrive has taken the listing down. We’ll be in touch about next steps.' }));
     toAdmins('listing_submission.published', (s) => ({ title: `Published: ${s.td_number}`, body: `The ${s.title} is live for buyers as a TrustDrive verified listing.` }));
+
+    // The PDF report (spec event 8) is on the buyers' car page as soon as it exists. Admins hear about every version;
+    // the seller about the first, so they can share it.
+    this.outbox.on('listing.report_pdf_ready', async (e) => {
+      const p = e.payload as { listing_id: string; version: number; reason: string };
+      const row = await this.db
+        .selectFrom('acquisition.listing_submissions as s')
+        .innerJoin('listing.listings as l', 'l.id', 's.listing_id')
+        .select(['s.id', 's.seller_user_id', 'l.slug'])
+        .where('s.listing_id', '=', p.listing_id)
+        .executeTakeFirst();
+      const s = row && (await this.summary(row.id));
+      if (!row || !s) return;
+      const messages: Message[] = (await this.admins()).map((userId) => ({
+        userId,
+        category: 'selling',
+        title: `Buyer report ${p.version === 1 ? 'ready' : 'updated'}: ${s.td_number}`,
+        body: `Version ${p.version} of the PDF report for the ${s.title} is on its car page${p.reason === 'price_changed' ? ', with the new price' : ''}.`,
+        link: `/ops/verified/${s.id}`,
+      }));
+      if (p.version === 1) {
+        messages.push({ userId: row.seller_user_id, category: 'selling', title: `Your ${s.title}’s TrustDrive report is ready`, body: 'Buyers can download it from the car page. You can share the page with anyone interested.', link: `/cars/${row.slug}` });
+      }
+      await this.center.send(this.db, `listing.report_pdf_ready:${e.id}`, messages);
+    });
 
     // The assigned inspector gets the booking; the details and the seller's photos are in the inspector portal.
     this.outbox.on('listing_submission.inspector_assigned', async (e) => {

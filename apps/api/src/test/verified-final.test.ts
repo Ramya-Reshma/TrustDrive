@@ -159,7 +159,7 @@ describe('TrustDrive verified listings: final approval and publishing (phase 5)'
 
     await drainOutbox(t);
     const seller = await migratorQuery<{ title: string }>(`select title from notify.notifications where recipient_user_id = $1 and channel = 'in_app' order by created_at`, [s.seller.userId]);
-    expect(seller.map((n) => n.title)).toContain(`Your 2019 ${view.make} ${view.model} is live on TrustDrive`);
+    expect(seller.map((n) => n.title)).toContain(`TrustDrive approved your 2019 ${view.make} ${view.model}`);
   });
 
   it('price changes reach the live listing; the generic listing tools refuse it; unpublish and publish again', async () => {

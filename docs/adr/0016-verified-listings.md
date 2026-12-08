@@ -137,6 +137,21 @@ marketplace). Those routes must keep working unchanged.
     while the verified listing is live; an unpublished car's report is no longer downloadable, and a republished car
     gets a new listing with its own reference. Admins see the current version on the review page and can make it
     again by hand (`POST /v1/ops/verified/:id/report-pdf`) if a generation failed.
+26. **Notifications (phase 8)** cover the spec's 8 events through the existing notification centre, from outbox events
+    (replays never notify twice): (1) submission → every admin; (2) inspector assigned (or re-booked) → that inspector;
+    (3) inspection started and (4) completed → admins, plus QC's verdict; (5) correction request → the seller, with the
+    admin's note; (6) approval → the seller, once (approval publishes at once, so there is no separate "live" message;
+    a later "publish again" has its own); (7) published → the buyer listing and saved-search alerts (the existing
+    alerts work for verified cars), admins told; (8) PDF made → on the car page at once, admins told of every version,
+    the seller of the first. Sellers also hear about rejection, the agreed amount and unpublishing. Messages to
+    sellers and buyers never carry the registration or the TrustDrive id. The seller's own page links to the live
+    car and its PDF.
+27. **Access control** is enforced by the API on every verified-listing endpoint and tested as a matrix: the back
+    office (`/ops/verified/*`) is admin-only (signed out 401, everyone else 403, including QC and inspectors); the
+    seller portal shows a seller only their own submissions (others get 404); the inspector portal is for inspectors
+    and only their own jobs (another inspector gets 404 on every job route); the seller's original photos open for
+    the seller, admins and the inspector of an open job only; buyers get published cars and their PDF only. Refused
+    calls change nothing.
 
 ## Consequences
 

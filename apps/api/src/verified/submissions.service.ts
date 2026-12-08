@@ -277,8 +277,20 @@ export class SubmissionsService {
       .where('s.seller_user_id', '=', actor.userId)
       .executeTakeFirst();
     if (!r) throw Errors.notFound('Submission');
-    const [photos, history] = await Promise.all([this.currentPhotos(this.db, id), this.history(id)]);
+    const [photos, history, listing] = await Promise.all([
+      this.currentPhotos(this.db, id),
+      this.history(id),
+      r.status === 'published' && r.listing_id
+        ? this.db
+            .selectFrom('listing.listings as l')
+            .select(['l.slug'])
+            .select((eb) => eb.exists(eb.selectFrom('listing.listing_report_pdfs as p').select('p.id').whereRef('p.listing_id', '=', 'l.id')).as('has_pdf'))
+            .where('l.id', '=', r.listing_id)
+            .executeTakeFirst()
+        : Promise.resolve(undefined),
+    ]);
     return {
+      live: listing ? { car_url: `/cars/${listing.slug}`, report_pdf_url: listing.has_pdf ? `/v1/cars/${listing.slug}/report.pdf` : null } : null,
       id: r.id,
       td_number: r.td_number,
       registration: r.registration_normalized ?? '',

@@ -52,6 +52,21 @@ export default function MySubmissionPage() {
       </div>
 
       {saved && <Alert kind="success">Thanks! Your changes were sent for review.</Alert>}
+      {s.live && (
+        <Card className="space-y-1 text-sm">
+          <p className="font-semibold">Your car is listed by TrustDrive.</p>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <Link href={s.live.car_url} className="font-semibold text-brand-600">
+              See it as buyers do →
+            </Link>
+            {s.live.report_pdf_url && (
+              <a href={s.live.report_pdf_url} download className="font-semibold text-brand-600">
+                Download the report (PDF)
+              </a>
+            )}
+          </div>
+        </Card>
+      )}
       {s.status === 'correction_required' && s.correction_note && (
         <Alert>
           <span className="font-semibold">TrustDrive asked for changes:</span> {s.correction_note}

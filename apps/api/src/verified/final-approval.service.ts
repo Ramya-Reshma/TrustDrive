@@ -364,7 +364,7 @@ export class FinalApprovalService {
       });
     }
     await this.outbox.add(trx, { aggregateType: 'listing', aggregateId: listingId, eventType: 'listing.published', payload: { listing_id: listingId, vehicle_id: s.vehicle_id } });
-    await this.outbox.add(trx, { aggregateType: 'listing_submission', aggregateId: id, eventType: 'listing_submission.published', payload: { submission_id: id, listing_id: listingId } });
+    await this.outbox.add(trx, { aggregateType: 'listing_submission', aggregateId: id, eventType: 'listing_submission.published', payload: { submission_id: id, listing_id: listingId, republish: !!republish } });
     await this.audit.record(trx, {
       actorUserId: actor.userId,
       action: 'listing_submission.published',

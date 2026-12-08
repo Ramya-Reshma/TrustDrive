@@ -74,6 +74,8 @@ export interface SellerSubmissionView {
   correction_note: string | null;
   rejection_reason: string | null;
   can_edit: boolean;
+  /** While the car is published: its public page and, once made, the PDF report buyers download. */
+  live: { car_url: string; report_pdf_url: string | null } | null;
   photos: SubmissionPhotoView[];
   history: SubmissionStatusEntry[];
   submitted_at: string;
