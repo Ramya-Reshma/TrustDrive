@@ -27,7 +27,8 @@ export class MediaService {
   ) {}
 
   async createSlot(actor: Actor, body: UploadSlotBody): Promise<UploadSlotResult> {
-    const sensitivity = ['vehicle_document', 'expense_invoice', 'dealer_document'].includes(body.context_type) ? 'restricted' : 'internal';
+    // Restricted files are logged on every staff view. Seller photos are personal until the admin approves a listing.
+    const sensitivity = ['vehicle_document', 'expense_invoice', 'dealer_document', 'seller_photo'].includes(body.context_type) ? 'restricted' : 'internal';
     const now = new Date();
     const key = `${body.context_type}/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${body.client_media_id}`;
 

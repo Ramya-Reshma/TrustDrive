@@ -41,6 +41,9 @@ export const PERMISSIONS = [
   'commerce.sale.manage',
   'commerce.payment.record',
   'rto.transfer.manage',
+  // TrustDrive verified listings: review, inspector assignment, final approval; the agreed price
+  'verified_listing.manage',
+  'verified_listing.price',
   // dealers & auctions
   'dealer.manage',
   'auction.manage',
@@ -174,6 +177,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'rto.transfer.manage',
     'vehicle.lookup',
     'addon.manage',
+    'verified_listing.manage',
+    'verified_listing.price',
   ],
   finance: [
     'acquisition.case.read',

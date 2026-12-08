@@ -275,6 +275,8 @@ export interface VehiclesTable {
   transmission: string | null;
   color: string | null;
   identity_status: Generated<'unverified' | 'verified' | 'mismatch'>;
+  /** Permanent internal TrustDrive id (TD-000001); set by the database, never changed, never public. */
+  td_number: Generated<string>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
   version: Generated<number>;
@@ -1264,7 +1266,67 @@ export interface InvoiceAllocationsTable {
   created_at: Generated<Date>;
 }
 
+export interface ListingSubmissionsTable {
+  id: Generated<string>;
+  vehicle_id: string;
+  case_id: string;
+  seller_user_id: string;
+  seller_party_id: string;
+  seller_name: string;
+  seller_phone_e164: string;
+  make_id: string;
+  model_id: string;
+  mfg_year: number;
+  km_driven: number;
+  owner_number: number;
+  fuel: 'petrol' | 'diesel' | 'cng' | 'electric' | 'hybrid';
+  city_id: string;
+  expected_price_paise: number;
+  final_price_paise: number | null;
+  status: Generated<
+    | 'pending_admin_review'
+    | 'under_admin_review'
+    | 'inspector_assigned'
+    | 'inspection_in_progress'
+    | 'inspection_completed'
+    | 'correction_required'
+    | 'pending_final_approval'
+    | 'approved'
+    | 'published'
+    | 'rejected'
+    | 'sold'
+  >;
+  correction_note: string | null;
+  rejection_reason: string | null;
+  submitted_at: Generated<Date>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface SubmissionPhotosTable {
+  id: Generated<string>;
+  submission_id: string;
+  slot: string;
+  media_id: string;
+  uploaded_by: string;
+  created_at: Generated<Date>;
+  replaced_at: TimestampNullable;
+}
+export interface SubmissionPriceHistoryTable {
+  id: Generated<string>;
+  submission_id: string;
+  field: 'expected' | 'final';
+  previous_paise: number | null;
+  new_paise: number;
+  changed_by: string;
+  remark: string | null;
+  changed_at: Generated<Date>;
+}
+
 export interface Database {
+  'acquisition.listing_submissions': ListingSubmissionsTable;
+  'acquisition.submission_photos': SubmissionPhotosTable;
+  'acquisition.submission_price_history': SubmissionPriceHistoryTable;
   'notify.preferences': NotifyPreferencesTable;
   'finance.invoices': InvoicesTable;
   'finance.customer_receipts': CustomerReceiptsTable;

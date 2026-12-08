@@ -1,0 +1,158 @@
+import { defineMachine } from './state-machine';
+
+/**
+ * TrustDrive verified listings (ADR 0016): the seller submits the car with 20 photos, an admin agrees the
+ * price and assigns an inspector, the inspector reports, the admin gives final approval, and the car is
+ * published "Listed by TrustDrive" from the same vehicle record.
+ */
+
+/** The 20 photos every seller must provide, in the order the form shows them. No documents or plates on their own. */
+export const SELLER_PHOTO_SLOTS = [
+  { code: 'front', label: 'Front' },
+  { code: 'front_left', label: 'Front left (45°)' },
+  { code: 'left', label: 'Left side' },
+  { code: 'rear_left', label: 'Rear left (45°)' },
+  { code: 'rear', label: 'Rear' },
+  { code: 'rear_right', label: 'Rear right (45°)' },
+  { code: 'right', label: 'Right side' },
+  { code: 'front_right', label: 'Front right (45°)' },
+  { code: 'dashboard', label: 'Dashboard' },
+  { code: 'odometer', label: 'Odometer' },
+  { code: 'steering', label: 'Steering and controls' },
+  { code: 'infotainment', label: 'Infotainment / music system' },
+  { code: 'front_seats', label: 'Front seats' },
+  { code: 'rear_seats', label: 'Rear seats' },
+  { code: 'boot', label: 'Boot' },
+  { code: 'engine_bay', label: 'Engine bay' },
+  { code: 'tyre_front_left', label: 'Tyre, front left' },
+  { code: 'tyre_front_right', label: 'Tyre, front right' },
+  { code: 'tyre_rear_left', label: 'Tyre, rear left' },
+  { code: 'tyre_rear_right', label: 'Tyre, rear right' },
+] as const;
+export type SellerPhotoSlot = (typeof SELLER_PHOTO_SLOTS)[number]['code'];
+export const SELLER_PHOTO_SLOT_CODES = SELLER_PHOTO_SLOTS.map((s) => s.code) as [SellerPhotoSlot, ...SellerPhotoSlot[]];
+export const sellerPhotoLabel = (code: string) => SELLER_PHOTO_SLOTS.find((s) => s.code === code)?.label ?? code;
+
+export const SELLER_PHOTO_POLICY = {
+  count: SELLER_PHOTO_SLOTS.length,
+  maxBytes: 10 * 1024 * 1024,
+  mimes: ['image/jpeg', 'image/png', 'image/webp'] as const,
+};
+
+export const VEHICLE_FUELS = ['petrol', 'diesel', 'cng', 'electric', 'hybrid'] as const;
+export type VehicleFuel = (typeof VEHICLE_FUELS)[number];
+export const OWNER_NUMBERS = [1, 2, 3, 4] as const;
+export const ownerLabel = (n: number) => (n === 1 ? '1st owner' : n === 2 ? '2nd owner' : n === 3 ? '3rd owner' : `${n}th owner`);
+
+/** Problems with a set of photos for the 20 slots; empty when complete. */
+export function photoSetProblems(
+  photos: { slot: string; mediaId: string }[],
+  media: Map<string, { mime: string; bytes: number }>,
+): string[] {
+  const out: string[] = [];
+  const slots = new Set(photos.map((p) => p.slot));
+  const missing = SELLER_PHOTO_SLOTS.filter((s) => !slots.has(s.code));
+  if (missing.length) out.push(`Missing photos: ${missing.map((s) => s.label).join(', ')}`);
+  if (slots.size !== photos.length) out.push('Each photo slot can be used once');
+  if (new Set(photos.map((p) => p.mediaId)).size !== photos.length) out.push('The same photo is used in more than one slot');
+  for (const p of photos) {
+    const m = media.get(p.mediaId);
+    if (!m) continue;
+    if (!(SELLER_PHOTO_POLICY.mimes as readonly string[]).includes(m.mime)) out.push(`${sellerPhotoLabel(p.slot)}: use a JPEG, PNG or WebP photo`);
+    if (m.bytes > SELLER_PHOTO_POLICY.maxBytes) out.push(`${sellerPhotoLabel(p.slot)}: photo is larger than 10 MB`);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- lifecycle
+export const LISTING_SUBMISSION_STATES = [
+  'pending_admin_review',
+  'under_admin_review',
+  'inspector_assigned',
+  'inspection_in_progress',
+  'inspection_completed',
+  'correction_required',
+  'pending_final_approval',
+  'approved',
+  'published',
+  'rejected',
+  'sold',
+] as const;
+export type ListingSubmissionStatus = (typeof LISTING_SUBMISSION_STATES)[number];
+export type ListingSubmissionEvent =
+  | 'start_review'
+  | 'request_correction'
+  | 'resubmit'
+  | 'assign_inspector'
+  | 'start_inspection'
+  | 'complete_inspection'
+  | 'inspection_approved'
+  | 'request_reinspection'
+  | 'approve'
+  | 'publish'
+  | 'unpublish'
+  | 'reject'
+  | 'sell';
+
+export const LISTING_SUBMISSION_LABEL: Record<ListingSubmissionStatus, string> = {
+  pending_admin_review: 'Pending admin review',
+  under_admin_review: 'Under admin review',
+  inspector_assigned: 'Inspector assigned',
+  inspection_in_progress: 'Inspection in progress',
+  inspection_completed: 'Inspection completed',
+  correction_required: 'Correction required',
+  pending_final_approval: 'Pending final approval',
+  approved: 'Approved',
+  published: 'Published',
+  rejected: 'Rejected',
+  sold: 'Sold',
+};
+
+/** States from which the admin may still reject the submission. */
+const REJECTABLE: ListingSubmissionStatus[] = [
+  'pending_admin_review',
+  'under_admin_review',
+  'inspector_assigned',
+  'inspection_in_progress',
+  'inspection_completed',
+  'correction_required',
+  'pending_final_approval',
+];
+
+export const listingSubmissionMachine = defineMachine<ListingSubmissionStatus, ListingSubmissionEvent>({
+  name: 'listing_submission',
+  initial: 'pending_admin_review',
+  states: LISTING_SUBMISSION_STATES,
+  terminal: ['rejected', 'sold'],
+  transitions: [
+    { from: 'pending_admin_review', event: 'start_review', to: 'under_admin_review', permission: 'verified_listing.manage' },
+    {
+      from: ['pending_admin_review', 'under_admin_review', 'inspection_completed', 'pending_final_approval'],
+      event: 'request_correction',
+      to: 'correction_required',
+      permission: 'verified_listing.manage',
+    },
+    // The seller fixes what was asked; there is no permission because ownership is checked by the service.
+    { from: 'correction_required', event: 'resubmit', to: 'pending_admin_review' },
+    { from: 'under_admin_review', event: 'assign_inspector', to: 'inspector_assigned', permission: 'verified_listing.manage' },
+    { from: 'inspector_assigned', event: 'start_inspection', to: 'inspection_in_progress' },
+    { from: ['inspector_assigned', 'inspection_in_progress'], event: 'complete_inspection', to: 'inspection_completed' },
+    { from: 'inspection_completed', event: 'inspection_approved', to: 'pending_final_approval' },
+    {
+      from: ['inspection_completed', 'pending_final_approval'],
+      event: 'request_reinspection',
+      to: 'inspector_assigned',
+      permission: 'verified_listing.manage',
+    },
+    { from: 'pending_final_approval', event: 'approve', to: 'approved', permission: 'verified_listing.manage' },
+    { from: 'approved', event: 'publish', to: 'published' },
+    { from: 'published', event: 'unpublish', to: 'approved', permission: 'verified_listing.manage' },
+    { from: REJECTABLE, event: 'reject', to: 'rejected', permission: 'verified_listing.manage' },
+    { from: 'published', event: 'sell', to: 'sold' },
+  ],
+});
+
+/** Statuses in which a car is visible to buyers. Everything else stays private. */
+export const PUBLIC_SUBMISSION_STATES: readonly ListingSubmissionStatus[] = ['published'];
+/** A vehicle may have at most one submission that is not finished. */
+export const ACTIVE_SUBMISSION_STATES: readonly ListingSubmissionStatus[] = LISTING_SUBMISSION_STATES.filter((s) => s !== 'rejected' && s !== 'sold');

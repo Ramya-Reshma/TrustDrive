@@ -25,6 +25,7 @@ import { OpsModule } from './ops/ops.module';
 import { IdempotencyInterceptor } from './platform/idempotency.interceptor';
 import { PlatformModule } from './platform/platform.module';
 import { VehicleModule } from './vehicle/vehicle.module';
+import { VerifiedListingsModule } from './verified/verified.module';
 
 @Controller()
 export class HealthController {
@@ -65,6 +66,7 @@ export class HealthController {
     MarketplaceModule,
     ReportsModule,
     SystemModule,
+    VerifiedListingsModule,
   ],
   controllers: [HealthController],
   providers: [

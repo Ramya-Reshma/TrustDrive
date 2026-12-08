@@ -59,125 +59,131 @@ export class CasesService {
     // in that case the unique index fires and the retry links this submission to it.
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        return await this.db.transaction().execute(async (trx) => {
-          const city = await this.catalog.cityBySlug(trx, body.city_slug);
-          const vehicle = await this.vehicles.resolveByRegistration(trx, body.registration);
-          const payload = JSON.stringify({
-            registration: vehicle.registration,
-            km_driven: body.km_driven,
-            city_slug: city.slug,
-            expected_price_paise: body.expected_price_paise ?? null,
-            notes: body.notes ?? null,
-          });
-
-          const open = await trx
-            .selectFrom('acquisition.acquisition_cases')
-            .select(['id', 'case_number', 'seller_party_id', 'flags', 'city_id'])
-            .where('vehicle_id', '=', vehicle.id)
-            .where('status', 'in', ACQUISITION_CASE_OPEN_STATES as AcquisitionCaseStatus[])
-            .forUpdate()
-            .executeTakeFirst();
-
-          if (open) {
-            const submission = await trx
-              .insertInto('acquisition.case_submissions')
-              .values({ case_id: open.id, submitted_by_user_id: actor.userId, submitter_party_id: actor.partyId!, payload, media_ids: body.media_ids })
-              .returning('id')
-              .executeTakeFirstOrThrow();
-            await this.media.attach(trx, body.media_ids, open.id);
-            const conflict = open.seller_party_id !== actor.partyId;
-            if (conflict && !open.flags.includes('ownership_conflict')) {
-              await trx
-                .updateTable('acquisition.acquisition_cases')
-                .set({ flags: sql`array_append(flags, 'ownership_conflict')`, updated_at: sql`now()`, version: sql`version + 1` })
-                .where('id', '=', open.id)
-                .execute();
-              await this.tasks.create(trx, {
-                type: 'resolve_ownership_conflict',
-                entityType: 'acquisition_case',
-                entityId: open.id,
-                title: `${open.case_number}: same car submitted by a different person`,
-                cityId: open.city_id,
-                dueInMinutes: 240,
-                priority: 2,
-              });
-            }
-            await this.outbox.add(trx, {
-              aggregateType: 'acquisition_case',
-              aggregateId: open.id,
-              eventType: 'case.submission_linked',
-              payload: { case_id: open.id, submission_id: submission.id, ownership_conflict: conflict },
-            });
-            await this.audit.record(trx, {
-              actorUserId: actor.userId,
-              action: 'case.submission_linked',
-              entityType: 'acquisition_case',
-              entityId: open.id,
-              after: { submission_id: submission.id, ownership_conflict: conflict },
-              meta,
-            });
-            return {
-              status: 202 as const,
-              result: { case_id: open.id, case_number: open.case_number, outcome: 'linked_to_existing' as const, submission_id: submission.id },
-            };
-          }
-
-          const numberRow = await sql<{ n: string }>`select platform.next_number('CASE') as n`.execute(trx);
-          const caseNumber = numberRow.rows[0]!.n;
-          const created = await trx
-            .insertInto('acquisition.acquisition_cases')
-            .values({
-              case_number: caseNumber,
-              vehicle_id: vehicle.id,
-              seller_party_id: actor.partyId!,
-              city_id: city.id,
-              expected_price_paise: body.expected_price_paise ?? null,
-              km_at_submission: body.km_driven,
-            })
-            .returning('id')
-            .executeTakeFirstOrThrow();
-          await this.transitions.recordInitial(trx, acquisitionCaseMachine.name, created.id, 'new', actor.userId);
-          const submission = await trx
-            .insertInto('acquisition.case_submissions')
-            .values({ case_id: created.id, submitted_by_user_id: actor.userId, submitter_party_id: actor.partyId!, payload, media_ids: body.media_ids })
-            .returning('id')
-            .executeTakeFirstOrThrow();
-          await this.media.attach(trx, body.media_ids, created.id);
-          await this.vehicles.recordOdometer(trx, vehicle.id, body.km_driven, 'seller', submission.id);
-          await this.tasks.create(trx, {
-            type: 'call_seller',
-            entityType: 'acquisition_case',
-            entityId: created.id,
-            title: `${caseNumber}: call seller (${vehicle.registration})`,
-            cityId: city.id,
-            dueInMinutes: 30,
-            priority: 1,
-          });
-          await this.outbox.add(trx, {
-            aggregateType: 'acquisition_case',
-            aggregateId: created.id,
-            eventType: 'case.created',
-            payload: { case_id: created.id, case_number: caseNumber, seller_user_id: actor.userId, city_id: city.id },
-          });
-          await this.audit.record(trx, {
-            actorUserId: actor.userId,
-            action: 'case.created',
-            entityType: 'acquisition_case',
-            entityId: created.id,
-            after: { case_number: caseNumber, vehicle_id: vehicle.id, city: city.slug },
-            meta,
-          });
-          return {
-            status: 201 as const,
-            result: { case_id: created.id, case_number: caseNumber, outcome: 'created' as const, submission_id: submission.id },
-          };
-        });
+        return await this.db.transaction().execute((trx) => this.intake(trx, actor, body, meta));
       } catch (err) {
         if (isUniqueViolation(err, OPEN_CASE_INDEX) && attempt < 2) continue;
         throw err;
       }
     }
     throw new AppError('INTERNAL', 500, 'Could not record the submission, please retry');
+  }
+
+  /**
+   * Records a seller submission inside the caller's transaction: links it to the open case for the car, or opens a
+   * new case. Shared by the quick sell request and TrustDrive verified listings. Media must already be validated.
+   */
+  async intake(trx: Trx, actor: Actor, body: SellRequestBody, meta: RequestMeta): Promise<{ status: 201 | 202; result: SellRequestResult }> {
+    const city = await this.catalog.cityBySlug(trx, body.city_slug);
+    const vehicle = await this.vehicles.resolveByRegistration(trx, body.registration);
+    const payload = JSON.stringify({
+      registration: vehicle.registration,
+      km_driven: body.km_driven,
+      city_slug: city.slug,
+      expected_price_paise: body.expected_price_paise ?? null,
+      notes: body.notes ?? null,
+    });
+
+    const open = await trx
+      .selectFrom('acquisition.acquisition_cases')
+      .select(['id', 'case_number', 'seller_party_id', 'flags', 'city_id'])
+      .where('vehicle_id', '=', vehicle.id)
+      .where('status', 'in', ACQUISITION_CASE_OPEN_STATES as AcquisitionCaseStatus[])
+      .forUpdate()
+      .executeTakeFirst();
+
+    if (open) {
+      const submission = await trx
+        .insertInto('acquisition.case_submissions')
+        .values({ case_id: open.id, submitted_by_user_id: actor.userId, submitter_party_id: actor.partyId!, payload, media_ids: body.media_ids })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await this.media.attach(trx, body.media_ids, open.id);
+      const conflict = open.seller_party_id !== actor.partyId;
+      if (conflict && !open.flags.includes('ownership_conflict')) {
+        await trx
+          .updateTable('acquisition.acquisition_cases')
+          .set({ flags: sql`array_append(flags, 'ownership_conflict')`, updated_at: sql`now()`, version: sql`version + 1` })
+          .where('id', '=', open.id)
+          .execute();
+        await this.tasks.create(trx, {
+          type: 'resolve_ownership_conflict',
+          entityType: 'acquisition_case',
+          entityId: open.id,
+          title: `${open.case_number}: same car submitted by a different person`,
+          cityId: open.city_id,
+          dueInMinutes: 240,
+          priority: 2,
+        });
+      }
+      await this.outbox.add(trx, {
+        aggregateType: 'acquisition_case',
+        aggregateId: open.id,
+        eventType: 'case.submission_linked',
+        payload: { case_id: open.id, submission_id: submission.id, ownership_conflict: conflict },
+      });
+      await this.audit.record(trx, {
+        actorUserId: actor.userId,
+        action: 'case.submission_linked',
+        entityType: 'acquisition_case',
+        entityId: open.id,
+        after: { submission_id: submission.id, ownership_conflict: conflict },
+        meta,
+      });
+      return {
+        status: 202 as const,
+        result: { case_id: open.id, case_number: open.case_number, outcome: 'linked_to_existing' as const, submission_id: submission.id },
+      };
+    }
+
+    const numberRow = await sql<{ n: string }>`select platform.next_number('CASE') as n`.execute(trx);
+    const caseNumber = numberRow.rows[0]!.n;
+    const created = await trx
+      .insertInto('acquisition.acquisition_cases')
+      .values({
+        case_number: caseNumber,
+        vehicle_id: vehicle.id,
+        seller_party_id: actor.partyId!,
+        city_id: city.id,
+        expected_price_paise: body.expected_price_paise ?? null,
+        km_at_submission: body.km_driven,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await this.transitions.recordInitial(trx, acquisitionCaseMachine.name, created.id, 'new', actor.userId);
+    const submission = await trx
+      .insertInto('acquisition.case_submissions')
+      .values({ case_id: created.id, submitted_by_user_id: actor.userId, submitter_party_id: actor.partyId!, payload, media_ids: body.media_ids })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await this.media.attach(trx, body.media_ids, created.id);
+    await this.vehicles.recordOdometer(trx, vehicle.id, body.km_driven, 'seller', submission.id);
+    await this.tasks.create(trx, {
+      type: 'call_seller',
+      entityType: 'acquisition_case',
+      entityId: created.id,
+      title: `${caseNumber}: call seller (${vehicle.registration})`,
+      cityId: city.id,
+      dueInMinutes: 30,
+      priority: 1,
+    });
+    await this.outbox.add(trx, {
+      aggregateType: 'acquisition_case',
+      aggregateId: created.id,
+      eventType: 'case.created',
+      payload: { case_id: created.id, case_number: caseNumber, seller_user_id: actor.userId, city_id: city.id },
+    });
+    await this.audit.record(trx, {
+      actorUserId: actor.userId,
+      action: 'case.created',
+      entityType: 'acquisition_case',
+      entityId: created.id,
+      after: { case_number: caseNumber, vehicle_id: vehicle.id, city: city.slug },
+      meta,
+    });
+    return {
+      status: 201 as const,
+      result: { case_id: created.id, case_number: caseNumber, outcome: 'created' as const, submission_id: submission.id },
+    };
   }
 
   async listForSeller(actor: Actor): Promise<SellerCaseView[]> {

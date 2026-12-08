@@ -13,6 +13,7 @@ export * from './marketplace';
 export * from './reports';
 export * from './notifications';
 export * from './rto';
+export * from './verified';
 
 // ---------------------------------------------------------------- common
 export const ERROR_CODES = [
@@ -63,6 +64,8 @@ export const ERROR_CODES = [
   'RTO_DOCUMENTS_INCOMPLETE',
   'LISTING_BLOCKED_RTO',
   'REGISTRATION_BLOCKED',
+  'SUBMISSION_EXISTS',
+  'PHOTOS_INCOMPLETE',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -220,7 +223,7 @@ export interface ModelView {
 }
 
 // ---------------------------------------------------------------- media
-export const MEDIA_CONTEXTS = ['case_submission', 'vehicle_document', 'inspection', 'expense_invoice', 'dealer_document'] as const;
+export const MEDIA_CONTEXTS = ['case_submission', 'vehicle_document', 'inspection', 'expense_invoice', 'dealer_document', 'seller_photo'] as const;
 export const ALLOWED_UPLOAD_MIME = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'video/mp4'] as const;
 
 export const uploadSlotBody = z

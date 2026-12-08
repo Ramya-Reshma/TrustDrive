@@ -1,6 +1,17 @@
 'use client';
 
-import type { InvoiceView, PreferencesView, ListingCard, ReservationView, SellerAuctionView, SellerCaseView, SellerListingView, SellerOfferView, TestDriveView } from '@trust-drive/contracts';
+import type {
+  InvoiceView,
+  PreferencesView,
+  ListingCard,
+  ReservationView,
+  SellerAuctionView,
+  SellerCaseView,
+  SellerListingView,
+  SellerOfferView,
+  SellerSubmissionSummary,
+  TestDriveView,
+} from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -26,6 +37,7 @@ export default function AccountPage() {
   const [myListings, setMyListings] = useState<SellerListingView[]>([]);
   const [invoices, setInvoices] = useState<InvoiceView[]>([]);
   const [prefs, setPrefs] = useState<PreferencesView | null>(null);
+  const [submissions, setSubmissions] = useState<SellerSubmissionSummary[]>([]);
 
   useEffect(() => {
     if (!loading && !me) router.replace('/login?next=/account');
@@ -39,6 +51,7 @@ export default function AccountPage() {
       api<{ data: SellerListingView[] }>('/me/listings').then((r) => setMyListings(r.data)).catch(() => {});
       api<{ data: InvoiceView[] }>('/me/invoices').then((r) => setInvoices(r.data)).catch(() => {});
       api<{ data: PreferencesView }>('/me/notification-preferences').then((r) => setPrefs(r.data)).catch(() => {});
+      api<{ data: SellerSubmissionSummary[] }>('/me/listing-submissions').then((r) => setSubmissions(r.data)).catch(() => {});
     }
   }, [loading, me, router]);
 
@@ -62,6 +75,25 @@ export default function AccountPage() {
           Sign out
         </Button>
       </Card>
+
+      {submissions.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">My TrustDrive listings</h2>
+          {submissions.map((s) => (
+            <Link key={s.id} href={`/my-submissions/${s.id}`}>
+              <Card className="flex items-center justify-between gap-2 hover:border-brand-500">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{s.title}</p>
+                  <p className="text-xs text-muted">
+                    {s.td_number} · {s.final_price_paise ? `agreed ${formatINR(s.final_price_paise)}` : `expected ${formatINR(s.expected_price_paise)}`}
+                  </p>
+                </div>
+                <StatusBadge status={s.status} />
+              </Card>
+            </Link>
+          ))}
+        </section>
+      )}
 
       {invoices.length > 0 && (
         <section className="space-y-2">

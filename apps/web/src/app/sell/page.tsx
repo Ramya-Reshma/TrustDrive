@@ -91,6 +91,13 @@ export default function SellPage() {
   return (
     <div className="mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-bold">Sell your car</h1>
+      <Link href="/sell/listing">
+        <Card className="space-y-1 border-brand-500 hover:bg-brand-50">
+          <p className="font-semibold text-brand-700">List with TrustDrive →</p>
+          <p className="text-sm text-muted">Add your car’s details and 20 photos. We verify and inspect it, agree the price with you, and list it for buyers.</p>
+        </Card>
+      </Link>
+      <p className="text-center text-xs font-semibold uppercase tracking-wide text-muted">or get a direct offer from Trust Drive</p>
       <Card>
         <form onSubmit={submit} className="space-y-4">
           <Field
