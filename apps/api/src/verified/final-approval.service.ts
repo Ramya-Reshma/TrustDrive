@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { SubmissionApproveBody } from '@trust-drive/contracts';
-import { listingMachine, listingSlug, listingSubmissionMachine, NON_PUBLIC_SHOTS, sellerPhotoLabel, VERIFIED_PUBLIC_PHOTOS_MIN } from '@trust-drive/domain';
+import { listingMachine, listingSlug, listingSubmissionMachine, NON_PUBLIC_SHOTS, publicTextProblems, sellerPhotoLabel, VERIFIED_PUBLIC_PHOTOS_MIN } from '@trust-drive/domain';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import sharp from 'sharp';
@@ -50,6 +50,10 @@ export class FinalApprovalService {
     const report = await this.approvedReport(this.db, s.inspection_job_id);
     if (!s.final_price_paise) throw new AppError('LISTING_NOT_ELIGIBLE', 409, 'Set the final agreed amount before approving');
     const highlights = [...new Set(body.highlights)];
+    // Text buyers will read must not carry the registration, the TrustDrive id or contact details.
+    const ids = await this.db.selectFrom('vehicle.vehicles').select(['registration_normalized', 'td_number']).where('id', '=', s.vehicle_id).executeTakeFirstOrThrow();
+    const problems = [...new Set([body.public_remarks ?? '', ...highlights].flatMap((t) => publicTextProblems(t, { registration: ids.registration_normalized, tdNumber: ids.td_number })))];
+    if (problems.length) throw Errors.validation(`Remarks and highlights are shown to buyers. ${problems.join('. ')}.`);
     const chosen = await this.choose(this.db, s, report.inspection_id, body.photo_media_ids);
 
     const listingId = randomUUID();

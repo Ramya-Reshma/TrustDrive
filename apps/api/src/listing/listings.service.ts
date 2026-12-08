@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ListingAdminView, ListingCard, ListingDetail, listingSearchQuery } from '@trust-drive/contracts';
+import { PUBLIC_CARD_KEYS, PUBLIC_DETAIL_KEYS, type ListingAdminView, type ListingCard, type ListingDetail, type listingSearchQuery } from '@trust-drive/contracts';
 import { inventoryUnitMachine, listingMachine, listingSlug, MARKETPLACE_POLICY, NON_PUBLIC_SHOTS } from '@trust-drive/domain';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
@@ -14,6 +14,7 @@ import { OpsTaskService } from '../ops/ops.module';
 import { AuditService } from '../platform/audit.service';
 import { OutboxService } from '../platform/outbox.service';
 import { TransitionService } from '../platform/transition.service';
+import { assertNoIdentifiers, pickKeys, verifiedPublicReport } from './public-view';
 import { RegistrationService } from '../vehicle/registration.service';
 import { RtoTransfersService } from '../vehicle/rto.service';
 
@@ -397,6 +398,7 @@ export class ListingsService {
         'l.highlights',
         'l.hub_id',
         'l.published_at',
+        'l.inspection_report_id',
         'v.mfg_year',
         'v.fuel',
         'v.transmission',
@@ -414,7 +416,12 @@ export class ListingsService {
       .where('l.audience', '=', 'public');
   }
 
+  /** Public card: built from PUBLIC_CARD_KEYS only, whatever the query selected. */
   private toCard(r: Awaited<ReturnType<ReturnType<ListingsService['publicBase']>['executeTakeFirstOrThrow']>>): ListingCard {
+    return pickKeys(this.cardFields(r), PUBLIC_CARD_KEYS) as ListingCard;
+  }
+
+  private cardFields(r: Awaited<ReturnType<ReturnType<ListingsService['publicBase']>['executeTakeFirstOrThrow']>>): ListingCard {
     return {
       id: r.id,
       slug: r.slug,
@@ -439,6 +446,7 @@ export class ListingsService {
     if (q.city) base = base.where((eb) => eb.or([eb('c.slug', '=', q.city!.toLowerCase()), eb(sql`lower(c.name)`, '=', q.city!.toLowerCase())]));
     if (q.make) base = base.where(sql`lower(mk.name)`, '=', q.make.toLowerCase());
     if (q.fuel) base = base.where('v.fuel', '=', q.fuel);
+    if (q.listed_by === 'trustdrive') base = base.where('l.channel', '=', 'verified');
     if (q.transmission) base = base.where('v.transmission', '=', q.transmission);
     if (q.price_min !== undefined) base = base.where(currentPriceSql, '>=', q.price_min);
     if (q.price_max !== undefined) base = base.where(currentPriceSql, '<=', q.price_max);
@@ -456,7 +464,8 @@ export class ListingsService {
       .selectFrom(base.as('s'))
       .select(sql<number>`count(*)::int`.as('n'))
       .executeTakeFirstOrThrow();
-    return { data: rows.map((r) => this.toCard(r)), total: Number(total.n) };
+    const data = await this.guardCards(rows.map((r) => this.toCard(r)), 'search');
+    return { data, total: Number(total.n) };
   }
 
   async detail(slug: string, actor: Actor | undefined): Promise<ListingDetail> {
@@ -473,23 +482,32 @@ export class ListingsService {
       damages: { panel: string; type: string; severity: number }[];
       tyres: { position: string; tread_mm: number }[];
     };
-    return {
-      ...this.toCard(r),
+    const verified = r.channel === 'verified';
+    const body = {
+      ...this.cardFields(r),
       // Verified listings never reveal the registration, not even masked (ADR 0016).
-      registration_masked: r.channel === 'verified' ? null : (p.registration_masked ?? null),
+      registration_masked: verified ? null : (p.registration_masked ?? null),
       photos: photos.map((ph) => ({ url: this.storage.publicUrl(ph.public_key), label: ph.label })),
       report: {
         version: r.report_version,
         overall_score: Number(r.overall_score),
         sections: p.sections ?? [],
         red_flags: p.red_flags ?? [],
-        tyres: p.tyres ?? [],
-        damages: p.damages ?? [],
+        // The verified checklist rates tyres and body as items (see `verified`), so these stay empty for it.
+        tyres: verified ? [] : (p.tyres ?? []),
+        damages: verified ? [] : (p.damages ?? []),
         inspected_at: r.generated_at.toISOString(),
       },
       hub_id: r.hub_id,
       in_wishlist: !!wish,
+      verified: verified ? await verifiedPublicReport(this.db, r.id, r.inspection_report_id) : null,
     };
+    const out = pickKeys(body, PUBLIC_DETAIL_KEYS) as ListingDetail;
+    if (verified) {
+      const ids = await this.db.selectFrom('vehicle.vehicles as v').innerJoin('listing.listings as l', 'l.vehicle_id', 'v.id').select(['v.registration_normalized', 'v.td_number']).where('l.id', '=', r.id).executeTakeFirstOrThrow();
+      assertNoIdentifiers(out, { registration: ids.registration_normalized, tdNumber: ids.td_number }, `car ${r.id}`);
+    }
+    return out;
   }
 
   /** Listing row for the commerce module (test drives, reservations). Locks it when given a transaction. */
@@ -513,7 +531,28 @@ export class ListingsService {
       .orderBy('w.created_at', 'desc')
       .limit(100)
       .execute();
-    return rows.map((r) => this.toCard(r));
+    return this.guardCards(rows.map((r) => this.toCard(r)), 'wishlist');
+  }
+
+  /** The identifier check for verified cards, in one query per page; a card that fails is left out (and logged). */
+  private async guardCards(cards: ListingCard[], where: string): Promise<ListingCard[]> {
+    const ids = cards.filter((c) => c.channel === 'verified').map((c) => c.id);
+    if (!ids.length) return cards;
+    const rows = await this.db
+      .selectFrom('listing.listings as l')
+      .innerJoin('vehicle.vehicles as v', 'v.id', 'l.vehicle_id')
+      .select(['l.id', 'v.registration_normalized', 'v.td_number'])
+      .where('l.id', 'in', ids)
+      .execute();
+    const blocked = new Set<string>();
+    for (const r of rows) {
+      try {
+        assertNoIdentifiers(cards.find((c) => c.id === r.id), { registration: r.registration_normalized, tdNumber: r.td_number }, `${where} ${r.id}`);
+      } catch {
+        blocked.add(r.id);
+      }
+    }
+    return blocked.size ? cards.filter((c) => !blocked.has(c.id)) : cards;
   }
 
   async setWishlist(actor: Actor, listingId: string, on: boolean) {

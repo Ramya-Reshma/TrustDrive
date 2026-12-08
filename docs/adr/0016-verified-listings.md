@@ -111,12 +111,24 @@ marketplace). Those routes must keep working unchanged.
     refused if a newer report exists) live. Buyers' card and detail carry `channel: 'verified'` and no registration,
     not even masked. Buying works like an owner listing (questions and test drives, no reservation through us).
 21. **Notifications:** the seller is told when the car is live and when it is taken down; admins when it is published.
+22. **What buyers see (phase 6).** Public cards and pages are built from explicit key lists (`PUBLIC_CARD_KEYS`,
+    `PUBLIC_DETAIL_KEYS` in the contracts), so a field added to a query never reaches buyers by accident. A verified
+    car shows the "Listed by TrustDrive" badge, the admin-approved remarks and the 10 checks in plain words, taken
+    from the immutable QC-approved report it was published with; no inspector notes, item notes, seller details or
+    identifiers. Tyre-tread and dent lists stay empty for it (the checklist rates those as items). `/v1/cars` takes
+    `listed_by=trustdrive`. Buyers ask questions and book test drives as for owner listings.
+23. **Three layers keep identifiers out.** (a) At approval, remarks and highlights are refused if they contain the
+    car's registration (in any spacing), anything shaped like a registration, a TrustDrive id, a phone number or an
+    email (`publicTextProblems`). (b) The page is checked against the car's own registration and TrustDrive id
+    before it is sent: a hit fails the request (500, logged) instead of leaking, and a leaking card is left out of
+    search and wishlist results. (c) Other routes keep their masked registration on the public page; verified
+    listings never carry it.
 
 ## Consequences
 
 - The existing quick "get a direct offer" flow and the four routes are untouched; `CasesService.intake` is shared so
   a verified submission opens (or joins) the seller lead in the same transaction.
 - Admins can only review a submission once photos are complete, so the review queue never shows half-filled cars.
-- Later phases add the buyer-facing "Listed by TrustDrive" presentation with an allow-listed public API, and the PDF report.
+- The PDF report (phase 7) uses the same public shape and checks.
 - The seller's lead stays `evaluated` while the car is listed: the verified route is recorded on the submission, not as
   a route decision, so the routing rules and the four existing routes are unchanged.

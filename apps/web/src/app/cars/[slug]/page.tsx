@@ -1,19 +1,39 @@
-'use client';
+"use client";
 
-import type { ListingDetail, ReservationView, TestDriveView } from '@trust-drive/contracts';
-import { COMMERCE_POLICY, formatINR, formatLakh } from '@trust-drive/domain';
-import { CarAddons } from '@/components/addons';
-import { indicativeEmi } from '@/components/car-card';
-import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Field, Input, Select, Spinner } from '@/components/ui';
-import { api, ApiRequestError, errorMessage } from '@/lib/api';
-import { useSession } from '@/lib/session';
+import type {
+  ListingDetail,
+  ReservationView,
+  TestDriveView,
+} from "@trust-drive/contracts";
+import { COMMERCE_POLICY, formatINR, formatLakh } from "@trust-drive/domain";
+import { CarAddons } from "@/components/addons";
+import { indicativeEmi, ListedByBadge } from "@/components/car-card";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Alert,
+  Button,
+  Card,
+  Field,
+  Input,
+  Select,
+  Spinner,
+} from "@/components/ui";
+import { api, ApiRequestError, errorMessage } from "@/lib/api";
+import { useSession } from "@/lib/session";
 
 const IST = 330 * 60_000;
-const istDate = (offsetDays: number) => new Date(Date.now() + IST + offsetDays * 86_400_000).toISOString().slice(0, 10);
-const istTime = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+const istDate = (offsetDays: number) =>
+  new Date(Date.now() + IST + offsetDays * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+const istTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString("en-IN", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Kolkata",
+  });
 
 export default function CarPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -46,7 +66,9 @@ export default function CarPage() {
 
   async function toggleWishlist() {
     if (!car || requireLogin()) return;
-    await api(`/listings/${car.id}/wishlist`, { method: car.in_wishlist ? 'DELETE' : 'PUT' }).catch(() => {});
+    await api(`/listings/${car.id}/wishlist`, {
+      method: car.in_wishlist ? "DELETE" : "PUT",
+    }).catch(() => {});
     setCar({ ...car, in_wishlist: !car.in_wishlist });
   }
 
@@ -55,7 +77,10 @@ export default function CarPage() {
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ data: ReservationView }>(`/listings/${car.id}/reservations`, { method: 'POST', json: {}, idempotencyKey: crypto.randomUUID() });
+      const r = await api<{ data: ReservationView }>(
+        `/listings/${car.id}/reservations`,
+        { method: "POST", json: {}, idempotencyKey: crypto.randomUUID() },
+      );
       router.push(`/reservations/${r.data.id}`);
     } catch (err) {
       setError(errorMessage(err));
@@ -77,12 +102,14 @@ export default function CarPage() {
 
   const emi = indicativeEmi(car.price_paise);
   const specs = [
-    ['Year', car.year ?? '—'],
-    ['Km driven', car.km !== null ? car.km.toLocaleString('en-IN') : '—'],
-    ['Fuel', car.fuel ?? '—'],
-    ['Gearbox', car.transmission ?? '—'],
-    ...(car.channel === 'verified' ? [] : [['Registration', car.registration_masked ?? '—']]),
-    ['Hub', car.hub ?? car.city],
+    ["Year", car.year ?? "—"],
+    ["Km driven", car.km !== null ? car.km.toLocaleString("en-IN") : "—"],
+    ["Fuel", car.fuel ?? "—"],
+    ["Gearbox", car.transmission ?? "—"],
+    ...(car.channel === "verified"
+      ? []
+      : [["Registration", car.registration_masked ?? "—"]]),
+    ["Hub", car.hub ?? car.city],
   ];
 
   return (
@@ -96,17 +123,37 @@ export default function CarPage() {
         <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-canvas">
           {car.photos[photo] ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={car.photos[photo]!.url} alt={car.photos[photo]!.label ?? car.title} className="h-full w-full object-cover" />
+            <img
+              src={car.photos[photo]!.url}
+              alt={car.photos[photo]!.label ?? car.title}
+              className="h-full w-full object-cover"
+            />
           ) : (
-            <div className="flex h-full items-center justify-center text-muted">No photos</div>
+            <div className="flex h-full items-center justify-center text-muted">
+              No photos
+            </div>
           )}
-          {car.status === 'reserved' && <span className="absolute right-3 top-3 rounded-full bg-ink px-3 py-1 text-sm font-semibold text-white">Reserved</span>}
+          {car.status === "reserved" && (
+            <span className="absolute right-3 top-3 rounded-full bg-ink px-3 py-1 text-sm font-semibold text-white">
+              Reserved
+            </span>
+          )}
         </div>
         <div className="flex gap-2 overflow-x-auto pb-1">
           {car.photos.map((p, i) => (
-            <button key={p.url} onClick={() => setPhoto(i)} className={`h-16 w-20 shrink-0 overflow-hidden rounded-lg border-2 ${i === photo ? 'border-brand-500' : 'border-transparent'}`} aria-label={`Photo ${i + 1}: ${p.label ?? ''}`}>
+            <button
+              key={p.url}
+              onClick={() => setPhoto(i)}
+              className={`h-16 w-20 shrink-0 overflow-hidden rounded-lg border-2 ${i === photo ? "border-brand-500" : "border-transparent"}`}
+              aria-label={`Photo ${i + 1}: ${p.label ?? ""}`}
+            >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={p.url} alt="" className="h-full w-full object-cover" loading="lazy" />
+              <img
+                src={p.url}
+                alt=""
+                className="h-full w-full object-cover"
+                loading="lazy"
+              />
             </button>
           ))}
         </div>
@@ -116,41 +163,71 @@ export default function CarPage() {
       <Card className="space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div>
+            {car.channel === "verified" && <ListedByBadge className="mb-1" />}
             <h1 className="text-xl font-bold">{car.title}</h1>
-            <p className="text-sm text-muted">{[car.km !== null ? `${car.km.toLocaleString('en-IN')} km` : null, car.fuel, car.transmission, car.city].filter(Boolean).join(' · ')}</p>
+            <p className="text-sm text-muted">
+              {[
+                car.km !== null ? `${car.km.toLocaleString("en-IN")} km` : null,
+                car.fuel,
+                car.transmission,
+                car.city,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
           </div>
-          <button onClick={toggleWishlist} className="min-h-11 rounded-xl border border-line px-3 text-xl" aria-label={car.in_wishlist ? 'Remove from wishlist' : 'Add to wishlist'} aria-pressed={car.in_wishlist}>
-            {car.in_wishlist ? '♥' : '♡'}
+          <button
+            onClick={toggleWishlist}
+            className="min-h-11 rounded-xl border border-line px-3 text-xl"
+            aria-label={
+              car.in_wishlist ? "Remove from wishlist" : "Add to wishlist"
+            }
+            aria-pressed={car.in_wishlist}
+          >
+            {car.in_wishlist ? "♥" : "♡"}
           </button>
         </div>
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <p className="text-3xl font-bold">{formatINR(car.price_paise)}</p>
-            <p className="text-xs text-muted">Fixed price · {formatLakh(car.price_paise)}</p>
+            <p className="text-xs text-muted">
+              Fixed price · {formatLakh(car.price_paise)}
+            </p>
           </div>
           <p className="text-sm">
-            EMI from <span className="font-semibold">{formatINR(emi)}/month</span>
-            <span className="block text-xs text-muted">20% down, 60 months, 10.5% p.a. (indicative)</span>
+            EMI from{" "}
+            <span className="font-semibold">{formatINR(emi)}/month</span>
+            <span className="block text-xs text-muted">
+              20% down, 60 months, 10.5% p.a. (indicative)
+            </span>
           </p>
         </div>
         {car.highlights.length > 0 && (
           <ul className="flex flex-wrap gap-2">
             {car.highlights.map((h) => (
-              <li key={h} className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700">
+              <li
+                key={h}
+                className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700"
+              >
                 ✓ {h}
               </li>
             ))}
           </ul>
         )}
         {error && <Alert>{error}</Alert>}
-        {car.channel !== 'retail' ? (
+        {car.channel !== "retail" ? (
           <OwnerContact car={car} onNeedLogin={requireLogin} />
-        ) : car.status === 'published' ? (
+        ) : car.status === "published" ? (
           <Button onClick={reserve} disabled={busy} className="w-full">
-            {busy ? 'Reserving…' : `Reserve for ${formatINR(COMMERCE_POLICY.reservationDepositPaise)} (fully refundable)`}
+            {busy
+              ? "Reserving…"
+              : `Reserve for ${formatINR(COMMERCE_POLICY.reservationDepositPaise)} (fully refundable)`}
           </Button>
         ) : (
-          <Alert kind="info">This car is reserved by another customer. It may come back if they cancel.</Alert>
+          <Alert kind="info">
+            This car is reserved by another customer. It may come back if they
+            cancel.
+          </Alert>
         )}
       </Card>
 
@@ -167,22 +244,33 @@ export default function CarPage() {
       </Card>
 
       <ReportCard car={car} />
-      {car.status === 'published' && <CarAddons listingId={car.id} />}
-      {car.status === 'published' && <TestDriveCard car={car} onNeedLogin={requireLogin} />}
+      {car.status === "published" && <CarAddons listingId={car.id} />}
+      {car.status === "published" && (
+        <TestDriveCard car={car} onNeedLogin={requireLogin} />
+      )}
     </div>
   );
 }
 
 /** Owner listings: inspected and listed by Trust Drive, sold by the owner. Buyers ask a question or book a test drive. */
-function OwnerContact({ car, onNeedLogin }: { car: ListingDetail; onNeedLogin: () => boolean }) {
-  const [message, setMessage] = useState('');
+function OwnerContact({
+  car,
+  onNeedLogin,
+}: {
+  car: ListingDetail;
+  onNeedLogin: () => boolean;
+}) {
+  const [message, setMessage] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function send() {
     if (onNeedLogin()) return;
     setError(null);
     try {
-      await api(`/listings/${car.id}/enquiries`, { method: 'POST', json: { message } });
+      await api(`/listings/${car.id}/enquiries`, {
+        method: "POST",
+        json: { message },
+      });
       setSent(true);
     } catch (err) {
       setError(errorMessage(err));
@@ -190,17 +278,39 @@ function OwnerContact({ car, onNeedLogin }: { car: ListingDetail; onNeedLogin: (
   }
   return (
     <div className="space-y-2 rounded-xl bg-canvas p-3">
-      <p className="text-sm">
-        <span className="font-semibold">Sold by the owner.</span> Trust Drive inspected this car and handles the paperwork. You pay the owner directly
-        when you buy.
-      </p>
+      {car.channel === "verified" ? (
+        <p className="text-sm">
+          <span className="font-semibold">Listed by TrustDrive.</span> We
+          checked this car in person, agreed the price with its owner and handle
+          the paperwork. Ask us anything or book a test drive.
+        </p>
+      ) : (
+        <p className="text-sm">
+          <span className="font-semibold">Sold by the owner.</span> Trust Drive
+          inspected this car and handles the paperwork. You pay the owner
+          directly when you buy.
+        </p>
+      )}
       {sent ? (
-        <Alert kind="success">Thanks. We&apos;ll call you to answer and to set up a viewing with the owner.</Alert>
+        <Alert kind="success">
+          Thanks. We&apos;ll call you to answer and to set up a viewing with the
+          owner.
+        </Alert>
       ) : (
         <>
-          <Input value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Ask about this car (e.g. service history, best price)" aria-label="Your question" />
+          <Input
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="Ask about this car (e.g. service history, best price)"
+            aria-label="Your question"
+          />
           {error && <Alert>{error}</Alert>}
-          <Button className="w-full" variant="secondary" disabled={message.trim().length < 5} onClick={send}>
+          <Button
+            className="w-full"
+            variant="secondary"
+            disabled={message.trim().length < 5}
+            onClick={send}
+          >
             Ask a question
           </Button>
         </>
@@ -215,9 +325,15 @@ function ReportCard({ car }: { car: ListingDetail }) {
     <Card className="space-y-3">
       <div className="flex items-center justify-between">
         <h2 className="font-semibold">Inspection report</h2>
-        <span className="rounded-full bg-brand-500 px-3 py-1 text-sm font-bold text-white">{r.overall_score.toFixed(1)}/10</span>
+        <span className="rounded-full bg-brand-500 px-3 py-1 text-sm font-bold text-white">
+          {r.overall_score.toFixed(1)}/10
+        </span>
       </div>
-      <p className="text-xs text-muted">Certified by Trust Drive on {new Date(r.inspected_at).toLocaleDateString('en-IN')} · report v{r.version}</p>
+      <p className="text-xs text-muted">
+        {car.verified ? "Verified" : "Certified"} by Trust Drive on{" "}
+        {new Date(r.inspected_at).toLocaleDateString("en-IN")} · report v
+        {r.version}
+      </p>
       <ul className="space-y-2">
         {r.sections.map((s) => (
           <li key={s.code} className="text-sm">
@@ -226,29 +342,96 @@ function ReportCard({ car }: { car: ListingDetail }) {
               <span className="font-medium">{s.score.toFixed(1)}</span>
             </div>
             <div className="mt-1 h-1.5 rounded-full bg-canvas">
-              <div className="h-1.5 rounded-full bg-brand-500" style={{ width: `${Math.min(100, s.score * 10)}%` }} />
+              <div
+                className="h-1.5 rounded-full bg-brand-500"
+                style={{ width: `${Math.min(100, s.score * 10)}%` }}
+              />
             </div>
           </li>
         ))}
       </ul>
+      {car.verified && <VerifiedChecks v={car.verified} />}
       {r.tyres.length > 0 && (
         <p className="text-sm">
           <span className="text-muted">Tyre tread: </span>
-          {r.tyres.map((t) => `${t.position.toUpperCase()} ${t.tread_mm} mm`).join(' · ')}
+          {r.tyres
+            .map((t) => `${t.position.toUpperCase()} ${t.tread_mm} mm`)
+            .join(" · ")}
         </p>
       )}
-      <p className="text-sm">
-        <span className="text-muted">Body: </span>
-        {r.damages.length === 0 ? 'No dents or scratches recorded' : r.damages.map((d) => `${d.panel.replace(/_/g, ' ')} (${d.type}, level ${d.severity})`).join(', ')}
-      </p>
+      {!car.verified && (
+        <p className="text-sm">
+          <span className="text-muted">Body: </span>
+          {r.damages.length === 0
+            ? "No dents or scratches recorded"
+            : r.damages
+                .map(
+                  (d) =>
+                    `${d.panel.replace(/_/g, " ")} (${d.type}, level ${d.severity})`,
+                )
+                .join(", ")}
+        </p>
+      )}
     </Card>
   );
 }
 
-function TestDriveCard({ car, onNeedLogin }: { car: ListingDetail; onNeedLogin: () => boolean }) {
-  const days = useMemo(() => Array.from({ length: COMMERCE_POLICY.testDrive.maxDaysAhead }, (_, i) => istDate(i + 1)), []);
+const TONE = {
+  good: "bg-emerald-50 text-emerald-800",
+  average: "bg-amber-50 text-amber-800",
+  poor: "bg-red-50 text-red-800",
+  unknown: "bg-canvas text-muted",
+};
+
+/** The 10 checks TrustDrive made on a verified listing, and the remarks the admin approved for buyers. */
+function VerifiedChecks({ v }: { v: NonNullable<ListingDetail["verified"]> }) {
+  return (
+    <div className="space-y-2">
+      {v.remarks && (
+        <blockquote className="rounded-xl bg-canvas p-3 text-sm">
+          <p className="mb-1 text-xs font-semibold text-muted">
+            TrustDrive inspector’s remarks
+          </p>
+          {v.remarks}
+        </blockquote>
+      )}
+      <ul className="divide-y divide-line rounded-xl border border-line">
+        {v.checks.map((c) => (
+          <li
+            key={c.label}
+            className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+          >
+            <span className="min-w-0">{c.label}</span>
+            <span
+              className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONE[c.tone]}`}
+            >
+              {c.condition}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function TestDriveCard({
+  car,
+  onNeedLogin,
+}: {
+  car: ListingDetail;
+  onNeedLogin: () => boolean;
+}) {
+  const days = useMemo(
+    () =>
+      Array.from({ length: COMMERCE_POLICY.testDrive.maxDaysAhead }, (_, i) =>
+        istDate(i + 1),
+      ),
+    [],
+  );
   const [date, setDate] = useState(days[0]!);
-  const [slots, setSlots] = useState<{ start: string; end: string; available: boolean }[] | null>(null);
+  const [slots, setSlots] = useState<
+    { start: string; end: string; available: boolean }[] | null
+  >(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [booked, setBooked] = useState<TestDriveView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -256,7 +439,9 @@ function TestDriveCard({ car, onNeedLogin }: { car: ListingDetail; onNeedLogin: 
   useEffect(() => {
     setSlots(null);
     setChosen(null);
-    api<{ data: { start: string; end: string; available: boolean }[] }>(`/listings/${car.id}/test-drive-slots?date=${date}`)
+    api<{ data: { start: string; end: string; available: boolean }[] }>(
+      `/listings/${car.id}/test-drive-slots?date=${date}`,
+    )
       .then((r) => setSlots(r.data))
       .catch((err) => setError(errorMessage(err)));
   }, [car.id, date]);
@@ -265,7 +450,14 @@ function TestDriveCard({ car, onNeedLogin }: { car: ListingDetail; onNeedLogin: 
     if (!chosen || onNeedLogin()) return;
     setError(null);
     try {
-      setBooked((await api<{ data: TestDriveView }>(`/listings/${car.id}/test-drives`, { method: 'POST', json: { slot_start: chosen } })).data);
+      setBooked(
+        (
+          await api<{ data: TestDriveView }>(
+            `/listings/${car.id}/test-drives`,
+            { method: "POST", json: { slot_start: chosen } },
+          )
+        ).data,
+      );
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -275,8 +467,15 @@ function TestDriveCard({ car, onNeedLogin }: { car: ListingDetail; onNeedLogin: 
     return (
       <Card>
         <Alert kind="success">
-          Test drive requested for {new Date(booked.slot_start).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })} at {istTime(booked.slot_start)}
-          {booked.hub ? `, ${booked.hub}` : ''}. We'll call to confirm.
+          Test drive requested for{" "}
+          {new Date(booked.slot_start).toLocaleDateString("en-IN", {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+            timeZone: "Asia/Kolkata",
+          })}{" "}
+          at {istTime(booked.slot_start)}
+          {booked.hub ? `, ${booked.hub}` : ""}. We'll call to confirm.
         </Alert>
       </Card>
     );
@@ -289,7 +488,11 @@ function TestDriveCard({ car, onNeedLogin }: { car: ListingDetail; onNeedLogin: 
         <Select value={date} onChange={(e) => setDate(e.target.value)}>
           {days.map((d) => (
             <option key={d} value={d}>
-              {new Date(`${d}T12:00:00+05:30`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
+              {new Date(`${d}T12:00:00+05:30`).toLocaleDateString("en-IN", {
+                weekday: "short",
+                day: "numeric",
+                month: "short",
+              })}
             </option>
           ))}
         </Select>
@@ -297,7 +500,11 @@ function TestDriveCard({ car, onNeedLogin }: { car: ListingDetail; onNeedLogin: 
       {slots === null ? (
         <Spinner />
       ) : (
-        <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Time">
+        <div
+          className="grid grid-cols-4 gap-2"
+          role="radiogroup"
+          aria-label="Time"
+        >
           {slots.map((s) => (
             <button
               key={s.start}
@@ -305,7 +512,7 @@ function TestDriveCard({ car, onNeedLogin }: { car: ListingDetail; onNeedLogin: 
               onClick={() => setChosen(s.start)}
               role="radio"
               aria-checked={chosen === s.start}
-              className={`min-h-11 rounded-xl border text-sm ${!s.available ? 'border-line text-muted line-through opacity-50' : chosen === s.start ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-line'}`}
+              className={`min-h-11 rounded-xl border text-sm ${!s.available ? "border-line text-muted line-through opacity-50" : chosen === s.start ? "border-brand-500 bg-brand-50 font-semibold text-brand-700" : "border-line"}`}
             >
               {istTime(s.start)}
             </button>
@@ -313,7 +520,12 @@ function TestDriveCard({ car, onNeedLogin }: { car: ListingDetail; onNeedLogin: 
         </div>
       )}
       {error && <Alert>{error}</Alert>}
-      <Button variant="secondary" disabled={!chosen} onClick={book} className="w-full">
+      <Button
+        variant="secondary"
+        disabled={!chosen}
+        onClick={book}
+        className="w-full"
+      >
         Request test drive
       </Button>
     </Card>

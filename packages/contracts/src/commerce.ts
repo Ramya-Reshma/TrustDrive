@@ -65,6 +65,8 @@ export const listingSearchQuery = z.object({
   price_max: z.coerce.number().int().min(0).optional(),
   year_min: z.coerce.number().int().min(1990).max(2100).optional(),
   km_max: z.coerce.number().int().min(0).max(2_000_000).optional(),
+  /** Only cars listed by TrustDrive (verified listings). */
+  listed_by: z.enum(['trustdrive']).optional(),
   sort: z.enum(['newest', 'price_asc', 'price_desc', 'km_asc', 'year_desc']).default('newest'),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   offset: z.coerce.number().int().min(0).max(5000).default(0),
@@ -107,7 +109,23 @@ export interface ListingDetail extends ListingCard {
   };
   hub_id: string | null;
   in_wishlist: boolean;
+  /**
+   * TrustDrive verified listings only: the admin-approved remarks and the 10 checks as Good / Average / Poor /
+   * Not verified. Never any identifier, seller detail or inspector note.
+   */
+  verified: VerifiedPublicReport | null;
 }
+
+export interface VerifiedPublicReport {
+  listed_by: 'TrustDrive';
+  remarks: string | null;
+  checks: { label: string; section: string; condition: string; tone: 'good' | 'average' | 'poor' | 'unknown' }[];
+}
+
+/** Every key the public car card may carry; the API builds cards from this list only. */
+export const PUBLIC_CARD_KEYS = ['id', 'slug', 'title', 'price_paise', 'year', 'km', 'fuel', 'transmission', 'city', 'hub', 'score', 'status', 'cover_url', 'highlights', 'channel'] as const;
+/** Every key the public car page may carry, on top of the card's. */
+export const PUBLIC_DETAIL_KEYS = [...PUBLIC_CARD_KEYS, 'registration_masked', 'photos', 'report', 'hub_id', 'in_wishlist', 'verified'] as const;
 
 export const enquiryBody = z.object({ message: z.string().trim().min(5).max(1000) }).strict();
 

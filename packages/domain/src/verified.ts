@@ -178,3 +178,33 @@ export const PUBLIC_REMARKS_MAX = 1000;
 export const VERIFIED_HIGHLIGHTS_MAX = 6;
 /** Every public photo set needs at least this many photos. */
 export const VERIFIED_PUBLIC_PHOTOS_MIN = 4;
+
+// ---------------------------------------------------------------- what buyers may read (phase 6)
+// No state code is TD, so a TrustDrive id (TD000002) is reported as an id, not as a registration.
+const REG_SHAPE = [/^(?!TD)[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}$/, /^\d{2}BH\d{4}[A-Z]{1,2}$/];
+const compact = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/**
+ * Problems with text written for buyers (remarks, highlights): it must not carry the car's registration (or anything
+ * shaped like one), a TrustDrive id, a phone number or an email address. Empty when the text is fine.
+ */
+export function publicTextProblems(text: string, ids: { registration?: string | null; tdNumber?: string | null } = {}): string[] {
+  const out: string[] = [];
+  const whole = compact(text);
+  const tokens = text.split(/\s+/).map(compact).filter(Boolean);
+  const windows: string[] = [];
+  // A registration written with spaces ("KA 05 MN 1234") is up to four short parts; longer words never join one.
+  for (let i = 0; i < tokens.length; i++) {
+    windows.push(tokens[i]!);
+    for (let n = 2; n <= 4 && i + n <= tokens.length; n++) {
+      const parts = tokens.slice(i, i + n);
+      if (parts.every((p) => p.length <= 4)) windows.push(parts.join(''));
+    }
+  }
+  const reg = ids.registration ? compact(ids.registration) : '';
+  if ((reg.length >= 4 && whole.includes(reg)) || windows.some((w) => REG_SHAPE.some((r) => r.test(w)))) out.push('Remove the registration number');
+  if (/\bTD[\s-]?\d{3,}/i.test(text) || (ids.tdNumber && whole.includes(compact(ids.tdNumber)))) out.push('Remove the TrustDrive vehicle id');
+  if (/(?:\d[\s-]?){10,}/.test(text)) out.push('Remove phone numbers');
+  if (/[^\s@]+@[^\s@]+\.[^\s@]+/.test(text)) out.push('Remove email addresses');
+  return out;
+}

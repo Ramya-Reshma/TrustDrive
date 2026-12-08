@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findTransition } from './state-machine';
-import { ACTIVE_SUBMISSION_STATES, conditionLabel, listingSubmissionMachine, VERIFIED_TEMPLATE_CODE, photoSetProblems, SELLER_PHOTO_POLICY, SELLER_PHOTO_SLOT_CODES } from './verified';
+import { ACTIVE_SUBMISSION_STATES, conditionLabel, listingSubmissionMachine, VERIFIED_TEMPLATE_CODE, photoSetProblems, SELLER_PHOTO_POLICY, SELLER_PHOTO_SLOT_CODES, publicTextProblems } from './verified';
 
 const full = () => SELLER_PHOTO_SLOT_CODES.map((slot, i) => ({ slot, mediaId: `m${i}` }));
 const media = (over: Record<string, { mime: string; bytes: number }> = {}) =>
@@ -80,5 +80,19 @@ describe('verified inspection (phase 4)', () => {
     expect(go('pending_final_approval', 'inspection_rejected')).toBeNull();
     // The inspector's milestones carry no permission: they never approve or publish.
     expect(findTransition(listingSubmissionMachine, 'inspection_in_progress', 'complete_inspection')?.permission).toBeUndefined();
+  });
+});
+
+describe('text for buyers (phase 6)', () => {
+  it('refuses registrations, TrustDrive ids, phone numbers and emails, and lets ordinary remarks through', () => {
+    expect(publicTextProblems('Single owner, drives well. Rear tyres at 50%, serviced 2024.')).toEqual([]);
+    expect(publicTextProblems('Single owner, 41,620 km, ₹8,20,000 agreed')).toEqual([]);
+    expect(publicTextProblems('Car KA05MN1234 is clean')).toEqual(['Remove the registration number']);
+    expect(publicTextProblems('Number KA 05 MN 1234')).toEqual(['Remove the registration number']);
+    expect(publicTextProblems('reg tn-01-ab-4521', { registration: 'TN01AB4521' })).toEqual(['Remove the registration number']);
+    expect(publicTextProblems('22 BH 1234 AA')).toEqual(['Remove the registration number']);
+    expect(publicTextProblems('See TD-000002')).toEqual(['Remove the TrustDrive vehicle id']);
+    expect(publicTextProblems('Call 98765 43210')).toEqual(['Remove phone numbers']);
+    expect(publicTextProblems('Mail ravi@example.com')).toEqual(['Remove email addresses']);
   });
 });
