@@ -50,6 +50,20 @@ marketplace). Those routes must keep working unchanged.
 8. **Notifications** go through the existing notification centre from outbox events, so replays never notify twice:
    a new or corrected submission tells every active admin.
 
+9. **Admin review (phase 3).** `/ops/verified` shows nine counters (total, pending review, inspector assigned,
+   inspection in progress, inspection completed, pending final approval, approved, rejected, published), search by
+   TD id, registration, seller, phone or make/model, and the review page with both identifiers, the seller's
+   contact, all 20 original photos, price and status history. Buttons follow the lifecycle and the admin's
+   permissions (`actions` in the response), so nothing is offered that the API would refuse.
+10. **Booking the inspection** reuses evaluation scheduling inside the same transaction as the status change
+    (`JobsService.scheduleEvaluation`): it qualifies the seller lead if nobody had, books the job with the chosen
+    inspector, date, address and the admin's **instructions** (new column on `inspection_jobs`, shown only to the
+    assigned inspector), and links the job to the submission. The inspector is notified straight away.
+11. **Corrections and rejection.** A correction request puts the note in front of the seller and reopens the form;
+    their resubmission returns to `pending_admin_review` and tells the admins. Rejection is final: it records the
+    reason for the seller, cancels a booked inspection and closes the seller lead where those can still move, and
+    the car may be submitted again later.
+
 ## Consequences
 
 - The existing quick "get a direct offer" flow and the four routes are untouched; `CasesService.intake` is shared so

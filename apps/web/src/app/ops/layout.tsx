@@ -25,6 +25,7 @@ export default function OpsLayout({ children }: { children: ReactNode }) {
   if (!me.is_staff) return <Alert>This area is for Trust Drive staff.</Alert>;
 
   const links = [
+    { href: '/ops/verified', label: 'Verified listings', perm: 'verified_listing.manage' },
     { href: '/ops/cases', label: 'Seller leads', perm: 'acquisition.case.read' },
     { href: '/ops/jobs', label: 'Inspections', perm: 'inspection.job.read' },
     { href: '/ops/qc', label: 'QC queue', perm: 'inspection.qc.review' },

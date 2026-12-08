@@ -49,6 +49,47 @@ export async function uploadFile(
   return id;
 }
 
+/** The 20 required seller photos, uploaded by the seller. */
+export async function sellerPhotos(t: TestApp, seller: Session): Promise<{ slot: string; media_id: string }[]> {
+  const { SELLER_PHOTO_SLOT_CODES } = await import('@trust-drive/domain');
+  const out: { slot: string; media_id: string }[] = [];
+  for (const slot of SELLER_PHOTO_SLOT_CODES) out.push({ slot, media_id: await uploadFile(t, seller, 'seller_photo') });
+  return out;
+}
+
+export interface VerifiedSubmission {
+  id: string;
+  tdNumber: string;
+  registration: string;
+  seller: Session;
+}
+
+/** A seller submits a car for a TrustDrive verified listing with all 20 photos (status pending_admin_review). */
+export async function submitVerifiedListing(t: TestApp, over: Record<string, unknown> = {}): Promise<VerifiedSubmission> {
+  const seller = await login(t, randomPhone());
+  const registration = randomRegistration();
+  const [m] = await migratorQuery<{ make_id: string; model_id: string }>(`select make_id, id as model_id from vehicle.models order by name limit 1`);
+  const res = await seller
+    .auth(t.http.post('/v1/me/listing-submissions'))
+    .set('Idempotency-Key', randomUUID())
+    .send({
+      registration,
+      seller_name: 'Ravi Kumar',
+      contact_phone: '9876543210',
+      ...m,
+      mfg_year: 2019,
+      km_driven: 41000,
+      owner_number: 1,
+      fuel: 'petrol',
+      city_slug: 'bengaluru',
+      expected_price_paise: 650000_00,
+      photos: await sellerPhotos(t, seller),
+      ...over,
+    })
+    .expect(201);
+  return { id: res.body.data.id, tdNumber: res.body.data.td_number, registration, seller };
+}
+
 export interface EvaluatedCase {
   caseId: string;
   vehicleId: string;

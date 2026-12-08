@@ -32,61 +32,8 @@ export class JobsService {
   ) {}
 
   async createEvaluationJob(actor: Actor, caseId: string, body: z.infer<typeof createEvaluationJobBody>, meta: RequestMeta) {
-    const start = new Date(body.scheduled_start);
-    const end = body.scheduled_end ? new Date(body.scheduled_end) : new Date(start.getTime() + DEFAULT_WINDOW_MINUTES * 60_000);
-    if (end <= start) throw Errors.validation('scheduled_end must be after scheduled_start');
     try {
-      const jobId = await this.db.transaction().execute(async (trx) => {
-        const c = await this.cases.prepareEvaluation(trx, actor, caseId, body.case_version);
-        this.authz.require(actor, 'inspection.job.manage', { cityId: c.cityId });
-        if (body.assignee_id) await this.assertInspector(trx, body.assignee_id);
-        const n = (await sql<{ n: string }>`select platform.next_number('INSP') as n`.execute(trx)).rows[0]!.n;
-        const status = body.assignee_id ? 'assigned' : 'unassigned';
-        const job = await trx
-          .insertInto('inspection.inspection_jobs')
-          .values({
-            job_number: n,
-            purpose: 'evaluation',
-            vehicle_id: c.vehicleId,
-            case_id: caseId,
-            city_id: c.cityId,
-            address: body.address,
-            scheduled_start: start,
-            scheduled_end: end,
-            assignee_id: body.assignee_id ?? null,
-            status,
-            created_by: actor.userId,
-          })
-          .returning('id')
-          .executeTakeFirstOrThrow();
-        await this.transitions.recordInitial(trx, inspectionJobMachine.name, job.id, status, actor.userId);
-        if (!body.assignee_id) {
-          await this.tasks.create(trx, {
-            type: 'assign_inspector',
-            entityType: 'inspection_job',
-            entityId: job.id,
-            title: `${n} (${c.caseNumber}): assign an inspector`,
-            cityId: c.cityId,
-            dueInMinutes: 60,
-            priority: 2,
-          });
-        }
-        await this.outbox.add(trx, {
-          aggregateType: 'inspection_job',
-          aggregateId: job.id,
-          eventType: 'inspection_job.created',
-          payload: { job_id: job.id, case_id: caseId, assignee_id: body.assignee_id ?? null },
-        });
-        await this.audit.record(trx, {
-          actorUserId: actor.userId,
-          action: 'inspection_job.created',
-          entityType: 'inspection_job',
-          entityId: job.id,
-          after: { case_id: caseId, scheduled_start: start, assignee_id: body.assignee_id ?? null },
-          meta,
-        });
-        return job.id;
-      });
+      const jobId = await this.db.transaction().execute((trx) => this.scheduleEvaluation(trx, actor, caseId, body, meta));
       return this.getView(jobId);
     } catch (err) {
       if (isUniqueViolation(err, 'inspection_jobs_active_case_uq')) {
@@ -94,6 +41,74 @@ export class JobsService {
       }
       throw err;
     }
+  }
+
+  /**
+   * Books an evaluation inspection for a case inside the caller's transaction and returns the job id. Shared by the
+   * ops case page and verified listings (which pass `case_version: null`, may qualify a new case, and add
+   * instructions for the inspector).
+   */
+  async scheduleEvaluation(
+    trx: Trx,
+    actor: Actor,
+    caseId: string,
+    body: Omit<z.infer<typeof createEvaluationJobBody>, 'case_version'> & { case_version: number | null },
+    meta: RequestMeta,
+    opts: { qualifyIfNew?: boolean; instructions?: string | null } = {},
+  ): Promise<string> {
+    const start = new Date(body.scheduled_start);
+    const end = body.scheduled_end ? new Date(body.scheduled_end) : new Date(start.getTime() + DEFAULT_WINDOW_MINUTES * 60_000);
+    if (end <= start) throw Errors.validation('scheduled_end must be after scheduled_start');
+    const c = await this.cases.prepareEvaluation(trx, actor, caseId, body.case_version, { qualifyIfNew: opts.qualifyIfNew });
+    this.authz.require(actor, 'inspection.job.manage', { cityId: c.cityId });
+    if (body.assignee_id) await this.assertInspector(trx, body.assignee_id);
+    const n = (await sql<{ n: string }>`select platform.next_number('INSP') as n`.execute(trx)).rows[0]!.n;
+    const status = body.assignee_id ? 'assigned' : 'unassigned';
+    const job = await trx
+      .insertInto('inspection.inspection_jobs')
+      .values({
+        job_number: n,
+        purpose: 'evaluation',
+        vehicle_id: c.vehicleId,
+        case_id: caseId,
+        city_id: c.cityId,
+        address: body.address,
+        scheduled_start: start,
+        scheduled_end: end,
+        assignee_id: body.assignee_id ?? null,
+        status,
+        instructions: opts.instructions ?? null,
+        created_by: actor.userId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await this.transitions.recordInitial(trx, inspectionJobMachine.name, job.id, status, actor.userId);
+    if (!body.assignee_id) {
+      await this.tasks.create(trx, {
+        type: 'assign_inspector',
+        entityType: 'inspection_job',
+        entityId: job.id,
+        title: `${n} (${c.caseNumber}): assign an inspector`,
+        cityId: c.cityId,
+        dueInMinutes: 60,
+        priority: 2,
+      });
+    }
+    await this.outbox.add(trx, {
+      aggregateType: 'inspection_job',
+      aggregateId: job.id,
+      eventType: 'inspection_job.created',
+      payload: { job_id: job.id, case_id: caseId, assignee_id: body.assignee_id ?? null },
+    });
+    await this.audit.record(trx, {
+      actorUserId: actor.userId,
+      action: 'inspection_job.created',
+      entityType: 'inspection_job',
+      entityId: job.id,
+      after: { case_id: caseId, scheduled_start: start, assignee_id: body.assignee_id ?? null },
+      meta,
+    });
+    return job.id;
   }
 
   /**

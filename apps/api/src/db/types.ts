@@ -377,6 +377,8 @@ export interface InspectionJobsTable {
   lock_device_id: string | null;
   lock_expires_at: TimestampNullable;
   cancel_reason: string | null;
+  /** The admin's notes for the inspector (verified listings). */
+  instructions: Generated<string | null>;
   created_by: string | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
@@ -1298,6 +1300,7 @@ export interface ListingSubmissionsTable {
   >;
   correction_note: string | null;
   rejection_reason: string | null;
+  inspection_job_id: Generated<string | null>;
   submitted_at: Generated<Date>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;

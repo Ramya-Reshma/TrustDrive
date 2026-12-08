@@ -1,15 +1,29 @@
-import { Body, Controller, Get, Inject, Module, OnModuleInit, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
-import { listingResubmissionBody, listingSubmissionBody, type ListingResubmissionBody, type ListingSubmissionBody } from '@trust-drive/contracts';
+import { Body, Controller, Get, HttpCode, Inject, Module, OnModuleInit, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import {
+  adminSubmissionListQuery,
+  listingResubmissionBody,
+  listingSubmissionBody,
+  submissionAssignInspectorBody,
+  submissionCommandBody,
+  submissionCorrectionBody,
+  submissionFinalPriceBody,
+  submissionRejectBody,
+  type ListingResubmissionBody,
+  type ListingSubmissionBody,
+} from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
+import { z } from 'zod';
 import { AcquisitionModule } from '../acquisition/acquisition.module';
 import { CatalogModule } from '../catalog/catalog.module';
-import { CurrentActor, Meta, type RequestMeta } from '../common/request-context';
+import { CurrentActor, Meta, RequirePermission, type RequestMeta } from '../common/request-context';
 import { zp } from '../common/zod.pipe';
 import { DB, type Db } from '../db/database';
 import type { Actor } from '../identity/actor';
+import { InspectionModule } from '../inspection/inspection.module';
 import { NotificationCenter, NotificationCenterModule, type Message } from '../notify/center.module';
 import { Idempotent } from '../platform/idempotency.interceptor';
 import { OutboxService } from '../platform/outbox.service';
+import { ReviewService } from './review.service';
 import { SubmissionsService } from './submissions.service';
 
 /** The seller's own submissions. Every query is scoped to the signed-in user. */
@@ -39,10 +53,79 @@ export class MySubmissionsController {
   }
 }
 
+/** Admin dashboard and review. Both the registration number and the TrustDrive id are visible here, and only here. */
+@Controller('ops/verified')
+export class OpsVerifiedController {
+  constructor(private readonly review: ReviewService) {}
+
+  @RequirePermission('verified_listing.manage')
+  @Get('summary')
+  async summary() {
+    return { data: await this.review.counts() };
+  }
+
+  @RequirePermission('verified_listing.manage')
+  @Get('inspectors')
+  async inspectors() {
+    return { data: await this.review.inspectors() };
+  }
+
+  @RequirePermission('verified_listing.manage')
+  @Get()
+  async list(@Query(zp(adminSubmissionListQuery)) q: z.infer<typeof adminSubmissionListQuery>) {
+    return { data: await this.review.list(q) };
+  }
+
+  @RequirePermission('verified_listing.manage')
+  @Get(':id')
+  async view(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.review.view(a, id) };
+  }
+
+  @RequirePermission('verified_listing.manage')
+  @Post(':id/start-review')
+  @HttpCode(200)
+  async startReview(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(submissionCommandBody)) b: z.infer<typeof submissionCommandBody>, @Meta() m: RequestMeta) {
+    return { data: await this.review.startReview(a, id, b, m) };
+  }
+
+  @RequirePermission('verified_listing.manage')
+  @Post(':id/request-correction')
+  @HttpCode(200)
+  async correction(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(submissionCorrectionBody)) b: z.infer<typeof submissionCorrectionBody>, @Meta() m: RequestMeta) {
+    return { data: await this.review.requestCorrection(a, id, b, m) };
+  }
+
+  @RequirePermission('verified_listing.manage')
+  @Post(':id/reject')
+  @HttpCode(200)
+  async reject(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(submissionRejectBody)) b: z.infer<typeof submissionRejectBody>, @Meta() m: RequestMeta) {
+    return { data: await this.review.reject(a, id, b, m) };
+  }
+
+  @RequirePermission('verified_listing.price')
+  @Put(':id/final-price')
+  async finalPrice(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(submissionFinalPriceBody)) b: z.infer<typeof submissionFinalPriceBody>, @Meta() m: RequestMeta) {
+    return { data: await this.review.setFinalPrice(a, id, b, m) };
+  }
+
+  @RequirePermission('verified_listing.manage')
+  @Post(':id/assign-inspector')
+  @HttpCode(200)
+  async assign(
+    @CurrentActor() a: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(zp(submissionAssignInspectorBody)) b: z.infer<typeof submissionAssignInspectorBody>,
+    @Meta() m: RequestMeta,
+  ) {
+    return { data: await this.review.assignInspector(a, id, b, m) };
+  }
+}
+
 @Module({
-  imports: [AcquisitionModule, CatalogModule, NotificationCenterModule],
-  controllers: [MySubmissionsController],
-  providers: [SubmissionsService],
+  imports: [AcquisitionModule, CatalogModule, InspectionModule, NotificationCenterModule],
+  controllers: [MySubmissionsController, OpsVerifiedController],
+  providers: [SubmissionsService, ReviewService],
   exports: [SubmissionsService],
 })
 export class VerifiedListingsModule implements OnModuleInit {
@@ -71,6 +154,47 @@ export class VerifiedListingsModule implements OnModuleInit {
       title: `Corrections received: ${s.td_number}`,
       body: `The seller of the ${s.title} has sent the changes you asked for. Review it again.`,
     }));
+
+    // The seller hears about decisions on their car: correction requests, rejection and the agreed amount. Only
+    // notes written for the seller are included, never internal remarks.
+    const toSeller = (eventType: string, build: (s: SubmissionSummary & { note: string | null; final: number | null }) => { title: string; body: string }) =>
+      this.outbox.on(eventType, async (e) => {
+        const s = await this.summary((e.payload as { submission_id: string }).submission_id);
+        if (!s) return;
+        const row = await this.db
+          .selectFrom('acquisition.listing_submissions')
+          .select(['seller_user_id', 'correction_note', 'rejection_reason', 'final_price_paise'])
+          .where('id', '=', s.id)
+          .executeTakeFirstOrThrow();
+        const note = eventType.endsWith('rejected') ? row.rejection_reason : row.correction_note;
+        const text = build({ ...s, note, final: row.final_price_paise === null ? null : Number(row.final_price_paise) });
+        await this.center.send(this.db, `${eventType}:${e.id}`, [{ userId: row.seller_user_id, category: 'selling', title: text.title, body: text.body, link: `/my-submissions/${s.id}` }]);
+      });
+    toSeller('listing_submission.correction_requested', (s) => ({ title: `Please update your ${s.title}`, body: s.note ?? 'TrustDrive asked for a change to your submission.' }));
+    toSeller('listing_submission.rejected', (s) => ({ title: `We can’t list your ${s.title}`, body: s.note ?? 'Your submission was not accepted.' }));
+    toSeller('listing_submission.price_agreed', (s) => ({
+      title: `Agreed amount for your ${s.title}`,
+      body: s.final ? `${formatINR(s.final)}, as agreed with TrustDrive. We’ll keep you posted on the inspection.` : 'The agreed amount was updated.',
+    }));
+
+    // The assigned inspector gets the booking; the details and the seller's photos are in the inspector portal.
+    this.outbox.on('listing_submission.inspector_assigned', async (e) => {
+      const p = e.payload as { submission_id: string; job_id: string; inspector_id: string };
+      const s = await this.summary(p.submission_id);
+      const job = await this.db.selectFrom('inspection.inspection_jobs').select(['job_number', 'scheduled_start', 'address']).where('id', '=', p.job_id).executeTakeFirst();
+      if (!s || !job) return;
+      const when = job.scheduled_start.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+      await this.center.send(this.db, `listing_submission.inspector_assigned:${e.id}`, [
+        {
+          userId: p.inspector_id,
+          category: 'account',
+          title: `New inspection: ${s.title} (${s.td_number})`,
+          body: `${job.job_number} on ${when}, ${job.address}. Open it in the inspector portal or the Trust Drive Inspector app.`,
+          link: `/inspector/jobs/${p.job_id}`,
+          essential: true,
+        },
+      ]);
+    });
   }
 
   private async summary(id: string): Promise<SubmissionSummary | null> {

@@ -351,7 +351,12 @@ export class CasesService {
    * qualifying → evaluation_scheduled (first job), or a no-op re-check when rescheduling an already
    * scheduled case. Returns the data the job needs. Runs inside the caller's transaction.
    */
-  async prepareEvaluation(trx: Trx, actor: Actor, caseId: string, expectedVersion: number) {
+  /**
+   * Moves the case to `evaluation_scheduled` for a new inspection job. `expectedVersion: null` skips the version
+   * check (the caller already holds a lock on the workflow driving this case, e.g. a verified-listing submission);
+   * `qualifyIfNew` qualifies a case the seller has only just submitted in the same step.
+   */
+  async prepareEvaluation(trx: Trx, actor: Actor, caseId: string, expectedVersion: number | null, opts: { qualifyIfNew?: boolean } = {}) {
     const c = await trx
       .selectFrom('acquisition.acquisition_cases')
       .select(['id', 'vehicle_id', 'city_id', 'status', 'version', 'case_number'])
@@ -360,9 +365,23 @@ export class CasesService {
       .executeTakeFirst();
     if (!c || !this.authz.can(actor, 'acquisition.case.read', { cityId: c.city_id })) throw Errors.notFound('Case');
     this.authz.require(actor, 'acquisition.case.manage', { cityId: c.city_id });
-    if (c.version !== expectedVersion) throw Errors.versionConflict(c.version);
+    if (expectedVersion !== null && c.version !== expectedVersion) throw Errors.versionConflict(c.version);
     let version = c.version;
-    if (c.status === 'qualifying') {
+    let status = c.status;
+    if (status === 'new' && opts.qualifyIfNew) {
+      const q = await this.transitions.apply(trx, {
+        machine: acquisitionCaseMachine,
+        table: ['acquisition', 'acquisition_cases'],
+        id: caseId,
+        event: 'qualify',
+        actorUserId: actor.userId,
+        set: { updated_at: new Date() },
+      });
+      await this.tasks.closeOpen(trx, caseId, ['call_seller'], actor.userId);
+      version = q.version;
+      status = q.to;
+    }
+    if (status === 'qualifying') {
       const r = await this.transitions.apply(trx, {
         machine: acquisitionCaseMachine,
         table: ['acquisition', 'acquisition_cases'],
@@ -372,8 +391,8 @@ export class CasesService {
         set: { updated_at: new Date() },
       });
       version = r.version;
-    } else if (c.status !== 'evaluation_scheduled') {
-      throw Errors.invalidTransition(c.status, 'schedule_evaluation');
+    } else if (status !== 'evaluation_scheduled') {
+      throw Errors.invalidTransition(status, 'schedule_evaluation');
     }
     return { vehicleId: c.vehicle_id, cityId: c.city_id, caseNumber: c.case_number, caseVersion: version };
   }
