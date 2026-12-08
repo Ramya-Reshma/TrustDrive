@@ -62,6 +62,9 @@ export class TransitionService {
         actor_user_id: req.actorUserId,
         reason: req.reason ?? null,
         metadata: req.metadata ? JSON.stringify(req.metadata) : null,
+        // Wall-clock time, not the transaction's start: several changes in one transaction (approve, then publish)
+        // keep their order in the history.
+        occurred_at: sql<Date>`clock_timestamp()`,
       })
       .execute();
 
@@ -72,7 +75,7 @@ export class TransitionService {
   async recordInitial(trx: Trx, entityType: string, id: string, status: string, actorUserId: string | null): Promise<void> {
     await trx
       .insertInto('platform.status_transitions')
-      .values({ entity_type: entityType, entity_id: id, from_status: null, to_status: status, event: 'create', actor_user_id: actorUserId, reason: null, metadata: null })
+      .values({ entity_type: entityType, entity_id: id, from_status: null, to_status: status, event: 'create', actor_user_id: actorUserId, reason: null, metadata: null, occurred_at: sql<Date>`clock_timestamp()` })
       .execute();
   }
 }

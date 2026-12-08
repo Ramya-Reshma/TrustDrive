@@ -121,6 +121,26 @@ export const submissionAssignInspectorBody = z
   })
   .strict();
 
+/**
+ * Final approval (phase 5). Approving publishes the car at once with the agreed amount, the remarks, highlights and
+ * photos chosen here. Number plates in photos are checked by the admin: files are never altered, so a photo with a
+ * readable plate must be left out.
+ */
+export const submissionApproveBody = z
+  .object({
+    version,
+    photo_media_ids: z.array(uuid).min(4).max(40),
+    public_remarks: z.string().trim().max(1000).nullish(),
+    highlights: z.array(z.string().trim().min(2).max(40)).max(6).default([]),
+    plates_checked: z.literal(true),
+    note: z.string().trim().max(1000).optional(),
+  })
+  .strict();
+export type SubmissionApproveBody = z.infer<typeof submissionApproveBody>;
+/** Another inspection after QC approval: same booking details as the first, plus why. */
+export const submissionReinspectionBody = submissionAssignInspectorBody.extend({ reason: z.string().trim().min(5).max(1000) }).strict();
+export const submissionUnpublishBody = z.object({ version, reason: z.string().trim().min(5).max(1000) }).strict();
+
 /** Counts per status, plus the total, for the admin dashboard tiles. */
 export interface AdminSubmissionCounts {
   total: number;
@@ -174,6 +194,49 @@ export interface SubmissionInspectionView {
   inspector_name: string | null;
 }
 
+/** The inspection of this car as the admin reviews it before the final decision. */
+export interface SubmissionReportView {
+  inspection_id: string;
+  job_number: string;
+  channel: 'app' | 'web';
+  status: string;
+  inspector_name: string | null;
+  started_at: string;
+  submitted_at: string | null;
+  registration_seen: string | null;
+  /** Whether what the inspector read off the car matches the registration the seller gave. */
+  registration_matches: boolean | null;
+  odometer_km: number | null;
+  flags: string[];
+  /** Private to staff. */
+  notes: string | null;
+  /** What the inspector proposes for buyers; published only through the admin's approval. */
+  public_remarks: string | null;
+  items: {
+    code: string;
+    label: string;
+    section: string;
+    severity: 'ok' | 'minor' | 'major' | 'na' | null;
+    /** Good / Average / Poor / Not verified on the verified checklist. */
+    condition: string | null;
+    /** Set when QC changed the inspector's answer. */
+    qc_changed_from: string | null;
+    note: string | null;
+  }[];
+  photos: { media_id: string; label: string; shot_code: string | null; item_code: string | null; captured_at: string }[];
+  /** The QC-approved report, once there is one. */
+  report: { id: string; version: number; overall_score: number; red_flags: string[]; generated_at: string } | null;
+}
+
+export interface SubmissionListingView {
+  id: string;
+  listing_number: string;
+  slug: string;
+  status: string;
+  price_paise: number;
+  published_at: string | null;
+}
+
 /** Everything an admin needs to review a submission: both identifiers, the seller, all 20 original photos. */
 export interface AdminSubmissionView {
   id: string;
@@ -203,6 +266,10 @@ export interface AdminSubmissionView {
   price_history: PriceHistoryEntry[];
   history: AdminStatusEntry[];
   inspection: SubmissionInspectionView | null;
+  report: SubmissionReportView | null;
+  /** What the admin approved for buyers (phase 5). */
+  approval: { approved_at: string; approved_by: string | null; public_remarks: string | null; highlights: string[]; photo_media_ids: string[] } | null;
+  listing: SubmissionListingView | null;
   /** What the admin may do now, given the status and their permissions. */
   actions: string[];
 }

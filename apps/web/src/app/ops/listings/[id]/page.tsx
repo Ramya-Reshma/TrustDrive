@@ -163,7 +163,13 @@ export default function ListingDetailPage() {
           {l.published_at ? ` · live since ${new Date(l.published_at).toLocaleDateString('en-IN')}` : ''}
         </p>
         <p className="text-xs text-muted">
-          {l.channel === 'retail' ? 'Trust Drive stock · public' : l.channel === 'owner' ? 'Sold by owner · public' : 'Trade marketplace · verified dealers only'}
+          {l.channel === 'retail'
+            ? 'Trust Drive stock · public'
+            : l.channel === 'owner'
+              ? 'Sold by owner · public'
+              : l.channel === 'verified'
+                ? 'TrustDrive verified listing · public'
+                : 'Trade marketplace · verified dealers only'}
           {l.expires_at ? ` · ends ${new Date(l.expires_at).toLocaleDateString('en-IN')}` : ''}
         </p>
         {l.audience === 'public' && (l.status === 'published' || l.status === 'reserved') && (
@@ -176,6 +182,15 @@ export default function ListingDetailPage() {
         </Link>
       </Card>
       {error && <Alert>{error}</Alert>}
+      {l.channel === 'verified' && (
+        <Alert kind="info">
+          The price, photos and publishing of this car are managed under{' '}
+          <Link href="/ops/verified" className="font-semibold underline">
+            Verified listings
+          </Link>
+          .
+        </Alert>
+      )}
       {l.channel === 'owner' && !l.agreement && l.status === 'draft' && (
         <Alert kind="info">Waiting for the seller to accept the listing agreement in their account. You can choose photos meanwhile; publishing needs the agreement.</Alert>
       )}
@@ -233,7 +248,7 @@ export default function ListingDetailPage() {
         )
       )}
 
-      {canPrice && (l.status === 'draft' || l.status === 'published') && (
+      {canPrice && l.channel !== 'verified' && (l.status === 'draft' || l.status === 'published') && (
         <Card className="space-y-3">
           <h2 className="font-semibold">Change price</h2>
           <Field label="New price (₹)">
@@ -252,7 +267,7 @@ export default function ListingDetailPage() {
         </Card>
       )}
 
-      {(l.status === 'draft' || l.status === 'published') && (
+      {l.channel !== 'verified' && (l.status === 'draft' || l.status === 'published') && (
         <Button
           variant="danger"
           disabled={busy}

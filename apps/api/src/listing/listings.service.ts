@@ -17,6 +17,9 @@ import { TransitionService } from '../platform/transition.service';
 import { RegistrationService } from '../vehicle/registration.service';
 import { RtoTransfersService } from '../vehicle/rto.service';
 
+/** Verified listings are approved, priced, unpublished and republished from the verified-listing review page only. */
+const VERIFIED_ELSEWHERE = 'This is a TrustDrive verified listing. Manage it from Verified listings.';
+
 /** Current price = the latest row of the append-only price history. */
 export const currentPriceSql = sql<number>`(select p.price_paise from listing.listing_prices p where p.listing_id = l.id order by p.effective_from desc, p.id desc limit 1)`;
 
@@ -222,6 +225,7 @@ export class ListingsService {
       .where('l.id', '=', id)
       .executeTakeFirst();
     if (!l) throw Errors.notFound('Listing');
+    if (l.channel === 'verified') throw new AppError('LISTING_NOT_ELIGIBLE', 409, VERIFIED_ELSEWHERE);
     if (l.status !== 'draft') throw Errors.invalidTransition(l.status, 'publish');
     if (l.channel === 'owner') {
       const agreed = await this.db.selectFrom('listing.listing_agreements').select('id').where('listing_id', '=', id).executeTakeFirst();
@@ -277,8 +281,9 @@ export class ListingsService {
   async changePrice(actor: Actor, id: string, input: { version: number; price_paise: number; reason: string }, meta: RequestMeta) {
     this.authz.require(actor, 'listing.price.manage');
     await this.db.transaction().execute(async (trx) => {
-      const l = await trx.selectFrom('listing.listings as l').select(['l.status', 'l.version', currentPriceSql.as('price')]).where('l.id', '=', id).forUpdate().executeTakeFirst();
+      const l = await trx.selectFrom('listing.listings as l').select(['l.status', 'l.channel', 'l.version', currentPriceSql.as('price')]).where('l.id', '=', id).forUpdate().executeTakeFirst();
       if (!l) throw Errors.notFound('Listing');
+      if (l.channel === 'verified') throw new AppError('INVALID_TRANSITION', 409, VERIFIED_ELSEWHERE);
       if (l.version !== input.version) throw Errors.versionConflict(l.version);
       if (!['draft', 'published'].includes(l.status)) throw new AppError('INVALID_TRANSITION', 409, `The price cannot change while the listing is ${l.status}`);
       if (Number(l.price) === input.price_paise) throw Errors.validation('That is already the price');
@@ -293,8 +298,9 @@ export class ListingsService {
   async withdraw(actor: Actor, id: string, input: { version: number; reason: string }, meta: RequestMeta) {
     this.authz.require(actor, 'listing.manage');
     await this.db.transaction().execute(async (trx) => {
-      const before = await trx.selectFrom('listing.listings').select(['status', 'inventory_unit_id']).where('id', '=', id).executeTakeFirst();
+      const before = await trx.selectFrom('listing.listings').select(['status', 'channel', 'inventory_unit_id']).where('id', '=', id).executeTakeFirst();
       if (!before) throw Errors.notFound('Listing');
+      if (before.channel === 'verified') throw new AppError('INVALID_TRANSITION', 409, VERIFIED_ELSEWHERE);
       await this.transitions.apply(trx, {
         machine: listingMachine,
         table: ['listing', 'listings'],
@@ -424,7 +430,7 @@ export class ListingsService {
       status: r.status as 'published' | 'reserved',
       cover_url: r.cover_key ? this.storage.publicUrl(r.cover_key) : null,
       highlights: r.highlights,
-      channel: r.channel === 'owner' ? 'owner' : 'retail',
+      channel: r.channel === 'owner' ? 'owner' : r.channel === 'verified' ? 'verified' : 'retail',
     };
   }
 
@@ -469,7 +475,8 @@ export class ListingsService {
     };
     return {
       ...this.toCard(r),
-      registration_masked: p.registration_masked ?? null,
+      // Verified listings never reveal the registration, not even masked (ADR 0016).
+      registration_masked: r.channel === 'verified' ? null : (p.registration_masked ?? null),
       photos: photos.map((ph) => ({ url: this.storage.publicUrl(ph.public_key), label: ph.label })),
       report: {
         version: r.report_version,

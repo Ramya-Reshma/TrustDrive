@@ -54,12 +54,12 @@ export class JobsService {
     caseId: string,
     body: Omit<z.infer<typeof createEvaluationJobBody>, 'case_version'> & { case_version: number | null },
     meta: RequestMeta,
-    opts: { qualifyIfNew?: boolean; instructions?: string | null; templateCode?: string } = {},
+    opts: { qualifyIfNew?: boolean; reinspection?: boolean; instructions?: string | null; templateCode?: string } = {},
   ): Promise<string> {
     const start = new Date(body.scheduled_start);
     const end = body.scheduled_end ? new Date(body.scheduled_end) : new Date(start.getTime() + DEFAULT_WINDOW_MINUTES * 60_000);
     if (end <= start) throw Errors.validation('scheduled_end must be after scheduled_start');
-    const c = await this.cases.prepareEvaluation(trx, actor, caseId, body.case_version, { qualifyIfNew: opts.qualifyIfNew });
+    const c = await this.cases.prepareEvaluation(trx, actor, caseId, body.case_version, { qualifyIfNew: opts.qualifyIfNew, reinspection: opts.reinspection });
     this.authz.require(actor, 'inspection.job.manage', { cityId: c.cityId });
     if (body.assignee_id) await this.assertInspector(trx, body.assignee_id);
     const n = (await sql<{ n: string }>`select platform.next_number('INSP') as n`.execute(trx)).rows[0]!.n;
@@ -68,7 +68,7 @@ export class JobsService {
       .insertInto('inspection.inspection_jobs')
       .values({
         job_number: n,
-        purpose: 'evaluation',
+        purpose: opts.reinspection ? 'reinspection' : 'evaluation',
         vehicle_id: c.vehicleId,
         case_id: caseId,
         city_id: c.cityId,

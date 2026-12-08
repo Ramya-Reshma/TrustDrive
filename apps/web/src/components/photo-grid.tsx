@@ -10,15 +10,10 @@ export interface GridPhoto {
   detail?: string;
 }
 
-/**
- * Private photos shown from short-lived signed links, each opened full size on tap. The files are shown exactly as
- * stored; nothing is resized or re-encoded on the server.
- */
-export function PhotoGrid({ title, photos, empty, onRemove }: { title: string; photos: GridPhoto[]; empty?: string; onRemove?: (mediaId: string) => void }) {
+/** Short-lived signed links for private photos, fetched once per id. */
+export function useSignedUrls(mediaIds: string[]): Record<string, string> {
   const [urls, setUrls] = useState<Record<string, string>>({});
-  const [open, setOpen] = useState<string | null>(null);
-  const ids = photos.map((p) => p.media_id).join(',');
-
+  const ids = mediaIds.join(',');
   useEffect(() => {
     for (const id of ids ? ids.split(',') : []) {
       if (urls[id]) continue;
@@ -29,6 +24,16 @@ export function PhotoGrid({ title, photos, empty, onRemove }: { title: string; p
     // urls is a cache of links already fetched; refetching on its change would loop
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids]);
+  return urls;
+}
+
+/**
+ * Private photos shown from short-lived signed links, each opened full size on tap. The files are shown exactly as
+ * stored; nothing is resized or re-encoded on the server.
+ */
+export function PhotoGrid({ title, photos, empty, onRemove }: { title: string; photos: GridPhoto[]; empty?: string; onRemove?: (mediaId: string) => void }) {
+  const urls = useSignedUrls(photos.map((p) => p.media_id));
+  const [open, setOpen] = useState<string | null>(null);
 
   const current = photos.find((p) => p.media_id === open);
   return (

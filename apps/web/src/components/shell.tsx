@@ -60,11 +60,12 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col">
       <header className="sticky top-0 z-20 border-b border-line bg-white print:hidden">
-        <div className="flex h-14 items-center gap-3 px-4">
-          <Link href="/" className="flex items-center" aria-label="Trust Drive home">
+        {/* On a phone the logo, role badge, staff link and bell share 375px: tighter gaps and a logo that may shrink. */}
+        <div className="flex h-14 min-w-0 items-center gap-2 px-4 sm:gap-3">
+          <Link href="/" className="flex min-w-0 shrink items-center" aria-label="Trust Drive home">
             <Logo className="h-10" />
           </Link>
-          {isOps && <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{pathname.startsWith('/inspector') ? 'Inspector' : 'Back office'}</span>}
+          {isOps && <span className="shrink-0 rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{pathname.startsWith('/inspector') ? 'Inspector' : 'Back office'}</span>}
           <nav className="ml-auto hidden items-center gap-1 text-sm md:flex">
             {tabs.map((t) => (
               <Link key={t.href} href={t.href} className="rounded-lg px-3 py-2 hover:bg-canvas">

@@ -42,6 +42,15 @@ describe('verified listing lifecycle', () => {
     expect(go('pending_final_approval', 'request_correction')).toBe('correction_required');
     expect(go('correction_required', 'resubmit')).toBe('pending_admin_review');
     expect(go('pending_final_approval', 'request_reinspection')).toBe('inspector_assigned');
+    // While QC is still deciding, QC's own rejection is the way back, not a second booking.
+    expect(go('inspection_completed', 'request_reinspection')).toBeNull();
+  });
+
+  it('an unpublished car stays approved and can be published again', () => {
+    expect(go('published', 'unpublish')).toBe('approved');
+    expect(findTransition(listingSubmissionMachine, 'published', 'unpublish')?.permission).toBe('verified_listing.manage');
+    expect(go('approved', 'publish')).toBe('published');
+    expect(go('approved', 'reject')).toBeNull();
   });
 
   it('only the admin approves, publishing needs approval first, and finished submissions stay finished', () => {

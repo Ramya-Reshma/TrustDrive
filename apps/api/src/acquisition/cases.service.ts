@@ -356,7 +356,7 @@ export class CasesService {
    * check (the caller already holds a lock on the workflow driving this case, e.g. a verified-listing submission);
    * `qualifyIfNew` qualifies a case the seller has only just submitted in the same step.
    */
-  async prepareEvaluation(trx: Trx, actor: Actor, caseId: string, expectedVersion: number | null, opts: { qualifyIfNew?: boolean } = {}) {
+  async prepareEvaluation(trx: Trx, actor: Actor, caseId: string, expectedVersion: number | null, opts: { qualifyIfNew?: boolean; reinspection?: boolean } = {}) {
     const c = await trx
       .selectFrom('acquisition.acquisition_cases')
       .select(['id', 'vehicle_id', 'city_id', 'status', 'version', 'case_number'])
@@ -391,6 +391,8 @@ export class CasesService {
         set: { updated_at: new Date() },
       });
       version = r.version;
+    } else if (opts.reinspection && (status === 'evaluated' || status === 'awaiting_decision')) {
+      // Another look at a car already evaluated (verified listings): the lead keeps its status.
     } else if (status !== 'evaluation_scheduled') {
       throw Errors.invalidTransition(status, 'schedule_evaluation');
     }

@@ -141,13 +141,10 @@ export const listingSubmissionMachine = defineMachine<ListingSubmissionStatus, L
     { from: 'inspection_completed', event: 'inspection_approved', to: 'pending_final_approval' },
     // QC rejected the report: back to the admin, who books another inspection.
     { from: 'inspection_completed', event: 'inspection_rejected', to: 'under_admin_review' },
-    {
-      from: ['inspection_completed', 'pending_final_approval'],
-      event: 'request_reinspection',
-      to: 'inspector_assigned',
-      permission: 'verified_listing.manage',
-    },
+    // After QC has approved, the admin may still want another look before deciding (a new job is booked).
+    { from: 'pending_final_approval', event: 'request_reinspection', to: 'inspector_assigned', permission: 'verified_listing.manage' },
     { from: 'pending_final_approval', event: 'approve', to: 'approved', permission: 'verified_listing.manage' },
+    // Final approval publishes at once (system step); after an unpublish the admin publishes again.
     { from: 'approved', event: 'publish', to: 'published' },
     { from: 'published', event: 'unpublish', to: 'approved', permission: 'verified_listing.manage' },
     { from: REJECTABLE, event: 'reject', to: 'rejected', permission: 'verified_listing.manage' },
@@ -175,3 +172,9 @@ export function conditionLabel(templateCode: string, severity: 'ok' | 'minor' | 
 
 /** Inspector remarks shown to buyers after final approval: plain text only. */
 export const PUBLIC_REMARKS_MAX = 1000;
+
+// ---------------------------------------------------------------- final approval and publishing (phase 5)
+/** Highlights the admin may put on the public listing. */
+export const VERIFIED_HIGHLIGHTS_MAX = 6;
+/** Every public photo set needs at least this many photos. */
+export const VERIFIED_PUBLIC_PHOTOS_MIN = 4;

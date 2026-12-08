@@ -7,6 +7,7 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Button, Card, Field, Input, Select, Spinner, StatusBadge } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
+import { FinalDecision, InspectionReport, LiveListing, PhotoCompare } from './final';
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 const textareaClass = 'block w-full rounded-xl border border-line bg-surface p-3 text-base outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
@@ -78,8 +79,8 @@ export default function VerifiedReviewPage() {
       {s.status === 'correction_required' && s.correction_note && <Alert kind="info">Waiting for the seller: “{s.correction_note}”</Alert>}
       {s.status === 'rejected' && s.rejection_reason && <Alert>Rejected: {s.rejection_reason}</Alert>}
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
-        <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 space-y-4">
           <Card className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
             <Fact label="Seller" value={s.seller_name} />
             <Fact
@@ -112,10 +113,12 @@ export default function VerifiedReviewPage() {
             </Card>
           )}
 
+          {s.report && <InspectionReport s={s} r={s.report} />}
+          {s.report && s.report.photos.length > 0 && <PhotoCompare s={s} r={s.report} />}
           <Photos photos={s.photos} />
         </div>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           {can('start_review') && (
             <Card className="space-y-2">
               <h2 className="font-semibold">Review</h2>
@@ -125,8 +128,24 @@ export default function VerifiedReviewPage() {
               </Button>
             </Card>
           )}
+          {can('approve') && <FinalDecision s={s} onApprove={(b) => act('approve', 'POST', b, 'Approved and published. The seller has been told.')} />}
+          {(s.listing || s.approval) && (
+            <LiveListing
+              s={s}
+              onUnpublish={can('unpublish') ? (reason) => act('unpublish', 'POST', { reason }, 'Taken off sale.') : undefined}
+              onPublish={can('publish') ? () => act('publish', 'POST', {}, 'Published again.') : undefined}
+            />
+          )}
           {can('set_final_price') && <FinalPrice s={s} onSave={(paise, remark) => act('final-price', 'PUT', { final_price_paise: paise, remark }, 'Final amount saved.')} />}
           {can('assign_inspector') && <AssignInspector onAssign={(b) => act('assign-inspector', 'POST', b, 'Inspector assigned and notified.')} />}
+          {can('request_reinspection') && (
+            <AssignInspector
+              title="Request another inspection"
+              button="Book and notify"
+              withReason
+              onAssign={(b) => act('request-reinspection', 'POST', b, 'Another inspection booked; the inspector has been told.')}
+            />
+          )}
           {can('request_correction') && (
             <NoteAction
               title="Ask the seller for corrections"
@@ -192,7 +211,18 @@ function FinalPrice({ s, onSave }: { s: AdminSubmissionView; onSave: (paise: num
   );
 }
 
-function AssignInspector({ onAssign }: { onAssign: (b: { inspector_id: string; scheduled_start: string; address: string; instructions?: string }) => Promise<boolean> }) {
+function AssignInspector({
+  onAssign,
+  title = 'Assign inspector',
+  button = 'Assign and notify',
+  withReason = false,
+}: {
+  onAssign: (b: { inspector_id: string; scheduled_start: string; address: string; instructions?: string; reason?: string }) => Promise<boolean>;
+  title?: string;
+  button?: string;
+  withReason?: boolean;
+}) {
+  const [reason, setReason] = useState('');
   const [inspectors, setInspectors] = useState<InspectorOption[] | null>(null);
   const [inspector, setInspector] = useState('');
   const [start, setStart] = useState('');
@@ -204,10 +234,15 @@ function AssignInspector({ onAssign }: { onAssign: (b: { inspector_id: string; s
       .then((r) => setInspectors(r.data))
       .catch(() => setInspectors([]));
   }, []);
-  const valid = inspector && start && new Date(start).getTime() > Date.now() && address.trim().length >= 5;
+  const valid = inspector && start && new Date(start).getTime() > Date.now() && address.trim().length >= 5 && (!withReason || reason.trim().length >= 5);
   return (
     <Card className="space-y-3">
-      <h2 className="font-semibold">Assign inspector</h2>
+      <h2 className="font-semibold">{title}</h2>
+      {withReason && (
+        <Field label="Why another inspection" hint="Kept in the status history.">
+          <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Odometer photo unclear" />
+        </Field>
+      )}
       <Field label="Inspector">
         <Select value={inspector} onChange={(e) => setInspector(e.target.value)}>
           <option value="">{inspectors === null ? 'Loading…' : inspectors.length ? 'Choose an inspector' : 'No active inspectors'}</option>
@@ -232,11 +267,17 @@ function AssignInspector({ onAssign }: { onAssign: (b: { inspector_id: string; s
         disabled={busy || !valid}
         onClick={async () => {
           setBusy(true);
-          await onAssign({ inspector_id: inspector, scheduled_start: new Date(start).toISOString(), address: address.trim(), ...(instructions.trim() ? { instructions: instructions.trim() } : {}) });
+          await onAssign({
+            inspector_id: inspector,
+            scheduled_start: new Date(start).toISOString(),
+            address: address.trim(),
+            ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
+            ...(withReason ? { reason: reason.trim() } : {}),
+          });
           setBusy(false);
         }}
       >
-        Assign and notify
+        {button}
       </Button>
     </Card>
   );

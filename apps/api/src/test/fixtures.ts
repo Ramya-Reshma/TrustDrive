@@ -36,8 +36,9 @@ export async function uploadFile(
   s: Session,
   context: 'inspection' | 'vehicle_document' | 'expense_invoice' | 'dealer_document' | 'seller_photo',
   mime = 'image/jpeg',
+  opts: { realImage?: boolean } = {},
 ): Promise<string> {
-  const bytes = Buffer.from(`${context}-${randomUUID()}`);
+  const bytes = opts.realImage ? await testJpeg() : Buffer.from(`${context}-${randomUUID()}`);
   const id = randomUUID();
   const slot = await s
     .auth(t.http.post('/v1/media/upload-slots'))
@@ -49,11 +50,28 @@ export async function uploadFile(
   return id;
 }
 
+/** Marker written into test photos' EXIF data; public copies must not contain it. */
+export const TEST_EXIF_MARKER = 'TrustDriveTestCam';
+
+/**
+ * A real, small JPEG of random pixels (so no two files look alike, even to the near-duplicate check) with
+ * camera-style EXIF metadata.
+ */
+export async function testJpeg(): Promise<Buffer> {
+  const { default: sharp } = await import('sharp');
+  const { randomBytes } = await import('node:crypto');
+  const [w, h] = [32, 24];
+  return sharp(randomBytes(w * h * 3), { raw: { width: w, height: h, channels: 3 } })
+    .jpeg()
+    .withExif({ IFD0: { Make: TEST_EXIF_MARKER, Model: 'Phone 1', Copyright: 'seller' } })
+    .toBuffer();
+}
+
 /** The 20 required seller photos, uploaded by the seller. */
 export async function sellerPhotos(t: TestApp, seller: Session): Promise<{ slot: string; media_id: string }[]> {
   const { SELLER_PHOTO_SLOT_CODES } = await import('@trust-drive/domain');
   const out: { slot: string; media_id: string }[] = [];
-  for (const slot of SELLER_PHOTO_SLOT_CODES) out.push({ slot, media_id: await uploadFile(t, seller, 'seller_photo') });
+  for (const slot of SELLER_PHOTO_SLOT_CODES) out.push({ slot, media_id: await uploadFile(t, seller, 'seller_photo', 'image/jpeg', { realImage: true }) });
   return out;
 }
 

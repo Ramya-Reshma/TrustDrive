@@ -8,7 +8,11 @@ import {
   submissionCorrectionBody,
   submissionFinalPriceBody,
   submissionRejectBody,
+  submissionApproveBody,
+  submissionReinspectionBody,
+  submissionUnpublishBody,
   type ListingResubmissionBody,
+  type SubmissionApproveBody,
   type ListingSubmissionBody,
 } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
@@ -23,6 +27,8 @@ import { InspectionModule } from '../inspection/inspection.module';
 import { NotificationCenter, NotificationCenterModule, type Message } from '../notify/center.module';
 import { Idempotent } from '../platform/idempotency.interceptor';
 import { OutboxService } from '../platform/outbox.service';
+import { ListingModule } from '../listing/listing.module';
+import { FinalApprovalService } from './final-approval.service';
 import { ReviewService } from './review.service';
 import { SubmissionsService } from './submissions.service';
 
@@ -56,7 +62,10 @@ export class MySubmissionsController {
 /** Admin dashboard and review. Both the registration number and the TrustDrive id are visible here, and only here. */
 @Controller('ops/verified')
 export class OpsVerifiedController {
-  constructor(private readonly review: ReviewService) {}
+  constructor(
+    private readonly review: ReviewService,
+    private readonly finals: FinalApprovalService,
+  ) {}
 
   @RequirePermission('verified_listing.manage')
   @Get('summary')
@@ -120,12 +129,47 @@ export class OpsVerifiedController {
   ) {
     return { data: await this.review.assignInspector(a, id, b, m) };
   }
+
+  // ---------------------------------------------------------------- final decision (phase 5)
+  /** Approves and publishes at once. */
+  @RequirePermission('verified_listing.manage')
+  @Post(':id/approve')
+  @HttpCode(200)
+  async approve(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(submissionApproveBody)) b: SubmissionApproveBody, @Meta() m: RequestMeta) {
+    return { data: await this.finals.approve(a, id, b, m) };
+  }
+
+  @RequirePermission('verified_listing.manage')
+  @Post(':id/request-reinspection')
+  @HttpCode(200)
+  async reinspect(
+    @CurrentActor() a: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(zp(submissionReinspectionBody)) b: z.infer<typeof submissionReinspectionBody>,
+    @Meta() m: RequestMeta,
+  ) {
+    return { data: await this.finals.requestReinspection(a, id, b, m) };
+  }
+
+  @RequirePermission('verified_listing.manage')
+  @Post(':id/unpublish')
+  @HttpCode(200)
+  async unpublish(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(submissionUnpublishBody)) b: z.infer<typeof submissionUnpublishBody>, @Meta() m: RequestMeta) {
+    return { data: await this.finals.unpublish(a, id, b, m) };
+  }
+
+  @RequirePermission('verified_listing.manage')
+  @Post(':id/publish')
+  @HttpCode(200)
+  async publish(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(submissionCommandBody)) b: z.infer<typeof submissionCommandBody>, @Meta() m: RequestMeta) {
+    return { data: await this.finals.publishAgain(a, id, b, m) };
+  }
 }
 
 @Module({
-  imports: [AcquisitionModule, CatalogModule, InspectionModule, NotificationCenterModule],
+  imports: [AcquisitionModule, CatalogModule, InspectionModule, ListingModule, NotificationCenterModule],
   controllers: [MySubmissionsController, OpsVerifiedController],
-  providers: [SubmissionsService, ReviewService],
+  providers: [SubmissionsService, ReviewService, FinalApprovalService],
   exports: [SubmissionsService],
 })
 export class VerifiedListingsModule implements OnModuleInit {
@@ -191,6 +235,14 @@ export class VerifiedListingsModule implements OnModuleInit {
       title: `Agreed amount for your ${s.title}`,
       body: s.final ? `${formatINR(s.final)}, as agreed with TrustDrive. We’ll keep you posted on the inspection.` : 'The agreed amount was updated.',
     }));
+
+    // Final decision: the seller hears that the car is approved and live; admins see unpublishing.
+    toSeller('listing_submission.published', (s) => ({
+      title: `Your ${s.title} is live on TrustDrive`,
+      body: s.final ? `Buyers can now see it, listed by TrustDrive at ${formatINR(s.final)}. We’ll call you when a buyer is interested.` : 'Buyers can now see it.',
+    }));
+    toSeller('listing_submission.unpublished', (s) => ({ title: `Your ${s.title} is off sale for now`, body: 'TrustDrive has taken the listing down. We’ll be in touch about next steps.' }));
+    toAdmins('listing_submission.published', (s) => ({ title: `Published: ${s.td_number}`, body: `The ${s.title} is live for buyers as a TrustDrive verified listing.` }));
 
     // The assigned inspector gets the booking; the details and the seller's photos are in the inspector portal.
     this.outbox.on('listing_submission.inspector_assigned', async (e) => {

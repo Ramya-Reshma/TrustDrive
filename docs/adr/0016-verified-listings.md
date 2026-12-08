@@ -87,11 +87,36 @@ marketplace). Those routes must keep working unchanged.
     rejection sends it back to `under_admin_review` (new event `inspection_rejected`) with the job unlinked, and no
     automatic reinspection job is created for verified listings: the admin books the next inspection. Admins are
     notified at each step. Inspectors cannot approve, reject or publish anything.
+17. **Final approval (phase 5)** happens only from `pending_final_approval`, i.e. after QC approved the report. The
+    review page shows the 10 answers (with any QC change), the registration the inspector read against the seller's,
+    the odometer against the seller's kilometres, private notes, the remarks proposed for buyers, and a side-by-side
+    comparison of the seller's and the inspector's photos. The admin can approve, reject, ask the seller for
+    corrections, or **request another inspection** (a new `reinspection` job on the same lead, the lead keeps its
+    `evaluated` status; the previous inspector loses photo access). While QC is still deciding, QC's own rejection is
+    the way back, so `request_reinspection` is no longer offered from `inspection_completed`.
+18. **Approval publishes at once**, in the same transaction: `approved` → `published`, and a new listing on a fifth
+    channel, `verified`, made from the same vehicle record, the seller's lead and the QC report, at the final agreed
+    amount, with no expiry. It takes the car's single sales-channel lock like every route, so a car already live
+    elsewhere cannot be approved. The final amount must be set first. The submission keeps what was approved for
+    buyers: remarks (the admin's wording, from the inspector's proposal), up to 6 highlights and the ordered photo
+    choice (seller originals and/or inspector photos; document, plate and key shots are never offered).
+19. **Public photos are cleaned copies.** Files are never altered, so number plates cannot be blurred automatically:
+    the admin confirms no plate or document is readable in the chosen photos (as for every other route). The public
+    copies are re-encoded without metadata (camera, location) and turned upright; a file that cannot be decoded is
+    refused rather than published as it is. Originals stay untouched in private storage.
+20. **One price, one place.** Changing the final amount after publishing adds a listing price row at once (with the
+    admin's remark) and the usual price-change event. The generic listing tools refuse to publish, reprice or
+    withdraw a verified listing; that is done on the verified-listing page, where **unpublish** (listing withdrawn,
+    lock released, submission back to `approved`) and **publish again** (a new listing from the approved choices,
+    refused if a newer report exists) live. Buyers' card and detail carry `channel: 'verified'` and no registration,
+    not even masked. Buying works like an owner listing (questions and test drives, no reservation through us).
+21. **Notifications:** the seller is told when the car is live and when it is taken down; admins when it is published.
 
 ## Consequences
 
 - The existing quick "get a direct offer" flow and the four routes are untouched; `CasesService.intake` is shared so
   a verified submission opens (or joins) the seller lead in the same transaction.
 - Admins can only review a submission once photos are complete, so the review queue never shows half-filled cars.
-- Later phases add the admin review and pricing, inspector access to the seller's photos, final approval with
-  automatic publishing, the privacy-checked buyer API and the PDF report.
+- Later phases add the buyer-facing "Listed by TrustDrive" presentation with an allow-listed public API, and the PDF report.
+- The seller's lead stays `evaluated` while the car is listed: the verified route is recorded on the submission, not as
+  a route decision, so the routing rules and the four existing routes are unchanged.

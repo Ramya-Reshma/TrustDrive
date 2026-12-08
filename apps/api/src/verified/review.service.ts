@@ -32,12 +32,13 @@ import { JobsService } from '../inspection/jobs.service';
 import { AuditService } from '../platform/audit.service';
 import { OutboxService } from '../platform/outbox.service';
 import { TransitionService } from '../platform/transition.service';
+import { submissionListing, submissionReport } from './report-view';
 import { SubmissionsService } from './submissions.service';
 
 const TABLE: [string, string] = ['acquisition', 'listing_submissions'];
 const label = (s: string) => LISTING_SUBMISSION_LABEL[s as ListingSubmissionStatus] ?? s;
 /** Admin-triggered events the review page offers as buttons. System events (inspection progress, publishing) are not. */
-const ADMIN_EVENTS: ListingSubmissionEvent[] = ['start_review', 'request_correction', 'assign_inspector', 'request_reinspection', 'approve', 'reject', 'unpublish'];
+const ADMIN_EVENTS: ListingSubmissionEvent[] = ['start_review', 'request_correction', 'assign_inspector', 'request_reinspection', 'approve', 'reject', 'unpublish', 'publish'];
 const PRICE_LOCKED: ListingSubmissionStatus[] = ['rejected', 'sold'];
 
 /**
@@ -149,7 +150,7 @@ export class ReviewService {
       .executeTakeFirst();
     if (!r) throw Errors.notFound('Submission');
 
-    const [photos, prices, history, job] = await Promise.all([
+    const [photos, prices, history, job, report, listing, approver] = await Promise.all([
       this.submissions.currentPhotos(this.db, id),
       this.db
         .selectFrom('acquisition.submission_price_history as h')
@@ -174,6 +175,9 @@ export class ReviewService {
             .where('j.id', '=', r.inspection_job_id)
             .executeTakeFirst()
         : Promise.resolve(undefined),
+      submissionReport(this.db, r.inspection_job_id, r.registration_normalized ?? ''),
+      submissionListing(this.db, r.listing_id),
+      r.approved_by ? this.db.selectFrom('identity.users').select(['name', 'phone_e164']).where('id', '=', r.approved_by).executeTakeFirst() : Promise.resolve(undefined),
     ]);
     const who = (name: string | null, phone: string | null) => name ?? (phone ? maskPhone(phone) : null);
 
@@ -235,6 +239,17 @@ export class ReviewService {
             inspector_name: job.name ?? null,
           }
         : null,
+      report,
+      approval: r.approved_at
+        ? {
+            approved_at: r.approved_at.toISOString(),
+            approved_by: approver ? who(approver.name, approver.phone_e164) : null,
+            public_remarks: r.public_remarks,
+            highlights: r.highlights,
+            photo_media_ids: r.public_photo_media_ids,
+          }
+        : null,
+      listing,
       actions: this.actions(actor, r.status as ListingSubmissionStatus),
     };
   }
@@ -303,7 +318,7 @@ export class ReviewService {
   async setFinalPrice(actor: Actor, id: string, body: { version: number; final_price_paise: number; remark: string }, meta: RequestMeta) {
     this.authz.require(actor, 'verified_listing.price');
     await this.db.transaction().execute(async (trx) => {
-      const s = await trx.selectFrom('acquisition.listing_submissions').select(['status', 'version', 'final_price_paise']).where('id', '=', id).forUpdate().executeTakeFirst();
+      const s = await trx.selectFrom('acquisition.listing_submissions').select(['status', 'version', 'final_price_paise', 'listing_id']).where('id', '=', id).forUpdate().executeTakeFirst();
       if (!s) throw Errors.notFound('Submission');
       if (s.version !== body.version) throw Errors.versionConflict(s.version);
       if (PRICE_LOCKED.includes(s.status)) throw Errors.invalidTransition(s.status, 'set_final_price');
@@ -318,6 +333,17 @@ export class ReviewService {
         .insertInto('acquisition.submission_price_history')
         .values({ submission_id: id, field: 'final', previous_paise: previous, new_paise: body.final_price_paise, changed_by: actor.userId, remark: body.remark })
         .execute();
+      // A live listing follows the agreed amount at once (buyers with price alerts hear about it as usual).
+      if (s.status === 'published' && s.listing_id) {
+        await trx.insertInto('listing.listing_prices').values({ listing_id: s.listing_id, price_paise: body.final_price_paise, set_by: actor.userId, reason: body.remark }).execute();
+        await trx.updateTable('listing.listings').set({ version: sql`version + 1` }).where('id', '=', s.listing_id).execute();
+        await this.outbox.add(trx, {
+          aggregateType: 'listing',
+          aggregateId: s.listing_id,
+          eventType: 'listing.price_changed',
+          payload: { listing_id: s.listing_id, old_price_paise: previous, new_price_paise: body.final_price_paise },
+        });
+      }
       await this.outbox.add(trx, {
         aggregateType: 'listing_submission',
         aggregateId: id,
@@ -411,7 +437,7 @@ export class ReviewService {
   }
 
   /** Applies a status change with the optimistic version check; returns the row as it was before. */
-  private async move(trx: Trx, actor: Actor, id: string, event: ListingSubmissionEvent, version: number, reason: string | null, set: Record<string, unknown>) {
+  async move(trx: Trx, actor: Actor, id: string, event: ListingSubmissionEvent, version: number, reason: string | null, set: Record<string, unknown>) {
     const before = await trx.selectFrom('acquisition.listing_submissions').select(['case_id', 'inspection_job_id', 'status']).where('id', '=', id).executeTakeFirst();
     if (!before) throw Errors.notFound('Submission');
     const t = findTransition(listingSubmissionMachine, before.status as ListingSubmissionStatus, event);

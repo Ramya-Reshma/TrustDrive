@@ -903,7 +903,7 @@ export interface ListingsTable {
   id: Generated<string>;
   listing_number: string;
   vehicle_id: string;
-  channel: Generated<'retail' | 'owner' | 'trade'>;
+  channel: Generated<'retail' | 'owner' | 'trade' | 'verified'>;
   inventory_unit_id: string | null;
   inspection_report_id: string;
   city_id: string;
@@ -1309,6 +1309,14 @@ export interface ListingSubmissionsTable {
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
   version: Generated<number>;
+  /** Phase 5: final approval and the listing it published. */
+  inspection_report_id: string | null;
+  listing_id: string | null;
+  approved_at: TimestampNullable;
+  approved_by: string | null;
+  public_remarks: string | null;
+  highlights: Generated<string[]>;
+  public_photo_media_ids: Generated<string[]>;
 }
 export interface SubmissionPhotosTable {
   id: Generated<string>;

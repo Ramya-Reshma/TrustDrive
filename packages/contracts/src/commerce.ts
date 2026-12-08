@@ -37,7 +37,7 @@ export interface ListingAdminView {
   slug: string;
   title: string;
   status: string;
-  channel: 'retail' | 'owner' | 'trade';
+  channel: 'retail' | 'owner' | 'trade' | 'verified';
   audience: 'public' | 'dealers';
   case_id: string | null;
   expires_at: string | null;
@@ -85,11 +85,15 @@ export interface ListingCard {
   status: 'published' | 'reserved';
   cover_url: string | null;
   highlights: string[];
-  /** 'owner': sold by the owner through Trust Drive (enquire / test drive; no reservation through us). */
-  channel: 'retail' | 'owner';
+  /**
+   * 'owner': sold by the owner through Trust Drive (enquire / test drive; no reservation through us).
+   * 'verified': the seller's car, verified and listed by TrustDrive at the agreed amount (same buying steps as owner).
+   */
+  channel: 'retail' | 'owner' | 'verified';
 }
 
 export interface ListingDetail extends ListingCard {
+  /** Always null for verified listings: their registration never leaves the back office. */
   registration_masked: string | null;
   photos: { url: string; label: string | null }[];
   report: {

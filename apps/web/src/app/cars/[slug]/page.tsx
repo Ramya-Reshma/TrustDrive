@@ -81,7 +81,7 @@ export default function CarPage() {
     ['Km driven', car.km !== null ? car.km.toLocaleString('en-IN') : '—'],
     ['Fuel', car.fuel ?? '—'],
     ['Gearbox', car.transmission ?? '—'],
-    ['Registration', car.registration_masked ?? '—'],
+    ...(car.channel === 'verified' ? [] : [['Registration', car.registration_masked ?? '—']]),
     ['Hub', car.hub ?? car.city],
   ];
 
@@ -143,7 +143,7 @@ export default function CarPage() {
           </ul>
         )}
         {error && <Alert>{error}</Alert>}
-        {car.channel === 'owner' ? (
+        {car.channel !== 'retail' ? (
           <OwnerContact car={car} onNeedLogin={requireLogin} />
         ) : car.status === 'published' ? (
           <Button onClick={reserve} disabled={busy} className="w-full">
