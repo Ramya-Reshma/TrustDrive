@@ -30,11 +30,10 @@ EXPO_PUBLIC_API_URL=http://<your-computer-LAN-IP>:4000 npx expo start
 Scan the QR code with Expo Go or a development build, or press `a` for an Android emulator
 (the default API URL for the emulator is `http://10.0.2.2:4000`).
 
-**On a real phone, also set `PUBLIC_API_BASE_URL=http://<your-computer-LAN-IP>:4000` in the root `.env` and
-restart the API.** With local storage the API builds photo upload addresses from that setting; left at
-`localhost`, the phone tries to upload to itself, every photo stays *pending*, and a submitted inspection
-never leaves `submitted_pending_media` for QC. If your computer changes Wi-Fi, its address changes: update both
-`EXPO_PUBLIC_API_URL` (restart Expo with `--clear`) and `PUBLIC_API_BASE_URL`.
+Only `EXPO_PUBLIC_API_URL` needs the computer's Wi-Fi address; keep `PUBLIC_API_BASE_URL` in the root `.env` at
+`http://localhost:4000`. In development the API signs photo upload links for `localhost`, and the app sends those
+uploads to `EXPO_PUBLIC_API_URL` instead (real S3/R2 links are used as they are). If your computer changes Wi-Fi,
+restart Expo with the new address and `--clear` (the address is built into the app bundle).
 
 The inspector account needs the `inspector` role (an admin assigns it, or locally:
 `pnpm db:seed-staff -- --phone 9xxxxxxxxx --role inspector`). After sign-in the device shows as

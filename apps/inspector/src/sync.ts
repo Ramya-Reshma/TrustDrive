@@ -5,7 +5,7 @@
  */
 import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system/legacy';
-import { api, ApiError } from './api';
+import { api, API_URL, ApiError } from './api';
 import {
   enqueue,
   hasUnattachedMedia,
@@ -26,9 +26,23 @@ const MAX_BACKOFF_MS = 10 * 60_000;
 /** A photo upload that has not finished in this long is cancelled and retried on a later sync. */
 const UPLOAD_TIMEOUT_MS = 120_000;
 
+/**
+ * In development the API stores files itself and signs upload links for `localhost`, which on a phone means the
+ * phone. Such a link is sent to the API this app already talks to instead, so nothing on the server has to know
+ * the computer's Wi-Fi address. Real storage links (S3/R2) are used unchanged.
+ */
+export function uploadTarget(url: string, apiUrl = API_URL): string {
+  const u = new URL(url);
+  if (u.hostname !== 'localhost' && u.hostname !== '127.0.0.1') return url;
+  const api = new URL(apiUrl);
+  u.protocol = api.protocol;
+  u.host = api.host;
+  return u.toString();
+}
+
 /** PUTs a file to a signed upload URL, cancelling it if it hangs (see API_TIMEOUT_MS in api.ts). */
 async function uploadFile(url: string, fileUri: string, headers: Record<string, string>): Promise<number> {
-  const task = FileSystem.createUploadTask(url, fileUri, { httpMethod: 'PUT', uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT, headers });
+  const task = FileSystem.createUploadTask(uploadTarget(url), fileUri, { httpMethod: 'PUT', uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT, headers });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
