@@ -1,6 +1,6 @@
 # TrustDrive verified listings: final report
 
-Branch `phase-13-verified-listings` · 8 commits (`632c0cf` … phase 9) · design record: [ADR 0016](../adr/0016-verified-listings.md)
+Branch `phase-13-verified-listings` · 8 commits (`632c0cf` … phase 9) plus a merge of `main` · design record: [ADR 0016](../adr/0016-verified-listings.md)
 
 A seller submits a car with 20 original photos. An admin reviews it, agrees the final price and books an inspector.
 The inspector checks the car against the seller's photos and files the 10-item report. QC approves it, the admin gives
@@ -30,11 +30,11 @@ unchanged.
 
 | Migration | What it adds |
 |---|---|
-| `0021_verified_listings.sql` | `vehicles.td_number` (sequence, permanence trigger, backfilled), `listing_submissions`, `submission_photos`, append-only `submission_price_history`, permissions `verified_listing.manage` and `verified_listing.price` (admin only) |
-| `0022_verified_review.sql` | `inspection_jobs.instructions` (for the assigned inspector only) and `listing_submissions.inspection_job_id` (the current booking) |
-| `0023_verified_inspection.sql` | The 10-item `verified` checklist template, web-portal inspections (`channel`, nullable device), `public_remarks`, a per-template tyre-readings switch |
-| `0024_verified_final_approval.sql` | Listing channel `verified` and its constraint; on submissions: approval, report, listing, remarks, highlights and photo choice, with consistency checks |
-| `0025_listing_report_pdfs.sql` | Append-only `listing_report_pdfs` (version, reference, file, size, SHA-256, content hash, reason) |
+| `0023_verified_listings.sql` | `vehicles.td_number` (sequence, permanence trigger, backfilled), `listing_submissions`, `submission_photos`, append-only `submission_price_history`, permissions `verified_listing.manage` and `verified_listing.price` (admin only) |
+| `0024_verified_review.sql` | `inspection_jobs.instructions` (for the assigned inspector only) and `listing_submissions.inspection_job_id` (the current booking) |
+| `0025_verified_inspection.sql` | The 10-item `verified` checklist template, web-portal inspections (`channel`, nullable device), `public_remarks`, a per-template tyre-readings switch |
+| `0026_verified_final_approval.sql` | Listing channel `verified` and its constraint; on submissions: approval, report, listing, remarks, highlights and photo choice, with consistency checks |
+| `0027_listing_report_pdfs.sql` | Append-only `listing_report_pdfs` (version, reference, file, size, SHA-256, content hash, reason) |
 
 ## API endpoints
 
@@ -61,7 +61,7 @@ All under `/v1`. Each one checks permissions on the server.
 The diff from `632c0cf^` touches 71 files (about 9,200 lines added), plus this report and the end-to-end test.
 
 **Created (37)**
-- API: `verified/{verified.module, submissions.service, review.service, final-approval.service, inspection-link, report-view}.ts`, `inspection/portal.service.ts`, `listing/{public-view, report-pdf.service}.ts`, migrations 0021–0025
+- API: `verified/{verified.module, submissions.service, review.service, final-approval.service, inspection-link, report-view}.ts`, `inspection/portal.service.ts`, `listing/{public-view, report-pdf.service}.ts`, migrations 0023–0027
 - API tests: `test/verified-{listings, review, inspection, final, buyer, pdf, access, e2e}.test.ts`
 - Shared: `packages/domain/src/verified.ts` (+ test), `packages/contracts/src/verified.ts`
 - Web: `sell/listing`, `my-submissions/[id]`, `ops/verified` (list, review page, `final.tsx`), `inspector` (layout, dashboard, job page); components `listing-form`, `photo-grid`
@@ -84,7 +84,7 @@ The diff from `632c0cf^` touches 71 files (about 9,200 lines added), plus this r
 
 | Suite | Result |
 |---|---|
-| API (Vitest against PostgreSQL, real HTTP) | **131 / 131 passed** (27 files, all routes including the four existing ones) |
+| API (Vitest against PostgreSQL, real HTTP) | **136 / 136 passed** (29 files, after merging main: all routes including the four existing ones and PR #12) |
 | Shared rules (`packages/domain`) | **82 / 82 passed** |
 | Typecheck | Web, phone app and contracts: clean. API: clean (built with `nest build`) |
 | Builds | `pnpm run build` (packages, API, web incl. lint): clean |
@@ -134,4 +134,4 @@ The browser was used to check each phase at phone width (375 px), with real data
 6. **Extra seller message:** a seller also gets the older generic "Inspection report ready" message from the lead flow when QC approves. It is harmless but redundant for verified cars.
 7. **Seller lead status:** the lead stays `evaluated` while the car is listed; the verified route lives on the submission, not as a route decision (ADR 0016), so the routing rules are unchanged.
 8. **Dev data:** TD-000002's PDF version 1 was made from the wrong folder during the Phase 7 backfill and its file was removed. Version 2 is the one served. This affects the dev database only.
-9. **No pull request opened** for this branch yet; it is stacked on PRs #1–#11, which are open and not merged.
+9. **Merged with `main`** (PRs #1–#12 were already merged there): the verified-listing migrations are numbered 0023–0027 after main's 0021–0022, and 7 overlapping files were reconciled (see the merge commit).

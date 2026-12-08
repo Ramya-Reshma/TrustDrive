@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PAYOUT_PROVIDER, SimulatedPayoutProvider, type PayoutProvider } from '../finance/payout-provider';
+import { PAYOUT_PROVIDER, SimulatedPayoutProvider } from '../finance/payout-provider';
 import { PayoutsService } from '../finance/payouts.service';
 import { drainOutbox } from './fixtures';
 import { bootApp, login, loginStaff, migratorQuery, passOtpCooldown, randomPhone, type Session, type TestApp } from './helpers';
@@ -232,24 +232,20 @@ describe('automated payouts (RazorpayX) with verified bank accounts', () => {
   });
 });
 
-describe('simulated payout bank', () => {
-  // The API sends payouts and the worker reconciles them; they are separate processes with separate
-  // provider instances, so the outcome must come from the ids, not from one instance's memory.
-  it('gives the same outcome to a different instance than the one that created the payout', async () => {
-    const api: PayoutProvider = new SimulatedPayoutProvider('secret');
-    const worker: PayoutProvider = new SimulatedPayoutProvider('secret');
-    const ok = await api.addAccount({ holderName: 'Ravi Kumar', ifsc: 'HDFC0001234', accountNumber: account('4821'), reference: 'r', type: 'customer' });
+describe('simulated payout provider', () => {
+  it('answers for payouts and validations issued by another process (the worker, or the API before a restart)', async () => {
+    const api = new SimulatedPayoutProvider('secret');
+    const worker = new SimulatedPayoutProvider('secret');
+    const ok = await api.addAccount({ holderName: 'Ravi Kumar', ifsc: 'HDFC0001234', accountNumber: '50100012345678' });
+    const bad = await api.addAccount({ holderName: 'Ravi Kumar', ifsc: 'HDFC0001234', accountNumber: '50100012342222' });
     expect(await worker.fetchValidation(ok.validationId)).toMatchObject({ state: 'completed', valid: true, registeredName: 'RAVI KUMAR' });
-    const sent = await api.createPayout({ fundAccountId: ok.fundAccountId, amountPaise: 100, mode: 'IMPS', purpose: 'payout', reference: 'r', narration: 'n', idempotencyKey: 'k1' });
-    expect(sent.status).toBe('processing');
-    expect(await worker.fetchPayout(sent.id)).toMatchObject({ status: 'processed', utr: expect.stringMatching(/^SIMUTR/) });
 
-    const bad = await api.addAccount({ holderName: 'X', ifsc: 'HDFC0001234', accountNumber: account('2222'), reference: 'r', type: 'customer' });
-    const failing = await api.createPayout({ fundAccountId: bad.fundAccountId, amountPaise: 100, mode: 'IMPS', purpose: 'payout', reference: 'r', narration: 'n', idempotencyKey: 'k2' });
-    expect(await worker.fetchPayout(failing.id)).toMatchObject({ status: 'failed', failureReason: 'Beneficiary bank is not responding' });
-
-    const pending = await api.addAccount({ holderName: 'Y', ifsc: 'HDFC0001234', accountNumber: account('5555'), reference: 'r', type: 'customer' });
-    expect(pending.result.state).toBe('pending');
-    expect(await worker.fetchValidation(pending.validationId)).toMatchObject({ state: 'completed', valid: true, registeredName: 'Y' });
+    const paid = await api.createPayout({ fundAccountId: ok.fundAccountId, amountPaise: 7500000, idempotencyKey: 'k1' });
+    expect(await worker.fetchPayout(paid.id)).toMatchObject({ status: 'processed', failureReason: null });
+    const failed = await api.createPayout({ fundAccountId: bad.fundAccountId, amountPaise: 7500000, idempotencyKey: 'k2' });
+    expect(await worker.fetchPayout(failed.id)).toMatchObject({ status: 'failed', failureReason: 'Beneficiary bank is not responding' });
+    // A worker that never saw the account still sends to it correctly.
+    const fromWorker = await worker.createPayout({ fundAccountId: bad.fundAccountId, amountPaise: 100, idempotencyKey: 'k3' });
+    expect((await api.fetchPayout(fromWorker.id)).status).toBe('failed');
   });
 });

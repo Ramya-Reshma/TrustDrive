@@ -19,6 +19,7 @@ import {
   enqueue,
   getMedia,
   getTemplate,
+  latestSubmit,
   rejectedMutations,
   saveInspection,
   startInspection,
@@ -147,9 +148,23 @@ export function InspectionScreen({
       ? type === "section" || !reshoot.has(`${type}:${ref}`)
       : insp.submittedLocally || job.status === "submitted";
 
+  const [submitRejection, setSubmitRejection] = useState<string | null>(null);
   const refreshCounts = useCallback(() => {
     setCounts(syncCounts(insp.id));
-    setProblems(rejectedMutations(insp.id));
+    const last = latestSubmit(insp.id);
+    // Older refused submissions are history once a newer one exists; show only the latest.
+    setProblems(rejectedMutations(insp.id).filter((p) => p.type !== 'SUBMIT_INSPECTION' || p.id === last?.id));
+    const refused = last?.state === 'rejected' ? (last.message ?? last.code ?? 'Not accepted') : null;
+    setSubmitRejection(refused);
+    // The server refused the submission: unlock the form so the inspector can fix it and submit again.
+    if (refused) {
+      setInsp((prev) => {
+        if (!prev.submittedLocally) return prev;
+        const next = { ...prev, submittedLocally: false };
+        saveInspection(next);
+        return next;
+      });
+    }
   }, [insp.id]);
   useEffect(() => {
     const t = setInterval(refreshCounts, 3000);
@@ -317,6 +332,14 @@ export function InspectionScreen({
       Alert.alert("Not finished", `Still missing: ${missing.join(", ")}`);
       return;
     }
+    // Send the vehicle details even if "Save vehicle details" was never pressed (the server needs them).
+    if (!reshootMode) {
+      queue('SET_IDENTITY', {
+        registration_seen: insp.identity.registration,
+        odometer_km: Number(insp.identity.odometerKm),
+        ...(insp.identity.vin ? { vin_entered: insp.identity.vin } : {}),
+      });
+    }
     if (insp.notes || insp.testDriveSkippedReason) {
       queue("SET_NOTES", {
         notes: insp.notes || null,
@@ -366,11 +389,13 @@ export function InspectionScreen({
               ? `Saved on phone · ${counts.pendingMutations} change(s) and ${counts.photosWaiting} photo(s) waiting to upload`
               : "Everything synced"}
           </Text>
-          {problems.map((p) => (
-            <Text key={p.id} style={styles.error}>
-              {p.type}: {p.message ?? p.code}
-            </Text>
-          ))}
+          {problems
+            .filter((p) => p.type !== 'SUBMIT_INSPECTION')
+            .map((p) => (
+              <Text key={p.id} style={styles.error}>
+                {p.type}: {p.message ?? p.code}
+              </Text>
+            ))}
         </Card>
 
         {job.instructions ? (
@@ -391,6 +416,13 @@ export function InspectionScreen({
           </View>
         ) : null}
         {job.verified && <SellerPhotos jobId={job.id} />}
+        {submitRejection && (
+          <View style={[styles.banner, { backgroundColor: colors.amberLight }]}>
+            <Text style={{ color: colors.amber, fontWeight: '700' }}>Not sent to QC: the server needs more</Text>
+            <Text style={{ color: colors.amber }}>{submitRejection}</Text>
+            <Text style={{ color: colors.amber }}>Complete these, then press Submit again.</Text>
+          </View>
+        )}
 
         {reshootMode && (
           <View style={[styles.banner, { backgroundColor: colors.amberLight }]}>

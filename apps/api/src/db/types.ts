@@ -932,7 +932,7 @@ export interface ListingPricesTable {
   set_by: string;
   reason: string | null;
 }
-/** Phase 7 (0025): branded PDF reports of verified listings, one row per version. */
+/** Phase 7 (0027): branded PDF reports of verified listings, one row per version. */
 export interface ListingReportPdfsTable {
   id: Generated<string>;
   listing_id: string;

@@ -154,66 +154,84 @@ export class RazorpayXProvider implements PayoutProvider {
  * Payouts start `processing`; they complete on the next status fetch (reconciliation) or a signed webhook
  * built with `webhook()`. Refused in production by config validation.
  *
- * The ids carry what the outcome depends on (the account's last four digits, and the holder's name for a
- * validation), so the API and the worker, which are separate processes with separate instances, agree on
- * every payout without sharing memory.
+ * The ids it issues carry what decides the outcome (the account's last four digits; the holder's name for a
+ * validation), so another process (the worker's reconciliation) or the API after a restart gives the same
+ * answer. Kept only in memory, a payout sent by the API was "Unknown" to the worker and failed.
  */
 export class SimulatedPayoutProvider implements PayoutProvider {
   readonly name = 'simulated' as const;
-  /** Status fetches per payout, in this process (only the …3333 reversal depends on it). */
-  private readonly fetches = new Map<string, number>();
+  private readonly accounts = new Map<string, string>();
+  private readonly payouts = new Map<string, { accountNumber: string; amountPaise: number; key: string; fetched: number }>();
   private readonly byKey = new Map<string, string>();
+  private readonly validations = new Map<string, { accountNumber: string; holderName: string; polls: number }>();
   constructor(private readonly secret: string) {}
 
-  private static last4(accountNumber: string) {
-    return accountNumber.slice(-4).padStart(4, '0');
-  }
-  /** The account's last four digits from a `sim_fa_`, `sim_fav_` or `sim_pout_` id, or null. */
-  private static digitsOf(id: string): string | null {
-    const m = /^sim_(?:fa|fav|pout)_(\d{4})_/.exec(id);
-    return m ? m[1]! : null;
-  }
-
-  private validation(digits: string, holderName: string, pending: boolean): ValidationResult {
-    if (digits === '5555' && pending) return { state: 'pending', valid: false, registeredName: null, reason: null };
-    if (digits === '0000') return { state: 'completed', valid: false, registeredName: null, reason: 'The bank says this account is not valid' };
-    return { state: 'completed', valid: true, registeredName: digits === '1111' ? 'SURESH BABU' : holderName.toUpperCase(), reason: null };
+  private validation(accountNumber: string, holderName: string, pending: boolean): ValidationResult {
+    if (accountNumber.endsWith('5555') && pending) return { state: 'pending', valid: false, registeredName: null, reason: null };
+    if (accountNumber.endsWith('0000')) return { state: 'completed', valid: false, registeredName: null, reason: 'The bank says this account is not valid' };
+    return { state: 'completed', valid: true, registeredName: accountNumber.endsWith('1111') ? 'SURESH BABU' : holderName.toUpperCase(), reason: null };
   }
 
   async addAccount(a: { holderName: string; ifsc: string; accountNumber: string }) {
-    const digits = SimulatedPayoutProvider.last4(a.accountNumber);
-    const fundAccountId = `sim_fa_${digits}_${randomBytes(6).toString('hex')}`;
-    const validationId = `sim_fav_${digits}_${Buffer.from(a.holderName, 'utf8').toString('hex')}_${randomBytes(6).toString('hex')}`;
-    return { contactId: `sim_cont_${randomBytes(6).toString('hex')}`, fundAccountId, validationId, result: this.validation(digits, a.holderName, true) };
+    const last4 = a.accountNumber.slice(-4);
+    const fundAccountId = `sim_fa_${last4}_${randomBytes(6).toString('hex')}`;
+    this.accounts.set(fundAccountId, a.accountNumber);
+    const validationId = `sim_fav_${last4}_${Buffer.from(a.holderName).toString('base64url')}_${randomBytes(4).toString('hex')}`;
+    this.validations.set(validationId, { accountNumber: a.accountNumber, holderName: a.holderName, polls: 0 });
+    return { contactId: `sim_cont_${randomBytes(6).toString('hex')}`, fundAccountId, validationId, result: this.validation(a.accountNumber, a.holderName, true) };
   }
 
   async fetchValidation(validationId: string) {
-    const m = /^sim_fav_(\d{4})_([0-9a-f]*)_[0-9a-f]+$/.exec(validationId);
-    if (!m) return { state: 'failed' as const, valid: false, registeredName: null, reason: 'Unknown validation' };
-    return this.validation(m[1]!, Buffer.from(m[2]!, 'hex').toString('utf8'), false);
+    const v = this.validations.get(validationId) ?? this.fromValidationId(validationId);
+    if (!v) return { state: 'failed' as const, valid: false, registeredName: null, reason: 'Unknown validation' };
+    v.polls++;
+    return this.validation(v.accountNumber, v.holderName, false);
   }
 
   async createPayout(p: { fundAccountId: string; amountPaise: number; idempotencyKey: string }) {
     const existing = this.byKey.get(p.idempotencyKey);
     if (existing) return this.fetchPayout(existing, false);
-    const digits = SimulatedPayoutProvider.digitsOf(p.fundAccountId) ?? '0000';
-    const id = `sim_pout_${digits}_${randomBytes(6).toString('hex')}`;
+    const accountNumber = this.accounts.get(p.fundAccountId) ?? SimulatedPayoutProvider.last4(p.fundAccountId, 'sim_fa_') ?? '';
+    const id = `sim_pout_${accountNumber.slice(-4) || 'none'}_${randomBytes(6).toString('hex')}`;
+    this.payouts.set(id, { accountNumber, amountPaise: p.amountPaise, key: p.idempotencyKey, fetched: 0 });
     this.byKey.set(p.idempotencyKey, id);
     return { id, status: 'processing' as const, utr: null, feesPaise: null, failureReason: null };
   }
 
+  /** Last four account digits carried in an id issued by this provider (`<prefix><last4>_…`). */
+  private static last4(id: string, prefix: string): string | null {
+    const m = id.startsWith(prefix) ? /^(\d{4})_/.exec(id.slice(prefix.length)) : null;
+    return m ? m[1]! : null;
+  }
+
+  private fromValidationId(id: string) {
+    const m = /^sim_fav_(\d{4})_([A-Za-z0-9_-]*)_[0-9a-f]+$/.exec(id);
+    if (!m) return undefined;
+    const v = { accountNumber: m[1]!, holderName: Buffer.from(m[2]!, 'base64url').toString(), polls: 0 };
+    this.validations.set(id, v);
+    return v;
+  }
+
   /** Final state the simulated bank reaches for this payout. */
   outcome(id: string): ProviderPayout {
-    const digits = SimulatedPayoutProvider.digitsOf(id);
-    if (!digits || !id.startsWith('sim_pout_')) return { id, status: 'failed', utr: null, feesPaise: null, failureReason: 'Unknown payout' };
-    if (digits === '2222') return { id, status: 'failed', utr: null, feesPaise: null, failureReason: 'Beneficiary bank is not responding' };
+    let p = this.payouts.get(id);
+    const last4 = SimulatedPayoutProvider.last4(id, 'sim_pout_');
+    if (!p && last4) {
+      // Issued by another process (or before a restart): the id says which account it went to.
+      p = { accountNumber: last4, amountPaise: 0, key: '', fetched: 0 };
+      this.payouts.set(id, p);
+    }
+    if (!p) return { id, status: 'failed', utr: null, feesPaise: null, failureReason: 'Unknown payout' };
+    if (p.accountNumber.endsWith('2222')) return { id, status: 'failed', utr: null, feesPaise: null, failureReason: 'Beneficiary bank is not responding' };
     const utr = `SIMUTR${id.slice(-8).toUpperCase()}`;
-    if (digits === '3333' && (this.fetches.get(id) ?? 0) > 1) return { id, status: 'reversed', utr, feesPaise: 590, failureReason: 'Beneficiary account closed' };
+    if (p.accountNumber.endsWith('3333') && p.fetched > 1) return { id, status: 'reversed', utr, feesPaise: 590, failureReason: 'Beneficiary account closed' };
     return { id, status: 'processed', utr, feesPaise: 590, failureReason: null };
   }
 
   async fetchPayout(id: string, count = true) {
-    if (count) this.fetches.set(id, (this.fetches.get(id) ?? 0) + 1);
+    this.outcome(id); // loads a payout issued by another process
+    const p = this.payouts.get(id);
+    if (p && count) p.fetched++;
     return this.outcome(id);
   }
 

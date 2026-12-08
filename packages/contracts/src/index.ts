@@ -148,6 +148,8 @@ export interface MeView {
   roles: RoleAssignmentView[];
   permissions: string[];
   mfa: MfaState;
+  /** Single-operator mode: this admin may approve their own offers, documents, expenses and payouts. */
+  can_approve_own_work: boolean;
 }
 
 export const updateMeBody = z.object({ name: z.string().trim().min(1).max(120) }).strict();
