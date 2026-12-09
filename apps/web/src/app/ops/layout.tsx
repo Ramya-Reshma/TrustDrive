@@ -24,15 +24,13 @@ export default function OpsLayout({ children }: { children: ReactNode }) {
   if (loading || !me || (me.mfa.required && !me.mfa.verified)) return <Spinner />;
   if (!me.is_staff) return <Alert>This area is for Trust Drive staff.</Alert>;
 
+  // Home, Seller leads, Inspection, QC and Actions (My tasks) are the main tabs in the header / bottom bar; the
+  // other back-office areas are these chips.
   const links = [
     { href: '/ops/verified', label: 'Verified listings', perm: 'verified_listing.manage' },
-    { href: '/ops/cases', label: 'Seller leads', perm: 'acquisition.case.read' },
-    { href: '/ops/jobs', label: 'Inspections', perm: 'inspection.job.read' },
-    { href: '/ops/qc', label: 'QC queue', perm: 'inspection.qc.review' },
     { href: '/ops/devices', label: 'Phones', perm: 'identity.device.manage' },
     { href: '/ops/integrity', label: 'Integrity', perm: 'inspection.job.manage' },
     { href: '/ops/team', label: 'Team', perm: 'identity.staff.manage' },
-    { href: '/ops/devices', label: 'Devices', perm: 'identity.device.manage' },
     { href: '/ops/inventory', label: 'Stock', perm: 'inventory.manage' },
     { href: '/ops/listings', label: 'Listings', perm: 'listing.manage' },
     { href: '/ops/test-drives', label: 'Test drives', perm: 'commerce.test_drive.manage' },
@@ -44,7 +42,6 @@ export default function OpsLayout({ children }: { children: ReactNode }) {
     { href: '/ops/finance', label: 'Finance', perm: 'finance.expense.create' },
     { href: '/ops/reports', label: 'Reports', perm: 'reports.read' },
     { href: '/ops/system', label: 'System', perm: 'settings.manage' },
-    { href: '/ops/tasks', label: 'My tasks', perm: 'ops.task.read' },
   ].filter((l) => (Array.isArray(l.perm) ? l.perm : [l.perm]).some((p) => me.permissions.includes(p)));
 
   return (
