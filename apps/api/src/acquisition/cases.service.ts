@@ -10,6 +10,7 @@ import type {
 import {
   ACQUISITION_CASE_OPEN_STATES,
   acquisitionCaseMachine,
+  inspectionJobMachine,
   allowedEvents,
   maskPhone,
   STAFF_ROLES,
@@ -283,6 +284,19 @@ export class CasesService {
       if (!c || !this.authz.can(actor, 'acquisition.case.read', { cityId: c.city_id })) throw Errors.notFound('Case');
       this.authz.require(actor, 'acquisition.case.manage', { cityId: c.city_id });
       const terminal = event !== 'qualify';
+      if (terminal) {
+        // A car in the verified-listing flow is rejected there, so the listing, its inspection and the lead stay in step.
+        const verified = await trx
+          .selectFrom('acquisition.listing_submissions as s')
+          .innerJoin('vehicle.vehicles as v', 'v.id', 's.vehicle_id')
+          .select(['v.td_number'])
+          .where('s.case_id', '=', caseId)
+          .where('s.status', 'not in', ['rejected', 'sold'])
+          .executeTakeFirst();
+        if (verified) {
+          throw new AppError('INVALID_TRANSITION', 409, `This car is a TrustDrive verified listing (${verified.td_number}). Reject it from Verified listings instead.`);
+        }
+      }
       const result = await this.transitions.apply(trx, {
         machine: acquisitionCaseMachine,
         table: ['acquisition', 'acquisition_cases'],
@@ -297,6 +311,7 @@ export class CasesService {
         },
       });
       await this.tasks.closeOpen(trx, caseId, terminal ? ['call_seller', 'resolve_ownership_conflict'] : ['call_seller'], actor.userId);
+      if (terminal) await this.cancelOpenInspections(trx, actor, caseId, `Lead closed: ${input.reason ?? event.replace('_', ' ')}`, meta);
       await this.outbox.add(trx, {
         aggregateType: 'acquisition_case',
         aggregateId: caseId,
@@ -306,6 +321,33 @@ export class CasesService {
       await this.audit.record(trx, { actorUserId: actor.userId, action: `case.${event}`, entityType: 'acquisition_case', entityId: caseId, after: result, meta });
       return { status: result.to, version: result.version };
     });
+  }
+
+  /**
+   * A closed lead needs no inspection: its open jobs (booked, under way, or waiting for QC) are cancelled with the
+   * reason, so the inspector's list and the QC queue drop them. Approved and already-cancelled jobs are history.
+   */
+  private async cancelOpenInspections(trx: Trx, actor: Actor, caseId: string, reason: string, meta: RequestMeta) {
+    const open = await trx
+      .selectFrom('inspection.inspection_jobs')
+      .select(['id'])
+      .where('case_id', '=', caseId)
+      .where('status', 'in', ['unassigned', 'assigned', 'in_progress', 'submitted'])
+      .forUpdate()
+      .execute();
+    for (const j of open) {
+      await this.transitions.apply(trx, {
+        machine: inspectionJobMachine,
+        table: ['inspection', 'inspection_jobs'],
+        id: j.id,
+        event: 'cancel',
+        actorUserId: actor.userId,
+        reason,
+        set: { cancel_reason: reason, lock_device_id: null, lock_expires_at: null, updated_at: new Date() },
+      });
+      await this.tasks.closeOpen(trx, j.id, ['assign_inspector'], actor.userId);
+      await this.audit.record(trx, { actorUserId: actor.userId, action: 'inspection_job.cancelled', entityType: 'inspection_job', entityId: j.id, after: { reason }, meta });
+    }
   }
 
   async assign(actor: Actor, caseId: string, input: { version: number; user_id: string }, meta: RequestMeta) {

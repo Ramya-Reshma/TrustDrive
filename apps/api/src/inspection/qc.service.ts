@@ -59,7 +59,9 @@ export class QcService {
           eb.and([eb('i.status', '=', 'in_qc'), eb.or([eb('i.qc_lease_user_id', '=', actor.userId), eb('i.qc_lease_expires_at', '<', new Date())])]),
         ]),
       )
-      .where('i.inspector_id', '<>', actor.userId);
+      .where('i.inspector_id', '<>', actor.userId)
+      // A cancelled job (e.g. its lead was closed) needs no review.
+      .where('j.status', '<>', 'cancelled');
     if (scope !== 'all') q = q.where('j.city_id', 'in', scope);
     const rows = await q.orderBy('i.submitted_at').limit(100).execute();
     return rows.map((r) => ({
