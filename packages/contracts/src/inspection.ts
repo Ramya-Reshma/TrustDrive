@@ -44,6 +44,8 @@ export interface InspectionJobView {
   lock_device_id: string | null;
   lock_expires_at: string | null;
   latest_inspection: { id: string; status: string } | null;
+  /** Checklist: 'verified' can be done in the web portal or the app; others in the Trust Drive Inspector app. */
+  template_code: string;
   version: number;
 }
 

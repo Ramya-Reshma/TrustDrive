@@ -463,6 +463,7 @@ export class JobsService {
         'j.lock_device_id',
         'j.lock_expires_at',
         'j.version',
+        'j.template_code',
         'v.registration_normalized',
         'ct.name as city',
         'c.case_number',
@@ -491,6 +492,7 @@ export class JobsService {
     case_number: string | null;
     assignee_name: string | null;
     latest_inspection: { id: string; status: string } | null;
+    template_code: string;
   }): InspectionJobView {
     return {
       id: r.id,
@@ -510,6 +512,7 @@ export class JobsService {
       lock_device_id: r.lock_device_id,
       lock_expires_at: r.lock_expires_at?.toISOString() ?? null,
       latest_inspection: r.latest_inspection,
+      template_code: r.template_code,
       version: r.version,
     };
   }

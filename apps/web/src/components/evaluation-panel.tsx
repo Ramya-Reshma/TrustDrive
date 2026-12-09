@@ -95,6 +95,7 @@ export function EvaluationPanel({ caseId, caseStatus, caseVersion, canManage, on
           <StatusBadge status={evaluation.job.status} />
         </div>
       )}
+      {activeJob && <JobControls job={activeJob} inspectors={inspectors} canManage={canManage} onChanged={() => { void load(); onChanged(); }} />}
       {canSchedule && (
         <form onSubmit={schedule} className="space-y-3">
           <Field label="Inspection date & time">
@@ -125,6 +126,88 @@ export function EvaluationPanel({ caseId, caseStatus, caseVersion, canManage, on
       )}
       {!evaluation?.job && !canSchedule && <p className="text-sm text-muted">Qualify the lead to schedule an inspection.</p>}
     </Card>
+  );
+}
+
+/**
+ * What can be done about an open inspection from the case page: see whether it is overdue and where the inspector
+ * does it, change the inspector, or cancel it (with a reason) so a new one can be booked. Started inspections can't
+ * be changed here.
+ */
+function JobControls({ job, inspectors, canManage, onChanged }: { job: InspectionJobView; inspectors: InspectorView[]; canManage: boolean; onChanged: () => void }) {
+  const [inspector, setInspector] = useState('');
+  const [reason, setReason] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const notStarted = (job.status === 'unassigned' || job.status === 'assigned') && !job.latest_inspection;
+  const overdue = notStarted && new Date(job.scheduled_start).getTime() < Date.now();
+  const where = job.template_code === 'verified' ? 'the inspector portal on the web or the Trust Drive Inspector app' : 'the Trust Drive Inspector phone app';
+
+  async function call(path: string, json: Record<string, unknown>, done: string) {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await api(`/ops/inspection-jobs/${job.id}/${path}`, { method: 'POST', json: { version: job.version, ...json } });
+      setNotice(done);
+      setInspector('');
+      setReason('');
+      setConfirming(false);
+      onChanged();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3 text-sm">
+      {overdue && (
+        <Alert>
+          This inspection was due {new Date(job.scheduled_start).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} and hasn’t been started. Remind the inspector, change the inspector, or cancel it and book a new time.
+        </Alert>
+      )}
+      <p className="text-muted">
+        {job.status === 'unassigned' ? 'Choose an inspector. ' : ''}The inspector does this inspection in {where}. When it is submitted, it goes to the QC queue.
+      </p>
+      {error && <Alert>{error}</Alert>}
+      {notice && <Alert kind="success">{notice}</Alert>}
+      {canManage && notStarted && (
+        <>
+          <div className="flex gap-2">
+            <div className="min-w-0 flex-1">
+              <InspectorSelect inspectors={inspectors.filter((i) => i.id !== job.assignee_id)} value={inspector} onChange={setInspector} />
+            </div>
+            <Button variant="secondary" disabled={busy || !inspector} onClick={() => call('assign', { inspector_id: inspector }, 'Inspector changed and told.')}>
+              {job.assignee_id ? 'Change' : 'Assign'}
+            </Button>
+          </div>
+          <Field label="Cancel this inspection" hint="To book a different time or place. Give a reason; a new booking form appears after.">
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Seller asked for another day" />
+          </Field>
+          {confirming ? (
+            <div className="space-y-2 rounded-xl bg-red-50 p-3">
+              <p className="text-red-800">Cancel {job.job_number}? The inspector loses it from their list.</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="danger" disabled={busy} onClick={() => call('cancel', { reason: reason.trim() }, `${job.job_number} cancelled. Book the new inspection below.`)}>
+                  Yes, cancel
+                </Button>
+                <Button variant="secondary" disabled={busy} onClick={() => setConfirming(false)}>
+                  Keep it
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button variant="danger" className="w-full" disabled={busy || reason.trim().length < 3} onClick={() => setConfirming(true)}>
+              Cancel inspection
+            </Button>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
