@@ -23,6 +23,79 @@ const adminTabs = [
   { href: '/ops/tasks', label: 'Actions', perm: 'ops.task.read', icon: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2' },
 ];
 
+type Perm = string | string[];
+/** Every other back-office area, in the sidebar (a drawer on a phone), grouped. Each shows only with its permission. */
+const sideGroups: { title: string; links: { href: string; label: string; perm: Perm }[] }[] = [
+  {
+    title: 'Listings',
+    links: [
+      { href: '/ops/verified', label: 'Verified listings', perm: 'verified_listing.manage' },
+      { href: '/ops/listings', label: 'Listings', perm: 'listing.manage' },
+      { href: '/ops/inventory', label: 'Stock', perm: 'inventory.manage' },
+    ],
+  },
+  {
+    title: 'Selling',
+    links: [
+      { href: '/ops/test-drives', label: 'Test drives', perm: 'commerce.test_drive.manage' },
+      { href: '/ops/sales', label: 'Sales', perm: ['commerce.sale.manage', 'commerce.payment.record'] },
+      { href: '/ops/auctions', label: 'Auctions', perm: 'auction.manage' },
+      { href: '/ops/dealers', label: 'Dealers', perm: ['dealer.manage', 'commerce.payment.record'] },
+      { href: '/ops/addons', label: 'Add-ons', perm: 'addon.manage' },
+      { href: '/ops/rto', label: 'RTO', perm: 'rto.transfer.manage' },
+    ],
+  },
+  {
+    title: 'Inspection team',
+    links: [
+      { href: '/ops/team', label: 'Team', perm: 'identity.staff.manage' },
+      { href: '/ops/devices', label: 'Phones', perm: 'identity.device.manage' },
+      { href: '/ops/integrity', label: 'Integrity', perm: 'inspection.job.manage' },
+    ],
+  },
+  {
+    title: 'Money & reports',
+    links: [
+      { href: '/ops/finance', label: 'Finance', perm: 'finance.expense.create' },
+      { href: '/ops/reports', label: 'Reports', perm: 'reports.read' },
+      { href: '/ops/system', label: 'System', perm: 'settings.manage' },
+    ],
+  },
+];
+
+function SideNav({ permissions, pathname, onPick }: { permissions: string[]; pathname: string; onPick?: () => void }) {
+  const groups = sideGroups
+    .map((g) => ({ ...g, links: g.links.filter((l) => (Array.isArray(l.perm) ? l.perm : [l.perm]).some((p) => permissions.includes(p))) }))
+    .filter((g) => g.links.length > 0);
+  if (groups.length === 0) return <p className="px-3 text-sm text-muted">No other areas.</p>;
+  return (
+    <div className="space-y-4">
+      {groups.map((g) => (
+        <div key={g.title}>
+          <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-muted">{g.title}</p>
+          <ul className="space-y-0.5">
+            {g.links.map((l) => {
+              const active = pathname.startsWith(l.href);
+              return (
+                <li key={l.href}>
+                  <Link
+                    href={l.href}
+                    onClick={onPick}
+                    aria-current={active ? 'page' : undefined}
+                    className={`block rounded-lg px-3 py-2 text-sm ${active ? 'bg-brand-50 font-semibold text-brand-700' : 'hover:bg-canvas'}`}
+                  >
+                    {l.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Unread notifications; refreshes every minute and when the inbox marks things read. */
 function useUnread() {
   const [unread, setUnread] = useState(0);
@@ -101,12 +174,26 @@ export function Shell({ children }: { children: ReactNode }) {
   const isActive = (href: string) => (href === '/ops' ? pathname === '/ops' : pathname.startsWith(href));
   // Account and inbox are shared by buyers and staff: show no tabs until we know who is signed in.
   const undecided = loading && (pathname === '/account' || pathname.startsWith('/notifications'));
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => setMenuOpen(false), [pathname]);
 
   if (adminMode) {
+    const perms = me?.permissions ?? [];
     return (
-      <div className="mx-auto flex min-h-dvh max-w-5xl flex-col">
+      <div className="mx-auto flex min-h-dvh max-w-7xl flex-col">
         <header className="sticky top-0 z-20 border-b border-line bg-white print:hidden">
           <div className="flex h-14 min-w-0 items-center gap-2 px-4 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              className="-ml-2 shrink-0 rounded-lg p-2 hover:bg-canvas md:hidden"
+              aria-label="Open the menu of all areas"
+              aria-expanded={menuOpen}
+            >
+              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden>
+                <path d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
             <Link href="/ops" className="flex min-w-0 shrink items-center" aria-label="Back office home">
               <Logo className="h-10" />
             </Link>
@@ -136,7 +223,33 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 px-4 pb-32 pt-4 md:pb-24 print:p-0">{children}</main>
+        <div className="flex flex-1">
+          <aside className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-56 shrink-0 overflow-y-auto border-r border-line py-4 pr-2 pl-2 md:block print:hidden" aria-label="All areas">
+            <SideNav permissions={perms} pathname={pathname} />
+          </aside>
+          <main className="min-w-0 flex-1 px-4 pb-32 pt-4 md:pb-24 print:p-0">
+            <div className="mx-auto max-w-5xl">{children}</div>
+          </main>
+        </div>
+
+        {menuOpen && (
+          <div className="fixed inset-0 z-40 md:hidden print:hidden" role="dialog" aria-modal="true" aria-label="All areas">
+            <button type="button" className="absolute inset-0 bg-black/40" aria-label="Close the menu" onClick={() => setMenuOpen(false)} />
+            <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-xl">
+              <div className="flex h-14 items-center justify-between border-b border-line px-4">
+                <span className="font-semibold">All areas</span>
+                <button type="button" onClick={() => setMenuOpen(false)} className="-mr-2 rounded-lg p-2 hover:bg-canvas" aria-label="Close the menu">
+                  <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden>
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto px-2 py-4">
+                <SideNav permissions={perms} pathname={pathname} onPick={() => setMenuOpen(false)} />
+              </div>
+            </div>
+          </div>
+        )}
 
         <FloatingBell />
 

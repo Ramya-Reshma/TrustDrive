@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 import { Alert, Spinner } from '@/components/ui';
@@ -24,42 +23,6 @@ export default function OpsLayout({ children }: { children: ReactNode }) {
   if (loading || !me || (me.mfa.required && !me.mfa.verified)) return <Spinner />;
   if (!me.is_staff) return <Alert>This area is for Trust Drive staff.</Alert>;
 
-  // Home, Seller leads, Inspection, QC and Actions (My tasks) are the main tabs in the header / bottom bar; the
-  // other back-office areas are these chips.
-  const links = [
-    { href: '/ops/verified', label: 'Verified listings', perm: 'verified_listing.manage' },
-    { href: '/ops/devices', label: 'Phones', perm: 'identity.device.manage' },
-    { href: '/ops/integrity', label: 'Integrity', perm: 'inspection.job.manage' },
-    { href: '/ops/team', label: 'Team', perm: 'identity.staff.manage' },
-    { href: '/ops/inventory', label: 'Stock', perm: 'inventory.manage' },
-    { href: '/ops/listings', label: 'Listings', perm: 'listing.manage' },
-    { href: '/ops/test-drives', label: 'Test drives', perm: 'commerce.test_drive.manage' },
-    { href: '/ops/sales', label: 'Sales', perm: ['commerce.sale.manage', 'commerce.payment.record'] },
-    { href: '/ops/auctions', label: 'Auctions', perm: 'auction.manage' },
-    { href: '/ops/dealers', label: 'Dealers', perm: ['dealer.manage', 'commerce.payment.record'] },
-    { href: '/ops/rto', label: 'RTO', perm: 'rto.transfer.manage' },
-    { href: '/ops/addons', label: 'Add-ons', perm: 'addon.manage' },
-    { href: '/ops/finance', label: 'Finance', perm: 'finance.expense.create' },
-    { href: '/ops/reports', label: 'Reports', perm: 'reports.read' },
-    { href: '/ops/system', label: 'System', perm: 'settings.manage' },
-  ].filter((l) => (Array.isArray(l.perm) ? l.perm : [l.perm]).some((p) => me.permissions.includes(p)));
-
-  return (
-    <div className="space-y-4">
-      <nav className="flex gap-2 overflow-x-auto">
-        {links.map((l) => (
-          <Link
-            key={l.href}
-            href={l.href}
-            className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-sm ${
-              pathname.startsWith(l.href) ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-surface'
-            }`}
-          >
-            {l.label}
-          </Link>
-        ))}
-      </nav>
-      {children}
-    </div>
-  );
+  // The five main tabs are in the header / bottom bar and every other area in the sidebar (components/shell.tsx).
+  return <div className="space-y-4">{children}</div>;
 }
