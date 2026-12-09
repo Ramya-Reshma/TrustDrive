@@ -2,7 +2,7 @@
 
 import type { InspectorBucket, InspectorPortalCounts, InspectorPortalJobSummary } from '@trust-drive/contracts';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Card, Spinner, StatusBadge } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 
@@ -22,21 +22,42 @@ export default function InspectorDashboardPage() {
   const [rows, setRows] = useState<InspectorPortalJobSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api<{ data: InspectorPortalCounts }>('/inspector/summary')
-      .then((r) => setCounts(r.data))
-      .catch((e) => setError(errorMessage(e)));
-  }, []);
+  /** Counts and the current list. Quiet refreshes keep what is on screen until the new data arrives. */
+  const load = useCallback(
+    (quiet = false) => {
+      if (!quiet) setRows(null);
+      api<{ data: InspectorPortalCounts }>('/inspector/summary')
+        .then((r) => setCounts(r.data))
+        .catch((e) => setError(errorMessage(e)));
+      api<{ data: InspectorPortalJobSummary[] }>(`/inspector/jobs?bucket=${bucket}`)
+        .then((r) => {
+          setRows(r.data);
+          setError(null);
+        })
+        .catch((e) => {
+          setError(errorMessage(e));
+          if (!quiet) setRows([]);
+        });
+    },
+    [bucket],
+  );
 
+  useEffect(() => load(), [load]);
+
+  // New assignments show up without a reload: when the inspector comes back to the tab, and every minute.
   useEffect(() => {
-    setRows(null);
-    api<{ data: InspectorPortalJobSummary[] }>(`/inspector/jobs?bucket=${bucket}`)
-      .then((r) => setRows(r.data))
-      .catch((e) => {
-        setError(errorMessage(e));
-        setRows([]);
-      });
-  }, [bucket]);
+    const refresh = () => {
+      if (document.visibilityState === 'visible') load(true);
+    };
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [load]);
 
   return (
     <div className="space-y-4">
