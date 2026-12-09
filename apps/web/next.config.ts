@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { NextConfig } from 'next';
 
@@ -28,13 +29,17 @@ const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'X-Frame-Options', value: 'DENY' },
-  // Camera stays allowed for the site itself (document uploads from a phone); nothing else.
-  { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(), payment=(self "https://api.razorpay.com")' },
+  // Camera (photo uploads from a phone) and location (the inspector's check-in at the car) are allowed for the site
+  // itself only; nothing else.
+  { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self), payment=(self "https://api.razorpay.com")' },
   ...(isDev ? [] : [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]),
 ];
 
 const config: NextConfig = {
   reactStrictMode: true,
+  // Whether the official logo file has been added (public/brand/trust-drive-logo.png). Decided at build time so
+  // browsers don't request a missing file on every page.
+  env: { NEXT_PUBLIC_BRAND_LOGO: existsSync(join(__dirname, 'public/brand/trust-drive-logo.png')) ? '1' : '' },
   poweredByHeader: false,
   eslint: { ignoreDuringBuilds: true },
   // Container builds (deploy/web.Dockerfile) set NEXT_OUTPUT=standalone: a self-contained server with only the

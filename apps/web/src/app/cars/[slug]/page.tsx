@@ -244,7 +244,8 @@ export default function CarPage() {
       </Card>
 
       <ReportCard car={car} />
-      {car.status === "published" && <CarAddons listingId={car.id} />}
+      {/* Add-ons (warranty, service packs) are sold with Trust Drive's own stock only. */}
+      {car.status === "published" && car.channel === "retail" && <CarAddons listingId={car.id} />}
       {car.status === "published" && (
         <TestDriveCard car={car} onNeedLogin={requireLogin} />
       )}

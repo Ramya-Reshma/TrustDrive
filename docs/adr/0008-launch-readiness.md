@@ -34,7 +34,8 @@
   sandbox`, `nosniff`, `Referrer-Policy`, and HSTS in production.
 - **Web headers:** a Content-Security-Policy (self + media origins + Razorpay Checkout; `'unsafe-inline'` scripts
   are still needed by Next.js hydration, and nonces are the follow-up), `X-Frame-Options`, `Permissions-Policy`
-  (camera self only, no microphone or geolocation), and HSTS in production. Verified in the browser: images load
+  (camera and geolocation for the site itself only, no microphone; geolocation was off at first, which blocked the
+  web inspector's check-in, ADR 0016), and HSTS in production. Verified in the browser: images load
   and there are no CSP violations.
 - **Rate limiting:** per-IP fixed window over `/v1` (default 600/min; webhooks and the local storage emulator are
   exempt). OTP and auth keep their stricter database-backed limits. It is in memory, so the effective limit is ×

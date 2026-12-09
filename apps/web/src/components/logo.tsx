@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react';
 
-/** Official artwork: put the logo file at apps/web/public/brand/trust-drive-logo.png */
+/** Official artwork: put the logo file at apps/web/public/brand/trust-drive-logo.png (picked up at the next build). */
 const LOGO_SRC = '/brand/trust-drive-logo.png';
+const HAS_LOGO_FILE = process.env.NEXT_PUBLIC_BRAND_LOGO === '1';
 
 /**
  * Trust Drive logo. Renders a text wordmark in the logo's colours (black "TRUST", green "DRIVE",
@@ -14,6 +15,7 @@ export function Logo({ className = 'h-9', tagline = false }: { className?: strin
   const [hasImage, setHasImage] = useState(false);
 
   useEffect(() => {
+    if (!HAS_LOGO_FILE) return;
     const probe = new Image();
     probe.onload = () => setHasImage(true);
     probe.src = LOGO_SRC;
