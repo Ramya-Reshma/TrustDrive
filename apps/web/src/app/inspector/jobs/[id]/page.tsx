@@ -121,18 +121,14 @@ function Report({ job, onChange, onError }: { job: InspectorPortalJobView; onCha
     onError(null);
     setBusy(true);
     try {
-      const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-        if (!navigator.geolocation) reject(new Error('This browser cannot share a location.'));
-        else navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 });
-      });
+      const pos = await currentPosition();
       const r = await api<{ data: InspectorPortalJobView }>(`/inspector/jobs/${job.id}/start`, {
         method: 'POST',
         json: { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy_m: Math.round(pos.coords.accuracy) },
       });
       onChange(r.data);
     } catch (e) {
-      const geo = typeof GeolocationPositionError !== 'undefined' && e instanceof GeolocationPositionError;
-      onError(geo ? 'Allow location access so we can confirm you are at the car, then try again.' : errorMessage(e));
+      onError(isGeoError(e) ? geoMessage(e) : errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -441,4 +437,35 @@ function PhotoButton({ label, busy, onFile }: { label: string; busy: boolean; on
       </Button>
     </>
   );
+}
+
+// ---------------------------------------------------------------- check-in location
+const isGeoError = (e: unknown): e is GeolocationPositionError => typeof e === 'object' && e !== null && 'code' in e && 'PERMISSION_DENIED' in e;
+
+/**
+ * The device's location for the check-in. Phones answer quickly with GPS; laptops and phones indoors often can't give
+ * a high-accuracy fix, so a refused or slow high-accuracy request falls back to a normal one (Wi-Fi based).
+ */
+async function currentPosition(): Promise<GeolocationPosition> {
+  if (!navigator.geolocation) throw new Error('This browser cannot share a location. Use Chrome, Edge or Safari, or the Trust Drive Inspector app.');
+  const ask = (highAccuracy: boolean, timeout: number) =>
+    new Promise<GeolocationPosition>((resolve, reject) =>
+      navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: highAccuracy, timeout, maximumAge: 60_000 }),
+    );
+  try {
+    return await ask(true, 10_000);
+  } catch (e) {
+    if (isGeoError(e) && e.code === e.PERMISSION_DENIED) throw e;
+    return ask(false, 20_000);
+  }
+}
+
+function geoMessage(e: GeolocationPositionError): string {
+  if (e.code === e.PERMISSION_DENIED) {
+    return 'Location is blocked for this site. Allow it (the icon at the left of the address bar, then Location: Allow), reload and check in again.';
+  }
+  if (e.code === e.POSITION_UNAVAILABLE) {
+    return 'This device could not find its location. Turn on location services (Windows: Settings → Privacy & security → Location; phones: Location in settings), then try again.';
+  }
+  return 'Finding your location took too long. Check that location services are on, move near a window, and try again.';
 }

@@ -32,6 +32,18 @@ export class JobsService {
   ) {}
 
   async createEvaluationJob(actor: Actor, caseId: string, body: z.infer<typeof createEvaluationJobBody>, meta: RequestMeta) {
+    // A car in the verified-listing flow is inspected through that flow (its checklist, its photos for the
+    // inspector, its status); a job booked here would not be linked to it.
+    const verified = await this.db
+      .selectFrom('acquisition.listing_submissions as s')
+      .innerJoin('vehicle.vehicles as v', 'v.id', 's.vehicle_id')
+      .select(['v.td_number'])
+      .where('s.case_id', '=', caseId)
+      .where('s.status', 'not in', ['rejected', 'sold'])
+      .executeTakeFirst();
+    if (verified) {
+      throw new AppError('INVALID_TRANSITION', 409, `This car is a TrustDrive verified listing (${verified.td_number}). Book its inspection from Verified listings.`);
+    }
     try {
       const jobId = await this.db.transaction().execute((trx) => this.scheduleEvaluation(trx, actor, caseId, body, meta));
       return this.getView(jobId);
@@ -203,6 +215,36 @@ export class JobsService {
       });
     });
     return this.getView(jobId);
+  }
+
+  /**
+   * Cancels the case's open inspection jobs that nobody has started (no inspection recorded yet), inside the
+   * caller's transaction, so a new booking can take their place. Started jobs are left alone. Returns their numbers.
+   */
+  async replaceUnstarted(trx: Trx, actor: Actor, caseId: string, reason: string, meta: RequestMeta): Promise<string[]> {
+    const stale = await trx
+      .selectFrom('inspection.inspection_jobs as j')
+      .select(['j.id', 'j.job_number'])
+      .where('j.case_id', '=', caseId)
+      .where('j.status', 'in', ['unassigned', 'assigned'])
+      .where('j.purpose', 'in', ['evaluation', 'reinspection'])
+      .where((eb) => eb.not(eb.exists(eb.selectFrom('inspection.inspections as i').select('i.id').whereRef('i.job_id', '=', 'j.id'))))
+      .forUpdate()
+      .execute();
+    for (const j of stale) {
+      await this.transitions.apply(trx, {
+        machine: inspectionJobMachine,
+        table: ['inspection', 'inspection_jobs'],
+        id: j.id,
+        event: 'cancel',
+        actorUserId: actor.userId,
+        reason,
+        set: { cancel_reason: reason, lock_device_id: null, lock_expires_at: null, updated_at: new Date() },
+      });
+      await this.tasks.closeOpen(trx, j.id, ['assign_inspector'], actor.userId);
+      await this.audit.record(trx, { actorUserId: actor.userId, action: 'inspection_job.cancelled', entityType: 'inspection_job', entityId: j.id, after: { reason }, meta });
+    }
+    return stale.map((j) => j.job_number);
   }
 
   async cancel(actor: Actor, jobId: string, input: { version: number; reason: string }, meta: RequestMeta) {

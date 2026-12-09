@@ -209,4 +209,61 @@ describe('TrustDrive verified listings: admin review (phase 3)', () => {
     const [{ n }] = (await migratorQuery<{ n: number }>(`select count(*)::int as n from acquisition.listing_submissions where vehicle_id = (select vehicle_id from acquisition.listing_submissions where id = $1) and status not in ('rejected','sold')`, [s.id])) as [{ n: number }];
     expect(n).toBe(0);
   });
+
+  it('a car in the verified flow is booked only from Verified listings; an earlier unstarted booking gives way', async () => {
+    const s = await submitVerifiedListing(t);
+    const [c] = await migratorQuery<{ case_id: string; vehicle_id: string; city_id: string; case_version: number }>(
+      `select s.case_id, s.vehicle_id, c.city_id, c.version as case_version from acquisition.listing_submissions s join acquisition.acquisition_cases c on c.id = s.case_id where s.id = $1`,
+      [s.id],
+    );
+    // The generic seller-lead page refuses, and says where to go.
+    const generic = await admin
+      .auth(t.http.post(`/v1/ops/cases/${c!.case_id}/evaluation-jobs`))
+      .send({ case_version: c!.case_version, scheduled_start: tomorrow(), address: '1 Lead Street, Bengaluru' })
+      .expect(409);
+    expect(generic.body.error.message).toBe(`This car is a TrustDrive verified listing (${s.tdNumber}). Book its inspection from Verified listings.`);
+
+    // A booking made before that rule existed (or by another path): assigned, but nobody has started it.
+    const stale = `INSP-STALE-${Date.now()}`;
+    await migratorQuery(
+      `insert into inspection.inspection_jobs (job_number, purpose, vehicle_id, case_id, city_id, address, scheduled_start, scheduled_end, assignee_id, status, created_by)
+       values ($1, 'evaluation', $2, $3, $4, 'Old address 12', now() + interval '1 day', now() + interval '1 day 90 minutes', $5, 'assigned', $6)`,
+      [stale, c!.vehicle_id, c!.case_id, c!.city_id, inspector.session.userId, admin.userId],
+    );
+    const r = await admin.auth(t.http.post(`/v1/ops/verified/${s.id}/start-review`)).send({ version: await version(s.id) }).expect(200);
+    const booked = (
+      await admin
+        .auth(t.http.post(`/v1/ops/verified/${s.id}/assign-inspector`))
+        .send({ version: r.body.data.version, inspector_id: inspector.session.userId, scheduled_start: tomorrow(), address: '12 MG Road, Bengaluru' })
+        .expect(200)
+    ).body.data;
+    expect(booked.status).toBe('inspector_assigned');
+    const jobs = await migratorQuery<{ job_number: string; status: string; cancel_reason: string | null; template_code: string }>(
+      `select job_number, status, cancel_reason, template_code from inspection.inspection_jobs where case_id = $1 order by created_at`,
+      [c!.case_id],
+    );
+    expect(jobs).toEqual([
+      { job_number: stale, status: 'cancelled', cancel_reason: 'Replaced by the verified-listing inspection booking', template_code: 'standard' },
+      { job_number: booked.inspection.job_number, status: 'assigned', cancel_reason: null, template_code: 'verified' },
+    ]);
+
+    // A job already under way is never cancelled behind the inspector's back.
+    const s2 = await submitVerifiedListing(t);
+    const [c2] = await migratorQuery<{ case_id: string; vehicle_id: string; city_id: string }>(
+      `select s.case_id, s.vehicle_id, c.city_id from acquisition.listing_submissions s join acquisition.acquisition_cases c on c.id = s.case_id where s.id = $1`,
+      [s2.id],
+    );
+    await migratorQuery(
+      `insert into inspection.inspection_jobs (job_number, purpose, vehicle_id, case_id, city_id, address, scheduled_start, scheduled_end, assignee_id, status, created_by)
+       values ($1, 'evaluation', $2, $3, $4, 'Old address 12', now(), now() + interval '90 minutes', $5, 'in_progress', $6)`,
+      [`INSP-BUSY-${Date.now()}`, c2!.vehicle_id, c2!.case_id, c2!.city_id, inspector.session.userId, admin.userId],
+    );
+    const r2 = await admin.auth(t.http.post(`/v1/ops/verified/${s2.id}/start-review`)).send({ version: await version(s2.id) }).expect(200);
+    const busy = await admin
+      .auth(t.http.post(`/v1/ops/verified/${s2.id}/assign-inspector`))
+      .send({ version: r2.body.data.version, inspector_id: inspector.session.userId, scheduled_start: tomorrow(), address: '12 MG Road, Bengaluru' })
+      .expect(409);
+    expect(busy.body.error.message).toMatch(/already under way/);
+    expect((await admin.auth(t.http.get(`/v1/ops/verified/${s2.id}`)).expect(200)).body.data.status).toBe('under_admin_review');
+  });
 });

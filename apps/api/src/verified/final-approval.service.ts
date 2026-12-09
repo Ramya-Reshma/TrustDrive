@@ -145,6 +145,7 @@ export class FinalApprovalService {
     try {
       await this.db.transaction().execute(async (trx) => {
         const s = await this.review.move(trx, actor, id, 'request_reinspection', body.version, body.reason, { updated_at: new Date() });
+        await this.jobs.replaceUnstarted(trx, actor, s.case_id, 'Replaced by the verified-listing reinspection booking', meta);
         const jobId = await this.jobs.scheduleEvaluation(
           trx,
           actor,
@@ -171,7 +172,7 @@ export class FinalApprovalService {
       });
     } catch (err) {
       if (isUniqueViolation(err, 'inspection_jobs_active_case_uq')) {
-        throw new AppError('INVALID_TRANSITION', 409, 'This car already has an inspection booked. Cancel it under Inspections first.');
+        throw new AppError('INVALID_TRANSITION', 409, 'This car has an inspection that is already under way. Finish or cancel it under Inspections first.');
       }
       throw err;
     }
