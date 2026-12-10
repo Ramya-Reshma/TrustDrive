@@ -1331,6 +1331,9 @@ export interface PostWinTable {
   completed_at: TimestampNullable;
   created_at: Generated<Date>;
   version: Generated<number>;
+  pdi_reminded_at: TimestampNullable;
+  original_price_paise: number | null;
+  payment_reminded_at: TimestampNullable;
 }
 export interface MismatchClaimsTable {
   id: Generated<string>;

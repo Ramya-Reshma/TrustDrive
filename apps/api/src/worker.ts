@@ -14,6 +14,7 @@ import PgBoss from 'pg-boss';
 import { OffersService } from './acquisition/offers.service';
 import { AppModule } from './app.module';
 import { AuctionsService } from './auction/auctions.service';
+import { PostWinService } from './auction/post-win.service';
 import { ListingsService } from './listing/listings.service';
 import { ReservationsService } from './commerce/reservations.service';
 import { loadRootEnv, readConfig } from './config/env';
@@ -66,6 +67,14 @@ async function main() {
   await boss.work('auctions.tick', async () => {
     const r = await auctions.tick();
     if (r.live || r.closed || r.expired || r.defaulted) logger.log(`Auctions: ${r.live} live, ${r.closed} closed, ${r.expired} expired, ${r.defaulted} defaulted`);
+  });
+
+  // Every minute: missed inspection / payment deadlines default the dealer; reminders; open gateway orders are matched.
+  const postWin = app.get(PostWinService);
+  await boss.schedule('auctions.postwin', '* * * * *');
+  await boss.work('auctions.postwin', async () => {
+    const r = await postWin.sweep();
+    if (r.defaulted || r.reminded || r.captured) logger.log(`Post-win: ${r.defaulted} defaulted, ${r.reminded} reminded, ${r.captured} payment(s) matched`);
   });
 
   // Every 5 minutes: owner and trade listings past their end date expire and free the car's sales channel.

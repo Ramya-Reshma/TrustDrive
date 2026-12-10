@@ -104,6 +104,13 @@ export class AuctionCore {
       .returning('id')
       .executeTakeFirstOrThrow();
     await trx.updateTable('auction.bids').set({ status: 'won' }).where('id', '=', win.bidId).execute();
+    if (a.format === 'live') {
+      // Live auctions continue as a post-win journey: confirm → PDI → payment → delivery → RTO (ADR 0017).
+      await trx
+        .insertInto('auction.post_win')
+        .values({ result_id: result.id, auction_id: a.id, dealer_org_id: win.dealerOrgId, confirm_deadline: new Date(Date.now() + a.confirm_hours * 3_600_000), final_price_paise: amount, original_price_paise: amount, buyer_premium_paise: premium })
+        .execute();
+    }
     await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id: a.id, event: 'award', actorUserId: decidedBy, metadata: { result_id: result.id } });
     await this.outbox.add(trx, { aggregateType: 'auction', aggregateId: a.id, eventType: 'auction.awarded', payload: { auction_id: a.id, result_id: result.id, dealer_org_id: win.dealerOrgId } });
     await this.audit.record(trx, { actorUserId: decidedBy, action: 'auction.awarded', entityType: 'auction', entityId: a.id, after: { amount_paise: amount, buyer_premium_paise: premium }, meta });

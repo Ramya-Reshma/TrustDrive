@@ -47,6 +47,8 @@ export interface CreateAuctionInput {
 @Injectable()
 export class AuctionsService {
   private readonly log = new Logger(AuctionsService.name);
+  /** Set by PostWinService (which depends on this service) to avoid a circular constructor dependency. */
+  postWinHook: { closeOnDefault(trx: Trx, resultId: string, actorUserId: string | null, reason: string): Promise<void> } | null = null;
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly authz: AuthzService,
@@ -240,6 +242,8 @@ export class AuctionsService {
       const r = await trx.selectFrom('auction.auction_results').selectAll().where('auction_id', '=', id).where('status', '=', 'awarded').executeTakeFirstOrThrow();
       await trx.updateTable('auction.auction_results').set({ status: 'defaulted', version: sql`version + 1` }).where('id', '=', r.id).execute();
       await trx.updateTable('auction.bids').set({ status: 'void' }).where('id', '=', r.winning_bid_id).execute();
+      // Live auctions: close the post-win journey, take back a stock sale posted at payment time.
+      await this.postWinHook?.closeOnDefault(trx, r.id, actor?.userId ?? null, reason);
 
       const [f] = await dealerFacts(trx, [r.dealer_org_id]);
       const penalty = Math.min(AUCTION_POLICY.defaultPenaltyPaise, Math.max(0, f!.facts.depositHeldPaise));
@@ -304,8 +308,29 @@ export class AuctionsService {
       const r = await trx.selectFrom('auction.auction_results').selectAll().where('auction_id', '=', id).where('status', '=', 'awarded').executeTakeFirst();
       if (!r) throw Errors.invalidTransition(a.status, 'complete');
       if (!r.dealer_confirmed_at) throw new AppError('INVALID_TRANSITION', 409, 'The winning dealer has not confirmed the purchase yet');
+      await this.completeIn(trx, a, r, actor.userId, { handover_km: input.handover_km, payment_reference: input.payment_reference, expectedVersion: input.version }, meta);
+    });
+    return this.opsView(actor, id);
+  }
+
+  /**
+   * Completion inside the caller's transaction (ops "complete" for sealed auctions, delivery for live ones): the
+   * buyer's premium is posted and invoiced, ownership moves (which opens the RTO transfer with the dealer as new
+   * owner), stock revenue and cost of sale are posted. Every posting is idempotent per result.
+   */
+  async completeIn(
+    trx: Trx,
+    a: Awaited<ReturnType<AuctionCore['lock']>>,
+    r: { id: string; dealer_org_id: string; amount_paise: number; buyer_premium_paise: number },
+    actorUserId: string,
+    input: { handover_km: number; payment_reference: string; expectedVersion?: number },
+    meta: RequestMeta,
+  ): Promise<void> {
+    const id = a.id;
+    const actor = { userId: actorUserId };
+    {
       const now = new Date();
-      await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id, event: 'complete', actorUserId: actor.userId, expectedVersion: input.version });
+      await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id, event: 'complete', actorUserId: actor.userId, expectedVersion: input.expectedVersion });
       await trx
         .updateTable('auction.auction_results')
         .set({ status: 'completed', completed_at: now, payment_reference: input.payment_reference, version: sql`version + 1` })
@@ -391,8 +416,7 @@ export class AuctionsService {
       await this.tasks.closeOpen(trx, id, ['auction_handover'], actor.userId);
       await this.outbox.add(trx, { aggregateType: 'auction', aggregateId: id, eventType: 'auction.completed', payload: { auction_id: id, result_id: r.id } });
       await this.audit.record(trx, { actorUserId: actor.userId, action: 'auction.completed', entityType: 'auction', entityId: id, after: input, meta });
-    });
-    return this.opsView(actor, id);
+    }
   }
 
   async opsList(actor: Actor, status?: string): Promise<AuctionOpsView[]> {

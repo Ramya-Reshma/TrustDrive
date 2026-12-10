@@ -91,7 +91,7 @@ export class LedgerService {
   }
 
   /** Correction = a new entry with debits and credits swapped. The original is never edited. */
-  async reverse(trx: Trx, entryId: string, postedBy: string, reason: string): Promise<string> {
+  async reverse(trx: Trx, entryId: string, postedBy: string | null, reason: string): Promise<string> {
     const entry = await trx.selectFrom('finance.journal_entries').selectAll().where('id', '=', entryId).executeTakeFirst();
     if (!entry) throw Errors.notFound('Journal entry');
     const already = await trx.selectFrom('finance.journal_entries').select('id').where('reverses_entry_id', '=', entryId).executeTakeFirst();

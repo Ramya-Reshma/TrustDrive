@@ -1,9 +1,11 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Put, Req, Res, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { auctionCommandBody, auctionDecisionBody, completeAuctionBody, createAuctionBody, negotiationCommandBody, negotiationRankBody, placeBidBody, setProxyBody, startCounterBody } from '@trust-drive/contracts';
+import { auctionCommandBody, auctionDecisionBody, claimBody, completeAuctionBody, confirmTopUpBody, createAuctionBody, decideClaimBody, deliverAuctionBody, pdiBody, recordAuctionPaymentBody, scheduleDeliveryBody, negotiationCommandBody, negotiationRankBody, placeBidBody, setProxyBody, startCounterBody } from '@trust-drive/contracts';
 import { z } from 'zod';
 import { AcquisitionModule } from '../acquisition/acquisition.module';
+import { CommerceModule } from '../commerce/commerce.module';
 import { CurrentActor, Meta, RequirePermission, type RequestMeta } from '../common/request-context';
 import { pipeSse } from '../common/sse';
+import { Idempotent } from '../platform/idempotency.interceptor';
 import { zp } from '../common/zod.pipe';
 import type { Request, Response } from 'express';
 import type { Actor } from '../identity/actor';
@@ -13,6 +15,7 @@ import { AuctionEventsService } from './auction-events.service';
 import { BiddingService } from './bidding.service';
 import { AuctionsService } from './auctions.service';
 import { NegotiationService } from './negotiation.service';
+import { PostWinService } from './post-win.service';
 import { DealerAuctionsService } from './dealer-auctions.service';
 import { SellerAuctionsService } from './seller-auctions.service';
 
@@ -154,6 +157,116 @@ export class OpsNegotiationsController {
   }
 }
 
+/** Post-win board and actions for staff: PDI on a dealer's behalf, claims, payments, delivery. */
+@Controller('ops')
+export class OpsPostWinController {
+  constructor(private readonly postWin: PostWinService) {}
+
+  @Get('post-win')
+  async board(@CurrentActor() a: Actor, @Query('status') status?: string, @Query('overdue') overdue?: string) {
+    return { data: await this.postWin.board(a, { status, overdue: overdue === 'true' }) };
+  }
+
+  @Get('post-win/:id')
+  async get(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.postWin.staffView(a, id) };
+  }
+
+  @RequirePermission('auction.postwin.manage')
+  @Post('post-win/:resultId/pdi')
+  @HttpCode(200)
+  async pdi(@CurrentActor() a: Actor, @Param('resultId', ParseUUIDPipe) id: string, @Body(zp(pdiBody)) b: z.infer<typeof pdiBody>, @Meta() m: RequestMeta) {
+    return { data: await this.postWin.pdi(a, id, b.notes, true, m) };
+  }
+
+  @RequirePermission('auction.claim.review')
+  @Post('claims/:id/decide')
+  @HttpCode(200)
+  async decideClaim(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(decideClaimBody)) b: z.infer<typeof decideClaimBody>, @Meta() m: RequestMeta) {
+    return { data: await this.postWin.decideClaim(a, id, b, m) };
+  }
+
+  @RequirePermission('auction.postwin.manage')
+  @Post('post-win/:id/payment')
+  @HttpCode(200)
+  async payment(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(recordAuctionPaymentBody)) b: z.infer<typeof recordAuctionPaymentBody>, @Meta() m: RequestMeta) {
+    return { data: await this.postWin.recordPayment(a, id, b, m) };
+  }
+
+  @RequirePermission('auction.postwin.manage')
+  @Post('post-win/:id/delivery')
+  @HttpCode(200)
+  async schedule(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(scheduleDeliveryBody)) b: z.infer<typeof scheduleDeliveryBody>, @Meta() m: RequestMeta) {
+    return { data: await this.postWin.scheduleDelivery(a, id, b, m) };
+  }
+
+  @RequirePermission('auction.postwin.manage')
+  @Post('post-win/:id/deliver')
+  @HttpCode(200)
+  async deliver(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(deliverAuctionBody)) b: z.infer<typeof deliverAuctionBody>, @Meta() m: RequestMeta) {
+    return { data: await this.postWin.deliver(a, id, b, m) };
+  }
+}
+
+/** The dealer's purchases after the award: confirm, inspect, claim, pay. Keyed by result id. */
+@Controller('dealer/results')
+export class DealerResultsController {
+  constructor(
+    private readonly postWin: PostWinService,
+    private readonly auctions: DealerAuctionsService,
+  ) {}
+
+  @Get()
+  async list(@CurrentActor() a: Actor) {
+    return { data: await this.postWin.dealerList(a) };
+  }
+
+  @Get(':id')
+  async get(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.postWin.dealerView(a, id) };
+  }
+
+  @Post(':id/confirm')
+  @HttpCode(200)
+  async confirm(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Meta() m: RequestMeta) {
+    await this.auctions.confirmByResult(a, id, m);
+    return { data: await this.postWin.dealerView(a, id) };
+  }
+
+  @Post(':id/pdi')
+  @Idempotent()
+  @HttpCode(200)
+  async pdi(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(pdiBody)) b: z.infer<typeof pdiBody>, @Meta() m: RequestMeta) {
+    return { data: await this.postWin.pdi(a, id, b.notes, false, m) };
+  }
+
+  @Post(':id/claims')
+  @Idempotent()
+  async claim(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(claimBody)) b: z.infer<typeof claimBody>, @Meta() m: RequestMeta) {
+    return { data: await this.postWin.raiseClaim(a, id, b, m) };
+  }
+
+  /** Trust Drive stock: pay the price online. */
+  @Post(':id/pay')
+  @HttpCode(200)
+  async pay(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.postWin.startOnlinePayment(a, id) };
+  }
+
+  @Post(':id/pay/confirm')
+  @HttpCode(200)
+  async payConfirm(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(confirmTopUpBody)) b: z.infer<typeof confirmTopUpBody>) {
+    return { data: await this.postWin.confirmOnlinePayment(a, id, b) };
+  }
+
+  /** Development only (simulated gateway). */
+  @Post(':id/pay/simulate')
+  @HttpCode(200)
+  async paySimulate(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.postWin.simulateOnlinePayment(a, id) };
+  }
+}
+
 /** Counter-offers made to this dealer (the price and the time left; never the reserve, never the seller). */
 @Controller('dealer/counter-offers')
 export class DealerCounterOffersController {
@@ -275,9 +388,9 @@ export class SellerAuctionsController {
 }
 
 @Module({
-  imports: [AcquisitionModule, VehicleModule],
-  controllers: [OpsAuctionsController, OpsNegotiationsController, DealerAuctionsController, DealerCounterOffersController, SellerAuctionsController],
-  providers: [AuctionCore, AuctionEventsService, BiddingService, NegotiationService, AuctionsService, DealerAuctionsService, SellerAuctionsService],
+  imports: [AcquisitionModule, CommerceModule, VehicleModule],
+  controllers: [OpsAuctionsController, OpsNegotiationsController, OpsPostWinController, DealerAuctionsController, DealerCounterOffersController, DealerResultsController, SellerAuctionsController],
+  providers: [AuctionCore, AuctionEventsService, BiddingService, NegotiationService, PostWinService, AuctionsService, DealerAuctionsService, SellerAuctionsService],
   exports: [AuctionsService],
 })
 export class AuctionModule {}

@@ -88,6 +88,16 @@ export class InvoicesService {
     return left;
   }
 
+  /** Pays one specific invoice (found by what it was issued for), up to what is still open on it. Returns the amount allocated. */
+  async allocateToSource(trx: Trx, kind: Kind, sourceType: string, sourceId: string, receiptType: 'dealer_receipt' | 'customer_receipt', receiptId: string, amountPaise: number): Promise<number> {
+    const inv = await trx.selectFrom('finance.invoices').select(['id', 'amount_paise', 'paid_paise', 'status']).where('source_type', '=', sourceType).where('source_id', '=', sourceId).where('kind', '=', kind).forUpdate().executeTakeFirst();
+    if (!inv || inv.status !== 'issued') return 0;
+    const take = Math.min(amountPaise, Number(inv.amount_paise) - Number(inv.paid_paise));
+    if (take <= 0) return 0;
+    await this.applyAllocation(trx, inv.id, Number(inv.amount_paise), Number(inv.paid_paise), receiptType, receiptId, take);
+    return take;
+  }
+
   private async applyAllocation(trx: Trx, invoiceId: string, amount: number, paid: number, receiptType: 'dealer_receipt' | 'customer_receipt', receiptId: string, take: number) {
     await trx.insertInto('finance.invoice_allocations').values({ invoice_id: invoiceId, receipt_type: receiptType, receipt_id: receiptId, amount_paise: take }).execute();
     const newPaid = paid + take;

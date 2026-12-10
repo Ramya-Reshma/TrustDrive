@@ -15,6 +15,7 @@ import { AuctionCore } from './auction-core.service';
 import { Observable } from 'rxjs';
 import { AuctionEventsService } from './auction-events.service';
 import { BiddingService } from './bidding.service';
+import { PostWinService } from './post-win.service';
 
 /** Dealer portal: auction list and detail, bids, confirming a win. Never another dealer's identity or amount. */
 @Injectable()
@@ -29,6 +30,7 @@ export class DealerAuctionsService {
     private readonly core: AuctionCore,
     private readonly bidding: BiddingService,
     private readonly events: AuctionEventsService,
+    private readonly postWin: PostWinService,
   ) {}
 
   private async dealerOrg(actor: Actor): Promise<string> {
@@ -144,6 +146,7 @@ export class DealerAuctionsService {
       report: { overall_score: Number(a.overall_score), sections: p.sections ?? [], red_flags: p.red_flags ?? [] },
       award: result
         ? {
+            result_id: result.id,
             amount_paise: Number(result.amount_paise),
             buyer_premium_paise: Number(result.buyer_premium_paise),
             confirm_deadline: result.confirm_deadline.toISOString(),
@@ -198,6 +201,14 @@ export class DealerAuctionsService {
     return this.dealerView(actor, id, org);
   }
 
+  /** Same as confirming by auction id, addressed by the result. */
+  async confirmByResult(actor: Actor, resultId: string, meta: RequestMeta): Promise<void> {
+    const org = await this.dealerOrg(actor);
+    const r = await this.db.selectFrom('auction.auction_results').select('auction_id').where('id', '=', resultId).where('dealer_org_id', '=', org).executeTakeFirst();
+    if (!r) throw Errors.notFound('Award');
+    await this.confirmWin(actor, r.auction_id, meta);
+  }
+
   async confirmWin(actor: Actor, id: string, meta: RequestMeta): Promise<DealerAuctionView> {
     const org = await this.dealerOrg(actor);
     await this.db.transaction().execute(async (trx) => {
@@ -213,6 +224,7 @@ export class DealerAuctionsService {
       if (r.dealer_confirmed_at) return;
       if (r.late) throw new AppError('OFFER_EXPIRED', 410, 'The confirmation window has passed');
       await trx.updateTable('auction.auction_results').set({ dealer_confirmed_at: new Date(), dealer_confirmed_by: actor.userId, version: sql`version + 1` }).where('id', '=', r.id).execute();
+      await this.postWin.onConfirmed(trx, r.id, actor.userId);
       await this.tasks.create(trx, { type: 'auction_handover', entityType: 'auction', entityId: id, title: 'Dealer confirmed: arrange handover and payment proof', dueInMinutes: 48 * 60, priority: 1 });
       await this.audit.record(trx, { actorUserId: actor.userId, action: 'auction.win_confirmed', entityType: 'auction', entityId: id, meta });
     });

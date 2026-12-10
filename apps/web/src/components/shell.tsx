@@ -63,35 +63,76 @@ const sideGroups: { title: string; links: { href: string; label: string; perm: P
   },
 ];
 
+const OPEN_KEY = 'td_nav_open';
+
 function SideNav({ permissions, pathname, onPick }: { permissions: string[]; pathname: string; onPick?: () => void }) {
   const groups = sideGroups
     .map((g) => ({ ...g, links: g.links.filter((l) => (Array.isArray(l.perm) ? l.perm : [l.perm]).some((p) => permissions.includes(p))) }))
     .filter((g) => g.links.length > 0);
+  // Groups fold away behind a triangle. The group holding the current page is always open; the rest remember what you opened.
+  const [open, setOpen] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      setOpen(JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]') as string[]);
+    } catch {
+      /* storage unavailable: start folded */
+    }
+  }, []);
+  function toggle(title: string) {
+    setOpen((cur) => {
+      const next = cur.includes(title) ? cur.filter((t) => t !== title) : [...cur, title];
+      try {
+        localStorage.setItem(OPEN_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }
   if (groups.length === 0) return <p className="px-3 text-sm text-muted">No other areas.</p>;
   return (
-    <div className="space-y-4">
-      {groups.map((g) => (
-        <div key={g.title}>
-          <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-muted">{g.title}</p>
-          <ul className="space-y-0.5">
-            {g.links.map((l) => {
-              const active = pathname.startsWith(l.href);
-              return (
-                <li key={l.href}>
-                  <Link
-                    href={l.href}
-                    onClick={onPick}
-                    aria-current={active ? 'page' : undefined}
-                    className={`block rounded-lg px-3 py-2 text-sm ${active ? 'bg-brand-50 font-semibold text-brand-700' : 'hover:bg-canvas'}`}
-                  >
-                    {l.label}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+    <div className="space-y-1">
+      {groups.map((g) => {
+        const holdsCurrent = g.links.some((l) => pathname.startsWith(l.href));
+        const expanded = holdsCurrent || open.includes(g.title);
+        const panel = `nav-${g.title.replace(/\W+/g, '-').toLowerCase()}`;
+        return (
+          <div key={g.title}>
+            <button
+              type="button"
+              onClick={() => toggle(g.title)}
+              aria-expanded={expanded}
+              aria-controls={panel}
+              disabled={holdsCurrent}
+              className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-left text-sm font-semibold hover:bg-canvas disabled:cursor-default disabled:hover:bg-transparent"
+            >
+              <span>{g.title}</span>
+              <svg aria-hidden="true" viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 text-muted transition-transform ${expanded ? 'rotate-90' : ''}`} fill="currentColor">
+                <path d="M7 4l8 6-8 6z" />
+              </svg>
+            </button>
+            {expanded && (
+              <ul id={panel} className="space-y-0.5 pb-2 pl-2">
+                {g.links.map((l) => {
+                  const active = pathname.startsWith(l.href);
+                  return (
+                    <li key={l.href}>
+                      <Link
+                        href={l.href}
+                        onClick={onPick}
+                        aria-current={active ? 'page' : undefined}
+                        className={`block rounded-lg px-3 py-2 text-sm ${active ? 'bg-brand-50 font-semibold text-brand-700' : 'hover:bg-canvas'}`}
+                      >
+                        {l.label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

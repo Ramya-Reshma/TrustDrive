@@ -184,7 +184,7 @@ export interface DealerAuctionView {
   photos: { url: string; label: string | null }[];
   report: { overall_score: number; sections: { code: string; label: string; score: number }[]; red_flags: string[] } | null;
   /** Present only to the winning dealer. */
-  award: { amount_paise: number; buyer_premium_paise: number; confirm_deadline: string; confirmed: boolean; pickup: string } | null;
+  award: { result_id: string; amount_paise: number; buyer_premium_paise: number; confirm_deadline: string; confirmed: boolean; pickup: string } | null;
   server_time: string;
 }
 
