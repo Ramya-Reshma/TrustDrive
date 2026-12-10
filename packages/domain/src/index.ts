@@ -7,6 +7,8 @@ export * from './inspection';
 export * from './purchase';
 export * from './commerce';
 export * from './auction';
+export * from './auction-live';
+export * from './auction-postwin';
 export * from './assignment';
 export * from './integrity';
 export * from './payouts';
