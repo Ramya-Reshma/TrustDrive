@@ -14,6 +14,7 @@
     "db:seed-staff": "tsx src/scripts/seed-staff.ts",
     "simulate:inspection": "tsx src/scripts/simulate-inspection.ts",
     "seed:demo-stock": "tsx src/scripts/seed-demo-stock.ts",
+    "simulate:auction": "tsx src/scripts/simulate-auction.ts",
     "test": "vitest run"
   },
   "dependencies": {

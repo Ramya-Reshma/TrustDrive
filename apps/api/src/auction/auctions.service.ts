@@ -18,6 +18,7 @@ import { TransitionService } from '../platform/transition.service';
 import { RegistrationService } from '../vehicle/registration.service';
 import { VehicleService } from '../vehicle/vehicle.module';
 import { AuctionCore } from './auction-core.service';
+import { IntegrityService } from './integrity.service';
 import { NegotiationService } from './negotiation.service';
 
 export interface CreateAuctionInput {
@@ -62,6 +63,7 @@ export class AuctionsService {
     private readonly registration: RegistrationService,
     private readonly core: AuctionCore,
     private readonly negotiations: NegotiationService,
+    private readonly integrity: IntegrityService,
   ) {}
 
   // ================================================================ ops
@@ -176,7 +178,10 @@ export class AuctionsService {
       const a = await this.core.lock(trx, id);
       const regBlock = await this.registration.saleBlocker(trx, a.vehicle_id);
       if (regBlock) throw new AppError('REGISTRATION_BLOCKED', 409, regBlock);
-      const dealers = await eligibleDealers(trx, a.scope === 'pan_india' ? null : a.city_id);
+      const eligible = await eligibleDealers(trx, a.scope === 'pan_india' ? null : a.city_id);
+      // Dealers linked to the seller are left out (and flagged); a shared PAN or GSTIN only raises a flag for review.
+      const screen = await this.integrity.screenInvitations(trx, id, eligible.map((d) => d.orgId));
+      const dealers = eligible.filter((d) => screen.allowed.includes(d.orgId));
       if (!dealers.length) throw new AppError('DEALER_NOT_ELIGIBLE', 422, 'No eligible dealers in this city yet');
       await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id, event: 'schedule', actorUserId: actor.userId, expectedVersion: version });
       await trx

@@ -149,7 +149,7 @@ commission_rules(id PK, code, version, route, payer_side buyer|seller, basis per
 ### 3.5 auction
 ```
 auctions(id PK, auction_number U, vehicle_id FK, case_id FK null, inventory_unit_id FK null,
-  route_decision_id FK null, type sealed|live, inspection_report_id FK, start_price_paise,
+  route_decision_id FK null, format live|sealed (v2; run_id, hard_end_at, extension_count, attempt_number, previous_auction_id, increment_ladder, scope), inspection_report_id FK, start_price_paise,
   reserve_price_paise, min_increment_paise, start_at, end_at, decision_deadline, status,
   commission_rule_id FK, version)
   CHECK (num_nonnulls(case_id, inventory_unit_id) = 1) · IX(status, end_at)

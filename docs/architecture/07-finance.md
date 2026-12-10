@@ -139,3 +139,17 @@ Every journal line can be traced to:
 - TCS/TDS applicability on high-value vehicle sales and dealer payments must be confirmed.
 - The posting engine computes tax lines via a versioned `tax_rules` config so CA-confirmed rules can be
   changed without code changes.
+
+
+## Auction v2 postings (ADR 0017)
+
+| Event | Entry |
+|---|---|
+| Dealer deposit top-up (gateway) | Dr 1100 gateway clearing / Cr 2400 dealer deposits (once per top-up) |
+| Deposit refund paid | Dr 2400 / Cr 1110 bank, through the payouts module |
+| Stock sold at auction: payment becomes due | Dr 1310 / Cr 4100, vehicle invoice issued |
+| Dealer pays for stock (online or bank) | Dr 1100 or 1110 / Cr 1310, applied to that invoice |
+| Re-price after a mismatch claim | premium and price recalculated from the snapshotted rule before payment is requested |
+| Default after PDI or at payment | penalty Dr 2400 / Cr 4400; a stock sale already posted is reversed and its invoice cancelled |
+
+Every posting is idempotent per event and balanced. GST lines stay off until decision D2.

@@ -8,6 +8,7 @@ import { dealerExposures, dealerFacts } from '../dealer/eligibility';
 import type { Actor } from '../identity/actor';
 import { AuditService } from '../platform/audit.service';
 import { notifyAuction } from '../platform/auction-notify';
+import { IntegrityService } from './integrity.service';
 import { OutboxService } from '../platform/outbox.service';
 
 /** Every bid endpoint needs an Idempotency-Key; checked once the dealer is known to be allowed to bid at all. */
@@ -30,6 +31,7 @@ export class BiddingService {
     @Inject(DB) private readonly db: Db,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly integrity: IntegrityService,
   ) {}
 
   async placeBid(actor: Actor, orgId: string, auctionId: string, amountPaise: number, idempotencyKey: string | undefined, meta: RequestMeta): Promise<void> {
@@ -44,6 +46,7 @@ export class BiddingService {
       if (!['scheduled', 'live'].includes(a.status) || clock < a.start_at) throw new AppError('AUCTION_NOT_LIVE', 409, 'Bidding has not started');
       if (clock >= a.end_at) throw new AppError('AUCTION_NOT_LIVE', 409, 'Bidding has closed');
       await this.checkDealer(trx, orgId, a.city_id, a.scope);
+      await this.checkLinked(trx, auctionId, orgId);
       // Live bids and auto-bids always carry a key. Sealed bids keep the older optional key (existing clients).
       if (a.format === 'live') requireKey(idempotencyKey);
       await this.checkBuyingPower(trx, orgId, auctionId, amountPaise);
@@ -90,6 +93,7 @@ export class BiddingService {
       const a = await this.lockForBid(trx, auctionId, orgId);
       if (a.format !== 'live') throw Errors.validation('Auto-bid is for live auctions');
       await this.checkDealer(trx, orgId, a.city_id, a.scope);
+      await this.checkLinked(trx, auctionId, orgId);
       requireKey(idempotencyKey);
       const now = new Date(a.now);
       if (!['scheduled', 'live'].includes(a.status) || now < a.start_at || now >= a.end_at) throw new AppError('AUCTION_NOT_LIVE', 409, 'Bidding is not open');
@@ -151,17 +155,45 @@ export class BiddingService {
   ): Promise<void> {
     const ladder = (a.increment_ladder as IncrementBand[] | null) ?? AUCTION_POLICY.incrementLadder;
     const top = await this.topOf(trx, a.id);
-    const proxyRows = await trx.selectFrom('auction.proxy_bids').select(['id', 'seq', 'dealer_org_id', 'set_by_user_id', 'max_paise']).where('auction_id', '=', a.id).where('status', '=', 'active').execute();
-    // Buying limit: an auto-bid never steps above what the dealer can still commit (deposit × multiplier − other exposure).
-    const caps = await this.capsFor(trx, [...new Set(proxyRows.map((p) => p.dealer_org_id))], a.id);
-    const proxies: ProxyIn[] = proxyRows.map((p) => ({ proxyId: p.id, dealerId: p.dealer_org_id, maxPaise: Number(p.max_paise), seq: Number(p.seq), capPaise: caps.get(p.dealer_org_id) }));
-    const result = resolveProxyBids({
-      startPricePaise: Number(a.start_price_paise),
-      current: top ? { dealerId: top.dealer_org_id, amountPaise: Number(top.amount_paise) } : null,
-      proxies,
-      manual: t.manual ? { dealerId: t.manual.orgId, amountPaise: t.manual.amountPaise } : undefined,
-      ladder,
-    });
+    const proxyRows = await trx
+      .selectFrom('auction.proxy_bids')
+      .select(['id', 'seq', 'dealer_org_id', 'set_by_user_id', 'max_paise'])
+      .where('auction_id', '=', a.id)
+      .where('status', '=', 'active')
+      .orderBy('max_paise', 'desc')
+      .orderBy('seq')
+      .execute();
+    const startPrice = Number(a.start_price_paise);
+    const price = t.manual ? t.manual.amountPaise : top ? Number(top.amount_paise) : null;
+    const leaderOrg = t.manual ? t.manual.orgId : (top?.dealer_org_id ?? null);
+    const minNext = minimumNextBid(startPrice, price, ladder);
+
+    // Only the highest few maximums can decide the outcome: take them (and the leader's own), check their buying limits, resolve,
+    // and widen the set only if a left-out maximum could still matter. This keeps a bid cheap with hundreds of auto-bids.
+    const viable = proxyRows.filter((p) => Number(p.max_paise) >= minNext || p.dealer_org_id === leaderOrg);
+    let k = 4;
+    let proxies: ProxyIn[] = [];
+    let result = resolveProxyBids({ startPricePaise: startPrice, current: top ? { dealerId: top.dealer_org_id, amountPaise: Number(top.amount_paise) } : null, proxies: [], manual: t.manual ? { dealerId: t.manual.orgId, amountPaise: t.manual.amountPaise } : undefined, ladder });
+    for (;;) {
+      const subset = viable.slice(0, k);
+      const own = viable.find((p) => p.dealer_org_id === leaderOrg);
+      if (own && !subset.includes(own)) subset.push(own);
+      const caps = await this.capsFor(trx, [...new Set(subset.map((p) => p.dealer_org_id))], a.id);
+      proxies = subset.map((p) => ({ proxyId: p.id, dealerId: p.dealer_org_id, maxPaise: Number(p.max_paise), seq: Number(p.seq), capPaise: caps.get(p.dealer_org_id) }));
+      result = resolveProxyBids({
+        startPricePaise: startPrice,
+        current: top ? { dealerId: top.dealer_org_id, amountPaise: Number(top.amount_paise) } : null,
+        proxies,
+        manual: t.manual ? { dealerId: t.manual.orgId, amountPaise: t.manual.amountPaise } : undefined,
+        ladder,
+      });
+      const left = viable.slice(k)[0];
+      if (!left) break;
+      // The left-out maximums are all ≤ `left`. If the runner-up among those taken already reaches it, nothing left out can matter.
+      const ceilings = [...(price !== null ? [price] : []), ...proxies.map((p) => Math.min(p.maxPaise, p.capPaise ?? Number.MAX_SAFE_INTEGER))].sort((x, y) => y - x);
+      if ((ceilings[1] ?? 0) >= Number(left.max_paise)) break;
+      k *= 2;
+    }
     const userOf = new Map(proxyRows.map((p) => [p.id, p.set_by_user_id]));
     const inserted: { id: string; orgId: string; amountPaise: number; source: 'manual' | 'auto' }[] = [];
     for (const b of result.bids) {
@@ -181,7 +213,9 @@ export class BiddingService {
         .executeTakeFirstOrThrow();
       inserted.push({ id: row.id, orgId: b.dealerId, amountPaise: b.amountPaise, source: b.source });
     }
-    const exhausted = proxyRows.filter((p) => result.exhaustedProxyIds.includes(p.id));
+    const finalPrice = result.leader?.amountPaise ?? price ?? 0;
+    const nextBidAfter = minimumNextBid(startPrice, finalPrice, ladder);
+    const exhausted = proxyRows.filter((p) => result.exhaustedProxyIds.includes(p.id) || (p.dealer_org_id !== (result.leader?.dealerId ?? leaderOrg) && Number(p.max_paise) < nextBidAfter && inserted.length > 0));
     if (exhausted.length) {
       await trx.updateTable('auction.proxy_bids').set({ status: 'exhausted', updated_at: sql<Date>`clock_timestamp()` }).where('id', 'in', exhausted.map((p) => p.id)).execute();
       for (const p of exhausted) {
@@ -247,14 +281,30 @@ export class BiddingService {
 
   /** At bid time the dealer must still be active with a full deposit and no overdue invoices. */
   private async checkDealer(trx: Trx, orgId: string, cityId: string, scope: 'city' | 'pan_india') {
-    const [f] = await dealerFacts(trx, [orgId]);
+    const [f] = await this.factsOnce(trx, orgId);
     const reasons = dealerIneligibility({ ...f!.facts, openAwards: 0 }, scope === 'pan_india' ? null : cityId);
     if (reasons.length) throw new AppError('DEALER_NOT_ELIGIBLE', 403, reasons.join('; '));
   }
 
+  /** The bidder's facts, read once per transaction (the eligibility and buying-power checks share them). */
+  private readonly factCache = new WeakMap<object, Awaited<ReturnType<typeof dealerFacts>>>();
+  private async factsOnce(trx: Trx, orgId: string) {
+    const hit = this.factCache.get(trx);
+    if (hit && hit[0]?.orgId === orgId) return hit;
+    const f = await dealerFacts(trx, [orgId]);
+    this.factCache.set(trx, f);
+    return f;
+  }
+
+  /** A dealer linked to the seller (the seller's own account or phone, or a member of the seller's organisation) cannot bid. */
+  private async checkLinked(trx: Trx, auctionId: string, orgId: string) {
+    const reason = await this.integrity.blockedReason(trx, auctionId, orgId);
+    if (reason) throw new AppError('DEALER_LINKED_TO_SELLER', 403, `You cannot bid on this car: ${reason}.`);
+  }
+
   /** The sum of leading bids and unpaid awards (other auctions) plus this amount must stay within deposit × multiplier. */
   private async checkBuyingPower(trx: Trx, orgId: string, auctionId: string, amountPaise: number) {
-    const [f] = await dealerFacts(trx, [orgId]);
+    const [f] = await this.factsOnce(trx, orgId);
     const exposure = (await dealerExposures(trx, [orgId], auctionId)).get(orgId) ?? 0;
     const power = buyingPowerCheck({ depositHeldPaise: f!.facts.depositHeldPaise, multiplier: f!.multiplier, otherExposurePaise: exposure, amountPaise });
     if (!power.ok) {

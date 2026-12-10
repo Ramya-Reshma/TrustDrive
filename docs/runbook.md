@@ -33,6 +33,9 @@ Copy `deploy/.env.staging.example`. The API **refuses to start** in production w
 | `PAYMENT_PROVIDER=razorpay` + keys | webhook URL: `https://<api>/v1/webhooks/razorpay`, events `payment.captured`, `order.paid` |
 | `NEXT_PUBLIC_MEDIA_ORIGIN` (web build arg) | space-separated origins for images/uploads in the CSP: CDN, API, storage endpoint |
 | `RATE_LIMIT_PER_MINUTE` | per IP per API instance (default 600) |
+| `TRADE_MARKETPLACE_ENABLED` | `false` by default: dealers buy only at auction. Turning it on re-opens Route 4 (ADR 0017) |
+| `DB_POOL_MAX` | connections per API/worker process (default 20). Keep `instances × DB_POOL_MAX` under PostgreSQL's `max_connections` |
+| `CHALLAN_*` | the challan check uses a simulated provider unless `REGISTRATION_LOOKUP_PROVIDER=none` (then it answers "could not be checked"); a real provider arrives with its contract |
 | `LOG_FORMAT` | `json` (default in production) |
 
 ## 3. Deploy
@@ -92,13 +95,33 @@ To restore for real:
 5. Reconcile payments captured after the restore point using the Razorpay dashboard. The reconciliation job does
    this for open orders automatically.
 
+## 5b. Auctions: jobs, live updates and alerts
+
+**Worker jobs** (all idempotent, safe with two workers; queues are created by the migrator):
+
+| Job | When | What |
+|---|---|---|
+| close loop (in-process) | every 5 s | starts auctions at their start time, closes them at `end_at` (re-checked under the row lock: an anti-sniping extension keeps one open), routes to seller / negotiation / no sale. A stopped loop never lets a late bid in: every bid is checked against the database clock |
+| `auctions.tick` | every minute | the same as a safety net, plus seller decision windows, unconfirmed winners (default), negotiation counters (2 h) and deadlines (24 h) |
+| `auctions.postwin` | every minute | missed PDI / payment deadlines default the dealer; one reminder before each; matches open gateway payments |
+| `auctions.alerts` | every minute | wanted-car matches (max 5 a day per person), watched auctions starting in 15 minutes, auctions ending in 2 minutes |
+| `auctions.integrity` | 02:00 IST | flags for ops: dealers who only bid against each other, win-then-default, win-then-claim |
+
+**Live updates (SSE).** `GET /v1/dealer/auctions/stream?ids=`, `/v1/me/auctions/:id/stream`, `/v1/ops/auctions/:id/stream`.
+- Each API instance opens **one** PostgreSQL `LISTEN auction_events` connection when its first subscriber arrives and closes it with the last; a notice is sent inside the bid transaction, so only committed changes are seen. It carries no names or amounts.
+- **Behind a proxy**: the streams send `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`. Do not let the proxy buffer or compress them (nginx: `proxy_buffering off`; Cloudflare: streaming responses are fine; the Next.js rewrite passes them through). Idle timeout must exceed 30 s (a `ping` is sent every 15 s). Browsers reconnect by themselves, and re-fetch the page state on every reconnect; if a stream is down the page polls every 5 s.
+- Count of open streams = subscribers. One extra connection per instance for LISTEN: count it in `max_connections`.
+
+**Trying it without phones:** `pnpm --filter @trust-drive/api run simulate:auction -- --dealers 8 --minutes 4` creates demo dealers, schedules a live auction on a ready stock car and bids at random (keep the worker running; it closes the auction).
+
 ## 6. Capacity notes (from the load test)
 
 - **50 dealers × 3 rising bids at the same moment** (150 concurrent requests on one auction):
   - every in-time bid was accepted exactly once and every late bid refused;
   - p50 ≈ 0.55 s, p95 ≈ 1.2 s on a developer laptop.
-- Bids on **one** auction are serialised by a row lock, about 25 ms each, by design (correctness over throughput).
+- Bids on **one** auction are serialised by a row lock, about 10 ms each, by design (correctness over throughput).
   Different auctions proceed in parallel.
+- **Live auctions** (`load-live.test.ts`, one Node process for client and server on a laptop): 200 dealers (half auto-bid) spread over the final window: p50 11 ms, p95 72 ms; 20 auctions in parallel with 10 bidders each: p95 58 ms. A one-second burst of 200 bids on one auction queues on that row lock (p95 ≈ 1.6 s) and stays correct: nothing lost or doubled, right winner, extensions within limits, no late bid.
 - **Rate limits are in memory, per API instance.** With N instances the effective per-IP limit is N × the setting.
   Move to Redis when that matters (ADR 0008).
 

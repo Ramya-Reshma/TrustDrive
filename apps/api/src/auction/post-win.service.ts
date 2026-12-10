@@ -483,6 +483,7 @@ export class PostWinService implements OnModuleInit {
     const mk = (done: boolean, current: boolean): 'done' | 'current' | 'todo' => (done ? 'done' : current ? 'current' : 'todo');
     return {
       id: p.id,
+      result_id: p.result_id,
       auction_id: p.auction_id,
       auction_number: p.auction_number,
       title: [p.mfg_year, p.make, p.model].filter(Boolean).join(' ') || 'Car',

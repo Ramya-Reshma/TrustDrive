@@ -15,6 +15,7 @@ import { OffersService } from './acquisition/offers.service';
 import { AppModule } from './app.module';
 import { AuctionsService } from './auction/auctions.service';
 import { DealerFeedService } from './auction/dealer-feed.service';
+import { IntegrityService } from './auction/integrity.service';
 import { PostWinService } from './auction/post-win.service';
 import { ListingsService } from './listing/listings.service';
 import { ReservationsService } from './commerce/reservations.service';
@@ -84,6 +85,14 @@ async function main() {
   await boss.work('auctions.alerts', async () => {
     const r = await feed.run();
     if (r.matched || r.starting || r.ending) logger.log(`Auction alerts: ${r.matched} matched, ${r.starting} starting, ${r.ending} ending`);
+  });
+
+  // Nightly 02:00 IST: look for suspicious patterns between dealers (flags for ops; nobody is punished automatically).
+  const integrity = app.get(IntegrityService);
+  await boss.schedule('auctions.integrity', '30 20 * * *');
+  await boss.work('auctions.integrity', async () => {
+    const r = await integrity.scan();
+    if (r.flagged) logger.log(`Auction integrity: ${r.flagged} new flag(s)`);
   });
 
   // Every 5 minutes: owner and trade listings past their end date expire and free the car's sales channel.

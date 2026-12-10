@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Put, Req, Res, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { auctionCommandBody, auctionDecisionBody, addToRunBody, assignKamBody, claimBody, completeAuctionBody, createRunBody, dealerAlertBody, dealerFeedQuery, relaunchBody, confirmTopUpBody, createAuctionBody, decideClaimBody, deliverAuctionBody, pdiBody, recordAuctionPaymentBody, scheduleDeliveryBody, negotiationCommandBody, negotiationRankBody, placeBidBody, setProxyBody, startCounterBody } from '@trust-drive/contracts';
+import { auctionCommandBody, auctionDecisionBody, addToRunBody, assignKamBody, claimBody, completeAuctionBody, reviewFlagBody, createRunBody, dealerAlertBody, dealerFeedQuery, relaunchBody, confirmTopUpBody, createAuctionBody, decideClaimBody, deliverAuctionBody, pdiBody, recordAuctionPaymentBody, scheduleDeliveryBody, negotiationCommandBody, negotiationRankBody, placeBidBody, setProxyBody, startCounterBody } from '@trust-drive/contracts';
 import { z } from 'zod';
 import { AcquisitionModule } from '../acquisition/acquisition.module';
 import { CommerceModule } from '../commerce/commerce.module';
@@ -17,9 +17,14 @@ import { AuctionsService } from './auctions.service';
 import { NotificationCenterModule } from '../notify/center.module';
 import { AuctionNotifications } from './auction-notifications';
 import { DealerFeedService } from './dealer-feed.service';
+import { CHALLAN_PROVIDER, createChallanProvider } from './challan-provider';
+import { IntegrityService } from './integrity.service';
 import { NegotiationService } from './negotiation.service';
+import { OpsInsightService } from './ops-insight.service';
 import { RelaunchService } from './relaunch.service';
 import { RunsService } from './runs.service';
+import { VehicleInfoService } from './vehicle-info.service';
+import { APP_CONFIG, type AppConfig } from '../config/env';
 import { PostWinService } from './post-win.service';
 import { DealerAuctionsService } from './dealer-auctions.service';
 import { SellerAuctionsService } from './seller-auctions.service';
@@ -113,6 +118,65 @@ export class OpsAuctionsController {
   @HttpCode(200)
   async complete(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(completeAuctionBody)) b: z.infer<typeof completeAuctionBody>, @Meta() m: RequestMeta) {
     return { data: await this.auctions.complete(a, id, b, m) };
+  }
+}
+
+/** Back-office helpers: what can be auctioned, guidance, dealers' record and account manager, integrity flags, the report. Declared first so 'guidance' and 'candidates' are never read as an auction id. */
+@Controller('ops')
+export class OpsInsightController {
+  constructor(
+    private readonly insight: OpsInsightService,
+    private readonly integrity: IntegrityService,
+  ) {}
+
+  @RequirePermission('auction.manage')
+  @Get('auctions/candidates')
+  async candidates(@CurrentActor() a: Actor) {
+    return { data: await this.insight.candidates(a) };
+  }
+
+  @RequirePermission('auction.manage')
+  @Get('auctions/guidance')
+  async guidance(@CurrentActor() a: Actor, @Query('case_id') caseId?: string, @Query('inventory_unit_id') unitId?: string) {
+    return { data: await this.insight.guidance(a, { caseId, unitId }) };
+  }
+
+  @Get('dealers/:id/stats')
+  async dealerStats(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.insight.dealerStats(a, id) };
+  }
+
+  @RequirePermission('dealer.manage')
+  @Get('dealer-kams')
+  async kams(@CurrentActor() a: Actor) {
+    return { data: await this.insight.kamOptions(a) };
+  }
+
+  @RequirePermission('dealer.manage')
+  @Put('dealers/:id/kam')
+  async assignKam(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(assignKamBody)) b: z.infer<typeof assignKamBody>, @Meta() m: RequestMeta) {
+    return { data: await this.insight.assignKam(a, id, b.kam_user_id, m) };
+  }
+
+  @RequirePermission('reports.read')
+  @Get('reports/auctions')
+  async report(@CurrentActor() a: Actor, @Query('from') from?: string, @Query('to') to?: string) {
+    const day = (s: string | undefined, fallback: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : fallback);
+    const today = new Date().toISOString().slice(0, 10);
+    return { data: await this.insight.report(a, day(from, today.slice(0, 8) + '01'), day(to, today)) };
+  }
+
+  @RequirePermission('auction.integrity.review')
+  @Get('auction-integrity')
+  async flags(@CurrentActor() a: Actor, @Query('status') status?: string) {
+    return { data: await this.integrity.list(a, status ?? 'open') };
+  }
+
+  @RequirePermission('auction.integrity.review')
+  @Post('auction-integrity/:id/review')
+  @HttpCode(200)
+  async review(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(reviewFlagBody)) b: z.infer<typeof reviewFlagBody>, @Meta() m: RequestMeta) {
+    return { data: await this.integrity.review(a, id, b, m) };
   }
 }
 
@@ -383,6 +447,7 @@ export class DealerAuctionsController {
   constructor(
     private readonly auctions: DealerAuctionsService,
     private readonly feed: DealerFeedService,
+    private readonly info: VehicleInfoService,
   ) {}
 
   @Get()
@@ -427,6 +492,12 @@ export class DealerAuctionsController {
   @Delete(':id/proxy')
   async cancelProxy(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Meta() m: RequestMeta) {
     return { data: await this.auctions.cancelProxy(a, id, m) };
+  }
+
+  /** The car behind the auction: report details, challan check, registration facts, history. */
+  @Get(':id/vehicle')
+  async vehicle(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.info.forDealer(a, id) };
   }
 
   @Post(':id/watch')
@@ -490,8 +561,8 @@ export class SellerAuctionsController {
 
 @Module({
   imports: [AcquisitionModule, CommerceModule, NotificationCenterModule, VehicleModule],
-  controllers: [OpsAuctionsController, OpsRunsController, OpsNegotiationsController, OpsPostWinController, DealerAuctionsController, DealerAlertsController, DealerCounterOffersController, DealerResultsController, SellerAuctionsController],
-  providers: [AuctionCore, AuctionEventsService, AuctionNotifications, BiddingService, DealerFeedService, NegotiationService, PostWinService, RelaunchService, RunsService, AuctionsService, DealerAuctionsService, SellerAuctionsService],
+  controllers: [OpsInsightController, OpsAuctionsController, OpsRunsController, OpsNegotiationsController, OpsPostWinController, DealerAuctionsController, DealerAlertsController, DealerCounterOffersController, DealerResultsController, SellerAuctionsController],
+  providers: [AuctionCore, AuctionEventsService, AuctionNotifications, BiddingService, DealerFeedService, IntegrityService, NegotiationService, OpsInsightService, PostWinService, RelaunchService, RunsService, VehicleInfoService, { provide: CHALLAN_PROVIDER, inject: [APP_CONFIG], useFactory: (cfg: AppConfig) => createChallanProvider(cfg) }, AuctionsService, DealerAuctionsService, SellerAuctionsService],
   exports: [AuctionsService],
 })
 export class AuctionModule {}

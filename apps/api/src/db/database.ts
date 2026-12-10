@@ -19,7 +19,7 @@ export type DbOrTrx = Db | Trx;
 
 export const DB = Symbol('DB');
 
-export function createDb(connectionString: string, max = 10): Db {
+export function createDb(connectionString: string, max = Number(process.env.DB_POOL_MAX ?? 20)): Db {
   const pool = new pg.Pool({ connectionString, max, application_name: 'trust-drive-api' });
   return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
 }

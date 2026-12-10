@@ -302,6 +302,11 @@ the RTO transfer completes only if config allows it [Decision D11].
 
 ## 5. Dealer bidding (auction)
 
+> **Superseded in part by ADR 0017 (auction v2).** Live (open, ascending, anti-sniping) auctions are now the default;
+> sealed bids remain as an option. Below-reserve results go to a negotiation desk, and a won car goes through confirm →
+> pre-delivery inspection → payment → delivery → RTO transfer. Dealers buy only through an auction. §5.1 below describes
+> the original sealed design.
+
 ### 5.1 Format recommendation
 **Sealed-bid with a fixed deadline, with re-bids allowed (a dealer can raise only their own bid),
 no visibility of others' amounts, and optionally the dealer's rank shown ("you are highest / not
@@ -389,6 +394,11 @@ and remits (needs legal/escrow structure). Recommendation: **(a) for launch.**
 - Listing expires after N days. Seller can renew (re-inspection if the report is stale).
 
 ## 7. Route 4: Trade listing (dealer marketplace)
+
+> **Disabled by default (ADR 0017).** `TRADE_MARKETPLACE_ENABLED=false`: Route 4 is never eligible, its endpoints answer
+> 404 and no trade listing can be created. Cars that do not sell at auction are re-auctioned instead. The description
+> below is kept for when the flag is turned on.
+
 
 **Interpretation used here:** the "dealer marketplace" is a **B2B fixed-price catalogue visible
 only to verified dealers** ("buy now"). It's used when a seller prefers a quick fixed price over an
