@@ -289,7 +289,8 @@ export type DealerAuctionEvent =
   | { type: 'extended'; auction_id: string; end_at: string; extension_count: number; server_time: string }
   | { type: 'closed'; auction_id: string; status: string; server_time: string }
   | { type: 'result'; auction_id: string; outcome: 'won' | 'lost' | 'no_sale' | 'pending'; server_time: string }
-  | { type: 'hello'; server_time: string };
+  | { type: 'hello'; server_time: string }
+  | { type: 'ping'; server_time: string };
 
 /** The seller sees price and count, never who. */
 export type SellerAuctionEvent =
@@ -297,7 +298,8 @@ export type SellerAuctionEvent =
   | { type: 'extended'; auction_id: string; end_at: string; server_time: string }
   | { type: 'closed'; auction_id: string; status: string; server_time: string }
   | { type: 'result'; auction_id: string; status: string; server_time: string }
-  | { type: 'hello'; server_time: string };
+  | { type: 'hello'; server_time: string }
+  | { type: 'ping'; server_time: string };
 
 /** Staff see everything: names, auto-bid steps, extensions. */
 export type OpsAuctionEvent =
@@ -305,4 +307,5 @@ export type OpsAuctionEvent =
   | { type: 'extended'; auction_id: string; end_at: string; extension_count: number; server_time: string }
   | { type: 'closed'; auction_id: string; status: string; server_time: string }
   | { type: 'result'; auction_id: string; status: string; server_time: string }
-  | { type: 'hello'; server_time: string };
+  | { type: 'hello'; server_time: string }
+  | { type: 'ping'; server_time: string };

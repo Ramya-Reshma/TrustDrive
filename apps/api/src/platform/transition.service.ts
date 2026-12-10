@@ -3,6 +3,7 @@ import { findTransition, type StateMachine } from '@trust-drive/domain';
 import { sql } from 'kysely';
 import type { Trx } from '../db/database';
 import { Errors } from '../common/errors';
+import { notifyAuction } from './auction-notify';
 
 export interface TransitionRequest<S extends string, E extends string> {
   machine: StateMachine<S, E>;
@@ -67,6 +68,9 @@ export class TransitionService {
         occurred_at: sql<Date>`clock_timestamp()`,
       })
       .execute();
+
+    // Every auction status change reaches live viewers (SSE) once this transaction commits.
+    if (req.machine.name === 'auction') await notifyAuction(trx, req.id, ['status']);
 
     return { from: row.status, to: t.to, version: updated.rows[0]!.version };
   }

@@ -1,12 +1,15 @@
-import { Body, Controller, Delete, Get, Headers, HttpCode, Put, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Put, Req, Res, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { auctionCommandBody, auctionDecisionBody, completeAuctionBody, createAuctionBody, placeBidBody, setProxyBody } from '@trust-drive/contracts';
 import { z } from 'zod';
 import { AcquisitionModule } from '../acquisition/acquisition.module';
 import { CurrentActor, Meta, RequirePermission, type RequestMeta } from '../common/request-context';
+import { pipeSse } from '../common/sse';
 import { zp } from '../common/zod.pipe';
+import type { Request, Response } from 'express';
 import type { Actor } from '../identity/actor';
 import { VehicleModule } from '../vehicle/vehicle.module';
 import { AuctionCore } from './auction-core.service';
+import { AuctionEventsService } from './auction-events.service';
 import { BiddingService } from './bidding.service';
 import { AuctionsService } from './auctions.service';
 import { DealerAuctionsService } from './dealer-auctions.service';
@@ -14,7 +17,10 @@ import { SellerAuctionsService } from './seller-auctions.service';
 
 @Controller('ops/auctions')
 export class OpsAuctionsController {
-  constructor(private readonly auctions: AuctionsService) {}
+  constructor(
+    private readonly auctions: AuctionsService,
+    private readonly events: AuctionEventsService,
+  ) {}
 
   @RequirePermission('auction.manage')
   @Get()
@@ -32,6 +38,14 @@ export class OpsAuctionsController {
   @Get(':id')
   async get(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
     return { data: await this.auctions.opsView(a, id) };
+  }
+
+  /** Staff live monitor: every bid with the dealer's name, auto-bid steps and extensions. */
+  @RequirePermission('auction.manage')
+  @Get(':id/stream')
+  async stream(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request, @Res() res: Response) {
+    await this.auctions.opsView(a, id);
+    pipeSse(req, res, this.events.stream('ops', [id]));
   }
 
   @RequirePermission('auction.manage')
@@ -89,6 +103,12 @@ export class DealerAuctionsController {
     return { data: await this.auctions.dealerList(a) };
   }
 
+  /** Server-Sent Events for the given auctions (?ids=a,b,c). Declared before ':id' so 'stream' is not read as an id. */
+  @Get('stream')
+  async stream(@CurrentActor() a: Actor, @Query('ids') ids: string | undefined, @Req() req: Request, @Res() res: Response) {
+    pipeSse(req, res, await this.auctions.stream(a, ids ?? ''));
+  }
+
   @Get(':id')
   async get(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
     return { data: await this.auctions.dealerView(a, id) };
@@ -144,6 +164,11 @@ export class SellerAuctionsController {
     return { data: await this.auctions.sellerView(a, id) };
   }
 
+  @Get(':id/stream')
+  async stream(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request, @Res() res: Response) {
+    pipeSse(req, res, await this.auctions.stream(a, id));
+  }
+
   @Post(':id/accept-code')
   @HttpCode(200)
   async code(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Meta() m: RequestMeta) {
@@ -166,7 +191,7 @@ export class SellerAuctionsController {
 @Module({
   imports: [AcquisitionModule, VehicleModule],
   controllers: [OpsAuctionsController, DealerAuctionsController, SellerAuctionsController],
-  providers: [AuctionCore, BiddingService, AuctionsService, DealerAuctionsService, SellerAuctionsService],
+  providers: [AuctionCore, AuctionEventsService, BiddingService, AuctionsService, DealerAuctionsService, SellerAuctionsService],
   exports: [AuctionsService],
 })
 export class AuctionModule {}

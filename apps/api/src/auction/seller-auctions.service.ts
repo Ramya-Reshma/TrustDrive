@@ -6,7 +6,9 @@ import type { RequestMeta } from '../common/request-context';
 import { DB, type Db } from '../db/database';
 import type { Actor } from '../identity/actor';
 import { OtpService } from '../identity/otp.service';
+import { Observable } from 'rxjs';
 import { AuctionCore } from './auction-core.service';
+import { AuctionEventsService } from './auction-events.service';
 
 /** Route 2 seller: sees the top bid (never the dealer) and accepts with a step-up OTP. */
 @Injectable()
@@ -15,6 +17,7 @@ export class SellerAuctionsService {
     @Inject(DB) private readonly db: Db,
     private readonly otp: OtpService,
     private readonly core: AuctionCore,
+    private readonly events: AuctionEventsService,
   ) {}
 
   private async sellerAuction(actor: Actor, id: string) {
@@ -59,6 +62,12 @@ export class SellerAuctionsService {
       below_reserve: topAmount !== null && a.reserve_price_paise !== null && topAmount < Number(a.reserve_price_paise),
       result: result ? { amount_paise: Number(result.amount_paise), status: result.status } : null,
     };
+  }
+
+  /** The seller watches their own auction: price and number of bids as they happen, never a dealer. */
+  async stream(actor: Actor, id: string): Promise<Observable<{ data: unknown }>> {
+    await this.sellerAuction(actor, id);
+    return this.events.stream('seller', [id]);
   }
 
   async sellerList(actor: Actor): Promise<SellerAuctionView[]> {

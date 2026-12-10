@@ -12,6 +12,8 @@ import { OpsTaskService } from '../ops/ops.module';
 import { AuditService } from '../platform/audit.service';
 import { VehicleService } from '../vehicle/vehicle.module';
 import { AuctionCore } from './auction-core.service';
+import { Observable } from 'rxjs';
+import { AuctionEventsService } from './auction-events.service';
 import { BiddingService } from './bidding.service';
 
 /** Dealer portal: auction list and detail, bids, confirming a win. Never another dealer's identity or amount. */
@@ -26,6 +28,7 @@ export class DealerAuctionsService {
     private readonly audit: AuditService,
     private readonly core: AuctionCore,
     private readonly bidding: BiddingService,
+    private readonly events: AuctionEventsService,
   ) {}
 
   private async dealerOrg(actor: Actor): Promise<string> {
@@ -170,6 +173,15 @@ export class DealerAuctionsService {
     const org = await this.dealerOrg(actor);
     await this.bidding.placeBid(actor, org, id, amountPaise, idempotencyKey, meta);
     return this.dealerView(actor, id, org);
+  }
+
+  /** Live stream for the auctions this dealer is invited to (at most 50 ids). Never carries another dealer's identity or maximum. */
+  async stream(actor: Actor, idsCsv: string): Promise<Observable<{ data: unknown }>> {
+    const org = await this.dealerOrg(actor);
+    const wanted = [...new Set(idsCsv.split(',').map((x) => x.trim()).filter((x) => /^[0-9a-f-]{36}$/i.test(x)))].slice(0, 50);
+    if (!wanted.length) throw Errors.validation('Give the auction ids to follow');
+    const invited = await this.db.selectFrom('auction.auction_invitations').select('auction_id').where('dealer_org_id', '=', org).where('auction_id', 'in', wanted).execute();
+    return this.events.stream('dealer', invited.map((r) => r.auction_id), { orgId: org });
   }
 
   async setProxy(actor: Actor, id: string, maxPaise: number, idempotencyKey: string | undefined, meta: RequestMeta): Promise<DealerAuctionView> {

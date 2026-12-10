@@ -7,6 +7,7 @@ import { DB, type Db, type Trx } from '../db/database';
 import { dealerExposures, dealerFacts } from '../dealer/eligibility';
 import type { Actor } from '../identity/actor';
 import { AuditService } from '../platform/audit.service';
+import { notifyAuction } from '../platform/auction-notify';
 import { OutboxService } from '../platform/outbox.service';
 
 /** Every bid endpoint needs an Idempotency-Key; checked once the dealer is known to be allowed to bid at all. */
@@ -188,6 +189,7 @@ export class BiddingService {
     const snipe = applyAntiSniping({ now, endAt: a.end_at, hardEndAt: a.hard_end_at ?? a.end_at, extensionCount: a.extension_count, maxExtensions: a.max_extensions, extensionSeconds: a.extension_seconds });
     if (snipe.extended) await trx.updateTable('auction.auctions').set({ end_at: snipe.endAt, extension_count: snipe.extensionCount }).where('id', '=', a.id).execute();
     const leaderChanged = !!top && result.leader !== null && top.dealer_org_id !== result.leader.dealerId;
+    await notifyAuction(trx, a.id, snipe.extended ? ['bid', 'extended'] : ['bid'], inserted.map((x) => x.id));
     await this.outbox.add(trx, {
       aggregateType: 'auction',
       aggregateId: a.id,
