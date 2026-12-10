@@ -104,7 +104,8 @@ export type AuctionEvent =
   | 'cancel'
   | 'below_reserve'
   | 'negotiation_failed'
-  | 'deal_cancelled';
+  | 'deal_cancelled'
+  | 'negotiation_resume';
 export const auctionMachine = defineMachine<AuctionStatus, AuctionEvent>({
   name: 'auction',
   initial: 'draft',
@@ -127,6 +128,8 @@ export const auctionMachine = defineMachine<AuctionStatus, AuctionEvent>({
     // a negotiated price can be awarded (after a second staff approval), or the negotiation fails.
     { from: 'closed', event: 'below_reserve', to: 'negotiation' },
     { from: 'negotiation', event: 'present', to: 'awaiting_seller', permission: 'auction.negotiate' },
+    // The seller declined, did not answer or accepted below the reserve: back to the negotiation desk.
+    { from: 'awaiting_seller', event: 'negotiation_resume', to: 'negotiation' },
     { from: 'negotiation', event: 'award', to: 'awarded' },
     { from: 'negotiation', event: 'negotiation_failed', to: 'no_sale' },
     // A mismatch claim upheld at pre-delivery inspection cancels the deal without penalty.

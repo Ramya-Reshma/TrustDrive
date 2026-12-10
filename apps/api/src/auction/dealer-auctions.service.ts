@@ -104,6 +104,7 @@ export class DealerAuctionsService {
     // The one place that decides what this dealer may see (packages/domain dealerViewOfAuction).
     const state = dealerViewOfAuction(facts, { dealerId: org, myBidPaise: mine.myBidPaise, myMaxPaise: mine.myMaxPaise });
     const myBid = mine.myBidPaise;
+    const counter = await this.db.selectFrom('auction.negotiations').select(['offer_amount_paise', 'offer_deadline']).where('auction_id', '=', id).where('status', '=', 'countered').where('offer_dealer_org_id', '=', org).executeTakeFirst();
     const pickup = a.inventory_unit_id
       ? await this.db
           .selectFrom('inventory.inventory_units as u')
@@ -138,6 +139,7 @@ export class DealerAuctionsService {
       my_status: state.my_status,
       my_max_paise: state.my_max_paise,
       min_next_bid_paise: state.min_next_bid_paise,
+      counter_offer: counter && counter.offer_deadline ? { counter_paise: Number(counter.offer_amount_paise), deadline: counter.offer_deadline.toISOString() } : null,
       photos,
       report: { overall_score: Number(a.overall_score), sections: p.sections ?? [], red_flags: p.red_flags ?? [] },
       award: result

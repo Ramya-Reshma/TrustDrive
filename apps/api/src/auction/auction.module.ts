@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Put, Req, Res, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { auctionCommandBody, auctionDecisionBody, completeAuctionBody, createAuctionBody, placeBidBody, setProxyBody } from '@trust-drive/contracts';
+import { auctionCommandBody, auctionDecisionBody, completeAuctionBody, createAuctionBody, negotiationCommandBody, negotiationRankBody, placeBidBody, setProxyBody, startCounterBody } from '@trust-drive/contracts';
 import { z } from 'zod';
 import { AcquisitionModule } from '../acquisition/acquisition.module';
 import { CurrentActor, Meta, RequirePermission, type RequestMeta } from '../common/request-context';
@@ -12,6 +12,7 @@ import { AuctionCore } from './auction-core.service';
 import { AuctionEventsService } from './auction-events.service';
 import { BiddingService } from './bidding.service';
 import { AuctionsService } from './auctions.service';
+import { NegotiationService } from './negotiation.service';
 import { DealerAuctionsService } from './dealer-auctions.service';
 import { SellerAuctionsService } from './seller-auctions.service';
 
@@ -90,6 +91,91 @@ export class OpsAuctionsController {
   @HttpCode(200)
   async complete(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(completeAuctionBody)) b: z.infer<typeof completeAuctionBody>, @Meta() m: RequestMeta) {
     return { data: await this.auctions.complete(a, id, b, m) };
+  }
+}
+
+/** The negotiation desk: auctions whose top bid is below the seller's target. Keyed by auction id. */
+@Controller('ops/negotiations')
+export class OpsNegotiationsController {
+  constructor(private readonly negotiations: NegotiationService) {}
+
+  @RequirePermission('auction.negotiate')
+  @Get()
+  async list(@CurrentActor() a: Actor, @Query('all') all?: string) {
+    return { data: await this.negotiations.list(a, all !== 'true') };
+  }
+
+  @RequirePermission('auction.negotiate')
+  @Get(':auctionId')
+  async get(@CurrentActor() a: Actor, @Param('auctionId', ParseUUIDPipe) id: string) {
+    return { data: await this.negotiations.view(a, id) };
+  }
+
+  @RequirePermission('auction.negotiate')
+  @Post(':auctionId/counter')
+  @HttpCode(200)
+  async counter(@CurrentActor() a: Actor, @Param('auctionId', ParseUUIDPipe) id: string, @Body(zp(startCounterBody)) b: z.infer<typeof startCounterBody>, @Meta() m: RequestMeta) {
+    return { data: await this.negotiations.counter(a, id, b, m) };
+  }
+
+  @RequirePermission('auction.negotiate')
+  @Post(':auctionId/ask-seller')
+  @HttpCode(200)
+  async askSeller(@CurrentActor() a: Actor, @Param('auctionId', ParseUUIDPipe) id: string, @Body(zp(negotiationRankBody)) b: z.infer<typeof negotiationRankBody>, @Meta() m: RequestMeta) {
+    return { data: await this.negotiations.askSeller(a, id, b, m) };
+  }
+
+  @RequirePermission('auction.negotiate')
+  @Post(':auctionId/propose-accept')
+  @HttpCode(200)
+  async proposeAccept(@CurrentActor() a: Actor, @Param('auctionId', ParseUUIDPipe) id: string, @Body(zp(negotiationRankBody)) b: z.infer<typeof negotiationRankBody>, @Meta() m: RequestMeta) {
+    return { data: await this.negotiations.proposeAccept(a, id, b, m) };
+  }
+
+  @RequirePermission('auction.negotiate')
+  @Post(':auctionId/approve')
+  @HttpCode(200)
+  async approve(@CurrentActor() a: Actor, @Param('auctionId', ParseUUIDPipe) id: string, @Body(zp(negotiationCommandBody)) b: z.infer<typeof negotiationCommandBody>, @Meta() m: RequestMeta) {
+    return { data: await this.negotiations.approve(a, id, b, m) };
+  }
+
+  @RequirePermission('auction.negotiate')
+  @Post(':auctionId/reject-approval')
+  @HttpCode(200)
+  async rejectApproval(@CurrentActor() a: Actor, @Param('auctionId', ParseUUIDPipe) id: string, @Body(zp(negotiationCommandBody)) b: z.infer<typeof negotiationCommandBody>, @Meta() m: RequestMeta) {
+    return { data: await this.negotiations.rejectApproval(a, id, b, m) };
+  }
+
+  @RequirePermission('auction.negotiate')
+  @Post(':auctionId/fail')
+  @HttpCode(200)
+  async fail(@CurrentActor() a: Actor, @Param('auctionId', ParseUUIDPipe) id: string, @Body(zp(negotiationCommandBody)) b: z.infer<typeof negotiationCommandBody>, @Meta() m: RequestMeta) {
+    return { data: await this.negotiations.failByStaff(a, id, b, m) };
+  }
+}
+
+/** Counter-offers made to this dealer (the price and the time left; never the reserve, never the seller). */
+@Controller('dealer/counter-offers')
+export class DealerCounterOffersController {
+  constructor(private readonly negotiations: NegotiationService) {}
+
+  @Get()
+  async list(@CurrentActor() a: Actor) {
+    return { data: await this.negotiations.myCounterOffers(a) };
+  }
+
+  @Post(':auctionId/accept')
+  @HttpCode(200)
+  async accept(@CurrentActor() a: Actor, @Param('auctionId', ParseUUIDPipe) id: string, @Meta() m: RequestMeta) {
+    await this.negotiations.dealerAnswer(a, id, true, m);
+    return { data: { ok: true } };
+  }
+
+  @Post(':auctionId/decline')
+  @HttpCode(200)
+  async decline(@CurrentActor() a: Actor, @Param('auctionId', ParseUUIDPipe) id: string, @Meta() m: RequestMeta) {
+    await this.negotiations.dealerAnswer(a, id, false, m);
+    return { data: { ok: true } };
   }
 }
 
@@ -190,8 +276,8 @@ export class SellerAuctionsController {
 
 @Module({
   imports: [AcquisitionModule, VehicleModule],
-  controllers: [OpsAuctionsController, DealerAuctionsController, SellerAuctionsController],
-  providers: [AuctionCore, AuctionEventsService, BiddingService, AuctionsService, DealerAuctionsService, SellerAuctionsService],
+  controllers: [OpsAuctionsController, OpsNegotiationsController, DealerAuctionsController, DealerCounterOffersController, SellerAuctionsController],
+  providers: [AuctionCore, AuctionEventsService, BiddingService, NegotiationService, AuctionsService, DealerAuctionsService, SellerAuctionsService],
   exports: [AuctionsService],
 })
 export class AuctionModule {}

@@ -94,6 +94,7 @@ export const dealerFeedQuery = z
 
 // ---------------------------------------------------------------- negotiation (staff)
 export const startCounterBody = z.object({ version, rank: z.number().int().min(1).max(3), amount_paise: paise, note: z.string().trim().max(300).optional() }).strict();
+export const negotiationRankBody = z.object({ version, rank: z.number().int().min(1).max(3), note: z.string().trim().max(300).optional() }).strict();
 export const negotiationCommandBody = z.object({ version, note: z.string().trim().max(300).optional() }).strict();
 export const dealerCounterDecisionBody = z.object({}).strict();
 

@@ -39,8 +39,13 @@ export class BiddingService {
         const replay = await trx.selectFrom('auction.bids').select('id').where('auction_id', '=', auctionId).where('dealer_org_id', '=', orgId).where('idempotency_key', '=', idempotencyKey).executeTakeFirst();
         if (replay) return;
       }
+      // Lateness is decided first, by the database clock, whatever else is wrong with the bid.
+      const clock = new Date(a.now);
+      if (!['scheduled', 'live'].includes(a.status) || clock < a.start_at) throw new AppError('AUCTION_NOT_LIVE', 409, 'Bidding has not started');
+      if (clock >= a.end_at) throw new AppError('AUCTION_NOT_LIVE', 409, 'Bidding has closed');
       await this.checkDealer(trx, orgId, a.city_id, a.scope);
-      requireKey(idempotencyKey);
+      // Live bids and auto-bids always carry a key. Sealed bids keep the older optional key (existing clients).
+      if (a.format === 'live') requireKey(idempotencyKey);
       await this.checkBuyingPower(trx, orgId, auctionId, amountPaise);
       await this.checkRate(trx, orgId);
 

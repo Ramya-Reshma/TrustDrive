@@ -179,6 +179,8 @@ export interface DealerAuctionView {
   /** This dealer's private auto-bid maximum (live), visible only to them. */
   my_max_paise: number | null;
   min_next_bid_paise: number;
+  /** A price TrustDrive asks this dealer to confirm (never the reserve, never the seller). */
+  counter_offer: { counter_paise: number; deadline: string } | null;
   photos: { url: string; label: string | null }[];
   report: { overall_score: number; sections: { code: string; label: string; score: number }[]; red_flags: string[] } | null;
   /** Present only to the winning dealer. */
@@ -204,5 +206,8 @@ export interface SellerAuctionView {
   top_bid_paise: number | null;
   server_time: string;
   below_reserve: boolean;
+  /** True while TrustDrive negotiates a better price with the bidders. */
+  negotiating: boolean;
+  message: string | null;
   result: { amount_paise: number; status: string } | null;
 }

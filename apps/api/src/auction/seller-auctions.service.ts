@@ -9,6 +9,7 @@ import { OtpService } from '../identity/otp.service';
 import { Observable } from 'rxjs';
 import { AuctionCore } from './auction-core.service';
 import { AuctionEventsService } from './auction-events.service';
+import { NegotiationService } from './negotiation.service';
 
 /** Route 2 seller: sees the top bid (never the dealer) and accepts with a step-up OTP. */
 @Injectable()
@@ -18,6 +19,7 @@ export class SellerAuctionsService {
     private readonly otp: OtpService,
     private readonly core: AuctionCore,
     private readonly events: AuctionEventsService,
+    private readonly negotiations: NegotiationService,
   ) {}
 
   private async sellerAuction(actor: Actor, id: string) {
@@ -57,6 +59,8 @@ export class SellerAuctionsService {
       decision_deadline: a.decision_deadline.toISOString(),
       bids_received: live || closedForBids ? Number(count.n) : 0,
       bid_count: live ? Number(bidCount.n) : null,
+      negotiating: a.status === 'negotiation',
+      message: a.status === 'negotiation' ? 'We are negotiating a better price for you.' : null,
       top_bid_paise: result ? Number(result.amount_paise) : topAmount,
       server_time: new Date(now.rows[0]!.t).toISOString(),
       below_reserve: topAmount !== null && a.reserve_price_paise !== null && topAmount < Number(a.reserve_price_paise),
@@ -97,11 +101,15 @@ export class SellerAuctionsService {
     const error = await this.db.transaction().execute(async (trx) => {
       const a = await this.core.lock(trx, id);
       const [{ late }] = (await sql<{ late: boolean }>`select ${a.decision_deadline}::timestamptz <= now() as late`.execute(trx)).rows as [{ late: boolean }];
+      const asked = a.status === 'awaiting_seller' ? await this.negotiations.askedOf(trx, id) : null;
       if (a.status === 'awaiting_seller' && late) {
-        await this.core.endWithoutSale(trx, a, 'decision_expired', null, 'Seller decision window passed');
+        if (asked) await this.negotiations.sellerDeclined(trx, a, asked, null, 'seller_no_answer');
+        else await this.core.endWithoutSale(trx, a, 'decision_expired', null, 'Seller decision window passed');
         return new AppError('OFFER_EXPIRED', 410, 'The decision window has passed. Our team will contact you.');
       }
-      await this.core.decide(trx, a, true, actor.userId, meta);
+      // A price negotiated below the target still needs a second staff member before it becomes a sale.
+      if (asked) await this.negotiations.sellerAccepted(trx, a, asked, actor.userId);
+      else await this.core.decide(trx, a, true, actor.userId, meta);
       return null;
     });
     if (error) throw error;
@@ -112,7 +120,9 @@ export class SellerAuctionsService {
     await this.sellerAuction(actor, id);
     await this.db.transaction().execute(async (trx) => {
       const a = await this.core.lock(trx, id);
-      await this.core.decide(trx, a, false, actor.userId, meta);
+      const asked = a.status === 'awaiting_seller' ? await this.negotiations.askedOf(trx, id) : null;
+      if (asked) await this.negotiations.sellerDeclined(trx, a, asked, actor.userId, 'seller_declined');
+      else await this.core.decide(trx, a, false, actor.userId, meta);
     });
     return this.sellerView(actor, id);
   }}

@@ -63,6 +63,15 @@ export class AuctionCore {
     }
     const top = await this.topBid(trx, a.id);
     if (!top) throw Errors.invalidTransition(a.status, 'award');
+    await this.awardBid(trx, a, { bidId: top.id, dealerOrgId: top.dealer_org_id, amountPaise: Number(top.amount_paise) }, decidedBy, meta, false);
+  }
+
+  /**
+   * Awards a bid to its dealer at `amountPaise` (the bid itself, or a negotiated price). The premium is calculated now
+   * from the auction's snapshotted rule. Allowed from awaiting_seller or negotiation.
+   */
+  async awardBid(trx: Trx, a: AuctionRow, win: { bidId: string; dealerOrgId: string; amountPaise: number }, decidedBy: string, meta: RequestMeta, viaNegotiation: boolean) {
+    if (a.status !== 'awaiting_seller' && a.status !== 'negotiation') throw Errors.invalidTransition(a.status, 'award');
     const rule = await trx.selectFrom('finance.commission_rules').selectAll().where('id', '=', a.commission_rule_id).executeTakeFirstOrThrow();
     const commissionRule: CommissionRule = {
       id: rule.id,
@@ -76,14 +85,15 @@ export class AuctionCore {
       max_paise: rule.max_paise === null ? null : Number(rule.max_paise),
       gst_rate_bps: rule.gst_rate_bps,
     };
-    const amount = Number(top.amount_paise);
+    const amount = win.amountPaise;
     const premium = commissionFor(commissionRule, amount);
     const result = await trx
       .insertInto('auction.auction_results')
       .values({
         auction_id: a.id,
-        winning_bid_id: top.id,
-        dealer_org_id: top.dealer_org_id,
+        winning_bid_id: win.bidId,
+        dealer_org_id: win.dealerOrgId,
+        via_negotiation: viaNegotiation,
         amount_paise: amount,
         below_reserve: a.reserve_price_paise !== null && amount < Number(a.reserve_price_paise),
         seller_decided_by: decidedBy,
@@ -93,9 +103,9 @@ export class AuctionCore {
       })
       .returning('id')
       .executeTakeFirstOrThrow();
-    await trx.updateTable('auction.bids').set({ status: 'won' }).where('id', '=', top.id).execute();
+    await trx.updateTable('auction.bids').set({ status: 'won' }).where('id', '=', win.bidId).execute();
     await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id: a.id, event: 'award', actorUserId: decidedBy, metadata: { result_id: result.id } });
-    await this.outbox.add(trx, { aggregateType: 'auction', aggregateId: a.id, eventType: 'auction.awarded', payload: { auction_id: a.id, result_id: result.id, dealer_org_id: top.dealer_org_id } });
+    await this.outbox.add(trx, { aggregateType: 'auction', aggregateId: a.id, eventType: 'auction.awarded', payload: { auction_id: a.id, result_id: result.id, dealer_org_id: win.dealerOrgId } });
     await this.audit.record(trx, { actorUserId: decidedBy, action: 'auction.awarded', entityType: 'auction', entityId: a.id, after: { amount_paise: amount, buyer_premium_paise: premium }, meta });
   }
 

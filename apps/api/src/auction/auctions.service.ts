@@ -18,6 +18,7 @@ import { TransitionService } from '../platform/transition.service';
 import { RegistrationService } from '../vehicle/registration.service';
 import { VehicleService } from '../vehicle/vehicle.module';
 import { AuctionCore } from './auction-core.service';
+import { NegotiationService } from './negotiation.service';
 
 export interface CreateAuctionInput {
   case_id?: string;
@@ -58,6 +59,7 @@ export class AuctionsService {
     private readonly invoices: InvoicesService,
     private readonly registration: RegistrationService,
     private readonly core: AuctionCore,
+    private readonly negotiations: NegotiationService,
   ) {}
 
   // ================================================================ ops
@@ -492,7 +494,12 @@ export class AuctionsService {
         if (!over) return; // extended by a late-moment bid
         await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id: a.id, event: 'close', actorUserId: null, set: { closed_at: sql`clock_timestamp()` } });
         await trx.updateTable('auction.proxy_bids').set({ status: 'closed', updated_at: sql<Date>`clock_timestamp()` }).where('auction_id', '=', a.id).where('status', '=', 'active').execute();
-        if (await this.core.topBid(trx, a.id)) {
+        const topBid = await this.core.topBid(trx, a.id);
+        if (topBid && a.reserve_price_paise !== null && Number(topBid.amount_paise) < Number(a.reserve_price_paise)) {
+          // Below the seller's target: negotiate instead of going straight to the seller (ADR 0017).
+          await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id: a.id, event: 'below_reserve', actorUserId: null });
+          await this.negotiations.start(trx, a, Number(topBid.amount_paise));
+        } else if (topBid) {
           await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id: a.id, event: 'present', actorUserId: null });
           if (a.case_id) {
             await this.outbox.add(trx, { aggregateType: 'auction', aggregateId: a.id, eventType: 'auction.seller_decision_needed', payload: { auction_id: a.id, case_id: a.case_id } });
@@ -521,10 +528,17 @@ export class AuctionsService {
       await this.db.transaction().execute(async (trx) => {
         const a = await this.core.lock(trx, r.id);
         if (a.status !== 'awaiting_seller') return;
-        await this.core.endWithoutSale(trx, a, 'decision_expired', null, 'Seller decision window passed');
+        const asked = await this.negotiations.askedOf(trx, a.id);
+        if (asked) {
+          // The seller did not answer a negotiated offer: back to the desk, not the end of the car's auction.
+          await this.negotiations.sellerDeclined(trx, a, asked, null, 'seller_no_answer');
+        } else {
+          await this.core.endWithoutSale(trx, a, 'decision_expired', null, 'Seller decision window passed');
+        }
         out.expired++;
       });
     }
+    await this.negotiations.sweep();
     const unconfirmed = await this.db
       .selectFrom('auction.auction_results')
       .select('auction_id')

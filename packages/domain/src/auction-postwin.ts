@@ -13,6 +13,7 @@ export type NegotiationEvent =
   | 'dealer_decline'
   | 'counter_expired'
   | 'ask_seller'
+  | 'propose_accept'
   | 'seller_accept'
   | 'seller_decline'
   | 'approve'
@@ -31,6 +32,8 @@ export const negotiationMachine = defineMachine<NegotiationStatus, NegotiationEv
     { from: 'countered', event: 'counter_expired', to: 'open' },
     // Ops ask the seller to accept a dealer's standing offer (the top bid or an accepted counter).
     { from: 'open', event: 'ask_seller', to: 'seller_asked', permission: 'auction.negotiate' },
+    // Trust Drive's own stock: staff accept a bid below the reserve on the company's behalf (a second person approves).
+    { from: 'open', event: 'propose_accept', to: 'pending_approval', permission: 'auction.negotiate' },
     { from: 'seller_asked', event: 'seller_accept', to: 'pending_approval' },
     { from: 'seller_asked', event: 'seller_decline', to: 'open' },
     // Accepting below the reserve needs a second staff member (four-eyes) unless SINGLE_OPERATOR_MODE.
