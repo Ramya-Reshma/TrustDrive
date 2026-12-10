@@ -1,6 +1,6 @@
 'use client';
 
-import type { DealerAuctionView, DealerView, InvoiceView, TradeListingView } from '@trust-drive/contracts';
+import type { DealerAuctionView, DealerView, InvoiceView, PostWinView, TradeListingView, WalletView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -28,6 +28,9 @@ export default function DealerHome() {
   const [dealer, setDealer] = useState<DealerView | null | undefined>(undefined);
   const [auctions, setAuctions] = useState<DealerAuctionView[] | null>(null);
   const [trade, setTrade] = useState<TradeListingView[]>([]);
+  const [wallet, setWallet] = useState<WalletView | null>(null);
+  const [upcoming, setUpcoming] = useState(0);
+  const [purchases, setPurchases] = useState<PostWinView[]>([]);
   const features = useFeatures();
   const [now, setNow] = useState(Date.now());
 
@@ -35,7 +38,10 @@ export default function DealerHome() {
     const d = (await api<{ data: DealerView | null }>('/me/dealer')).data;
     setDealer(d);
     if (d?.status === 'active') {
-      setAuctions((await api<{ data: DealerAuctionView[] }>('/dealer/auctions')).data);
+      setAuctions((await api<{ data: DealerAuctionView[] }>('/dealer/auctions?tab=live')).data);
+      void api<{ data: DealerAuctionView[] }>('/dealer/auctions?tab=upcoming').then((r) => setUpcoming(r.data.length)).catch(() => undefined);
+      void api<{ data: WalletView }>('/dealer/wallet').then((r) => setWallet(r.data)).catch(() => undefined);
+      void api<{ data: PostWinView[] }>('/dealer/results').then((r) => setPurchases(r.data.filter((p) => !['completed', 'defaulted', 'cancelled'].includes(p.status)))).catch(() => undefined);
       if (features.trade_marketplace) setTrade((await api<{ data: TradeListingView[] }>('/dealer/trade')).data);
     }
   }, [features.trade_marketplace]);
@@ -77,6 +83,74 @@ export default function DealerHome() {
           <p className="font-semibold">{dealer.strikes}</p>
         </div>
       </Card>
+      {dealer.status === 'active' && wallet && (
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">Buying power</h2>
+            <Link href="/dealer/wallet" className="text-sm font-semibold text-brand-600">
+              Wallet →
+            </Link>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span>{formatINR(wallet.exposure_paise)} in use</span>
+            <span className="font-semibold">{formatINR(wallet.available_paise)} available of {formatINR(wallet.buying_limit_paise)}</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-canvas" role="progressbar" aria-label="Buying limit used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={wallet.buying_limit_paise ? Math.min(100, Math.round((wallet.exposure_paise / wallet.buying_limit_paise) * 100)) : 0}>
+            <div className="h-full bg-brand-500" style={{ width: `${wallet.buying_limit_paise ? Math.min(100, Math.round((wallet.exposure_paise / wallet.buying_limit_paise) * 100)) : 0}%` }} />
+          </div>
+          {wallet.kam && (
+            <p className="text-sm">
+              Your account manager: <span className="font-semibold">{wallet.kam.name ?? 'Trust Drive'}</span>
+              {wallet.kam.phone && (
+                <>
+                  {' · '}
+                  <a href={`tel:${wallet.kam.phone}`} className="text-brand-600">
+                    {wallet.kam.phone}
+                  </a>
+                </>
+              )}
+            </p>
+          )}
+        </Card>
+      )}
+      {dealer.status === 'active' && (
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <Link href="/dealer/auctions?tab=live" className="rounded-2xl border border-line bg-surface p-3">
+            <p className="text-2xl font-bold">{auctions?.length ?? '–'}</p>
+            <p className="text-xs text-muted">Live now</p>
+          </Link>
+          <Link href="/dealer/auctions" className="rounded-2xl border border-line bg-surface p-3">
+            <p className="text-2xl font-bold">{upcoming}</p>
+            <p className="text-xs text-muted">Upcoming</p>
+          </Link>
+          <Link href="/dealer/alerts" className="rounded-2xl border border-line bg-surface p-3">
+            <p className="text-2xl font-bold">🔔</p>
+            <p className="text-xs text-muted">Wanted-car alerts</p>
+          </Link>
+        </div>
+      )}
+      {purchases.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold">Cars to complete</h2>
+          <ul className="space-y-2">
+            {purchases.map((p) => (
+              <li key={p.id}>
+                <Link href={`/dealer/won/${p.result_id}`}>
+                  <Card className="flex items-center justify-between gap-2 hover:border-brand-500">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">{p.title}</p>
+                      <p className="text-xs text-muted">
+                        {formatINR(p.price_paise)} · next: {p.status === 'awarded' ? 'confirm' : p.status === 'pdi_scheduled' || p.status === 'mismatch_claimed' ? 'inspect the car' : p.status === 'payment_pending' ? 'pay' : 'delivery'}
+                      </p>
+                    </div>
+                    <StatusBadge status={p.status} />
+                  </Card>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {dealer.status === 'active' && dealer.eligible_reasons.some((r) => r.startsWith('Overdue')) && (
         <Alert>An invoice is overdue, so bidding and buying are paused. Pay it by bank transfer quoting the invoice number; access returns as soon as finance records it.</Alert>
       )}

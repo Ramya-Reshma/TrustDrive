@@ -185,6 +185,8 @@ export const deliverAuctionBody = z
 
 export interface PostWinView {
   id: string;
+  /** The award this purchase belongs to: dealer endpoints are addressed by it. */
+  result_id: string;
   auction_id: string;
   auction_number: string;
   title: string;
@@ -310,3 +312,89 @@ export type OpsAuctionEvent =
   | { type: 'result'; auction_id: string; status: string; server_time: string }
   | { type: 'hello'; server_time: string }
   | { type: 'ping'; server_time: string };
+
+// ---------------------------------------------------------------- dealer: the car behind the auction
+/** What a dealer may know about the car beyond the auction itself. No owner names, no other dealer, no prices of rivals. */
+export interface DealerVehicleInfoView {
+  report: {
+    overall_score: number;
+    odometer_km: number | null;
+    sections: { code: string; label: string; score: number }[];
+    red_flags: string[];
+    damages: { panel: string; type: string; severity: string }[];
+    tyres: { position: string; tread_mm: number | null }[];
+    generated_at: string;
+  } | null;
+  /** From the transport department's challan records (a simulated provider in development). */
+  challan: { provider: string; status: 'clear' | 'pending' | 'unavailable'; count: number; total_paise: number; checked_at: string } | null;
+  /** From the latest registration check, if one was made. Owner names are never included. */
+  registration: {
+    owner_serial: number | null;
+    insurance_valid_until: string | null;
+    puc_valid_until: string | null;
+    fitness_valid_until: string | null;
+    status: string | null;
+    hypothecated: boolean;
+    noc_needed: boolean;
+    checked_at: string;
+  } | null;
+  /** Service records are not captured by TrustDrive yet. */
+  service_history: { known: false; note: string };
+  /** The vehicle timeline: inspections, odometer readings, earlier auction attempts, ownership changes. */
+  history: { at: string; kind: 'inspection' | 'odometer' | 'auction' | 'ownership' | 'registration'; title: string; detail: string | null }[];
+}
+
+// ---------------------------------------------------------------- back office
+/** A car that can be put to auction now: ready stock, or a seller's case on the dealer-auction route. */
+export interface AuctionCandidateView {
+  kind: 'stock' | 'case';
+  id: string;
+  title: string;
+  registration: string | null;
+  city: string;
+}
+/** Guidance when scheduling: the valuation, how similar cars did, and who will be invited (with the reason for each exclusion). */
+export interface AuctionGuidanceView {
+  title: string;
+  city: string;
+  valuation: { retail_estimate_paise: number | null; recommended_start_paise: number | null } | null;
+  similar: { title: string; auction_number: string; start_price_paise: number; top_bid_paise: number | null; reserve_met: boolean | null; outcome: string; at: string }[];
+  dealers: { id: string; name: string; eligible: boolean; reasons: string[] }[];
+}
+export interface DealerStatsView {
+  organisation_id: string;
+  deposit_held_paise: number;
+  buying_limit_paise: number;
+  multiplier: number;
+  strikes: number;
+  auctions_bid: number;
+  auctions_won: number;
+  win_rate_pct: number | null;
+  /** Average of (their winning bid ÷ the final price), a sense of how aggressively they bid. */
+  avg_bid_vs_result_pct: number | null;
+  avg_hours_to_payment: number | null;
+  claims: number;
+  open_flags: number;
+  kam: { id: string; name: string | null; phone: string | null } | null;
+}
+export interface KamOption {
+  id: string;
+  name: string | null;
+  phone: string;
+}
+export interface AuctionReportView {
+  from: string;
+  to: string;
+  scheduled: number;
+  sold: number;
+  conversion_pct: number | null;
+  avg_bids_per_car: number | null;
+  avg_dealers_per_auction: number | null;
+  /** Average of (sale price ÷ reserve) over sales with a reserve. */
+  price_vs_reserve_pct: number | null;
+  re_auction_rate_pct: number | null;
+  negotiation_started: number;
+  negotiation_success_pct: number | null;
+  avg_hours_to_payment: number | null;
+  top_dealers: { dealer: string; wins: number; volume_paise: number }[];
+}

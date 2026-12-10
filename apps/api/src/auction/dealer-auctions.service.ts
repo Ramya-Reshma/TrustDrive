@@ -16,6 +16,7 @@ import { Observable } from 'rxjs';
 import { AuctionEventsService } from './auction-events.service';
 import { BiddingService } from './bidding.service';
 import { PostWinService } from './post-win.service';
+import { DealerFeedService, type FeedQuery } from './dealer-feed.service';
 
 /** Dealer portal: auction list and detail, bids, confirming a win. Never another dealer's identity or amount. */
 @Injectable()
@@ -31,6 +32,7 @@ export class DealerAuctionsService {
     private readonly bidding: BiddingService,
     private readonly events: AuctionEventsService,
     private readonly postWin: PostWinService,
+    private readonly feed: DealerFeedService,
   ) {}
 
   private async dealerOrg(actor: Actor): Promise<string> {
@@ -39,26 +41,16 @@ export class DealerAuctionsService {
     return m.organisation_id;
   }
 
-  async dealerList(actor: Actor): Promise<DealerAuctionView[]> {
-    const org = await this.dealerOrg(actor);
-    const rows = await this.db
-      .selectFrom('auction.auctions as a')
-      .innerJoin('auction.auction_invitations as i', (j) => j.onRef('i.auction_id', '=', 'a.id').on('i.dealer_org_id', '=', org))
-      .select('a.id')
-      .where((eb) =>
-        eb.or([
-          eb('a.status', 'in', ['scheduled', 'live', 'closed', 'awaiting_seller', 'negotiation']),
-          eb.exists(eb.selectFrom('auction.auction_results as r').select('r.id').whereRef('r.auction_id', '=', 'a.id').where('r.dealer_org_id', '=', org)),
-        ]),
-      )
-      .orderBy('a.end_at')
-      .limit(100)
-      .execute();
-    return Promise.all(rows.map((r) => this.dealerView(actor, r.id, org)));
+  /** The dealer's feed: tabs, filters and sorts. Cards carry one photo; the full gallery is on the car's own page. */
+  async dealerList(actor: Actor, query?: FeedQuery): Promise<DealerAuctionView[]> {
+    const { orgId, ids } = await this.feed.feedIds(actor, query ?? { tab: 'live', sort: 'ending_soonest' });
+    const watching = new Set(await this.feed.watching(actor));
+    const views = await Promise.all(ids.map((id) => this.dealerView(actor, id, orgId, { photoLimit: 1 })));
+    return views.map((v) => ({ ...v, watching: watching.has(v.id) }));
   }
 
   /** Only this dealer's own bid and whether it is currently the highest: never other dealers' amounts or names. */
-  async dealerView(actor: Actor, id: string, orgId?: string): Promise<DealerAuctionView> {
+  async dealerView(actor: Actor, id: string, orgId?: string, opts: { photoLimit?: number } = {}): Promise<DealerAuctionView> {
     const org = orgId ?? (await this.dealerOrg(actor));
     const a = await this.db
       .selectFrom('auction.auctions as a')
@@ -101,7 +93,7 @@ export class DealerAuctionsService {
       this.core.mine(this.db, id, org),
       this.db.selectFrom('auction.auction_results').selectAll().where('auction_id', '=', id).where('dealer_org_id', '=', org).where('status', '<>', 'defaulted').executeTakeFirst(),
       this.vehicles.latestKm(this.db, a.vehicle_id),
-      this.dealerPhotos(a.inspection_id),
+      this.dealerPhotos(a.inspection_id, opts.photoLimit),
     ]);
     // The one place that decides what this dealer may see (packages/domain dealerViewOfAuction).
     const state = dealerViewOfAuction(facts, { dealerId: org, myBidPaise: mine.myBidPaise, myMaxPaise: mine.myMaxPaise });
@@ -159,7 +151,7 @@ export class DealerAuctionsService {
   }
 
   /** Inspection photos via short-lived signed URLs (documents, plates and keys excluded). */
-  private async dealerPhotos(inspectionId: string) {
+  private async dealerPhotos(inspectionId: string, limit = 30) {
     const rows = await this.db
       .selectFrom('inspection.inspection_media as im')
       .innerJoin('media.media_objects as m', 'm.id', 'im.media_id')
@@ -168,10 +160,10 @@ export class DealerAuctionsService {
       .where('m.status', 'in', ['uploaded', 'processed'])
       .where('m.mime', 'like', 'image/%')
       .orderBy('im.captured_at')
-      .limit(30)
+      .limit(Math.max(limit, 1) * 3)
       .execute();
     const visible = rows.filter((r) => !r.shot_code || !NON_PUBLIC_SHOTS.includes(r.shot_code));
-    return Promise.all(visible.map(async (r) => ({ url: await this.storage.presignDownload(r.bucket, r.object_key, 15 * 60), label: (r.shot_code ?? r.item_code ?? 'photo').replace(/_/g, ' ') })));
+    return Promise.all(visible.slice(0, limit).map(async (r) => ({ url: await this.storage.presignDownload(r.bucket, r.object_key, 15 * 60), label: (r.shot_code ?? r.item_code ?? 'photo').replace(/_/g, ' ') })));
   }
 
   async placeBid(actor: Actor, id: string, amountPaise: number, idempotencyKey: string | undefined, meta: RequestMeta): Promise<DealerAuctionView> {

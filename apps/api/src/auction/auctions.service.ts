@@ -69,7 +69,7 @@ export class AuctionsService {
     actor: Actor,
     input: CreateAuctionInput,
     meta: RequestMeta,
-    extra: { runId?: string; previousAuctionId?: string; attemptNumber?: number } = {},
+    extra: { runId?: string; previousAuctionId?: string; attemptNumber?: number; endOffsetSeconds?: number } = {},
   ): Promise<AuctionOpsView> {
     this.authz.require(actor, 'auction.manage');
     const id = await this.db.transaction().execute((trx) => this.createIn(trx, actor, input, meta, extra));
@@ -77,7 +77,7 @@ export class AuctionsService {
   }
 
   /** Creates a draft auction inside the caller's transaction (also used by runs and relaunches). */
-  async createIn(trx: Trx, actor: Actor, input: CreateAuctionInput, meta: RequestMeta, extra: { runId?: string; previousAuctionId?: string; attemptNumber?: number } = {}): Promise<string> {
+  async createIn(trx: Trx, actor: Actor, input: CreateAuctionInput, meta: RequestMeta, extra: { runId?: string; previousAuctionId?: string; attemptNumber?: number; endOffsetSeconds?: number } = {}): Promise<string> {
     const format = input.format ?? 'sealed';
     const startAt = new Date(input.start_at);
     if (startAt.getTime() < Date.now() - 5 * 60_000) throw Errors.validation('The start time is in the past');
@@ -93,7 +93,8 @@ export class AuctionsService {
       if (minutes < AUCTION_POLICY.live.minDurationMinutes || minutes > AUCTION_POLICY.live.maxDurationMinutes) {
         throw Errors.validation(`A live auction runs ${AUCTION_POLICY.live.minDurationMinutes}–${AUCTION_POLICY.live.maxDurationMinutes} minutes`);
       }
-      endAt = new Date(startAt.getTime() + minutes * 60_000);
+      // Cars in a run end a few minutes apart (staggered), each with its own full duration and hard stop.
+      endAt = new Date(startAt.getTime() + minutes * 60_000 + (extra.endOffsetSeconds ?? 0) * 1000);
       hardEndAt = new Date(endAt.getTime() + AUCTION_POLICY.live.hardStopMinutes * 60_000);
     } else {
       if (!input.duration_hours) throw Errors.validation('A sealed auction needs duration_hours');
@@ -260,6 +261,12 @@ export class AuctionsService {
             { account: '4400', credit: penalty, partyId: f!.partyId, vehicleId: a.vehicle_id },
           ],
         });
+      }
+      if (penalty > 0) {
+        const [after] = await dealerFacts(trx, [r.dealer_org_id]);
+        if (after && after.facts.depositHeldPaise < after.facts.depositRequiredPaise) {
+          await this.outbox.add(trx, { aggregateType: 'dealer', aggregateId: r.dealer_org_id, eventType: 'dealer.deposit_low', payload: { organisation_id: r.dealer_org_id } });
+        }
       }
       const prof = await trx
         .updateTable('identity.dealer_profiles')
@@ -505,6 +512,7 @@ export class AuctionsService {
         const a = await this.core.lock(trx, r.id);
         if (a.status === 'scheduled') {
           await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id: a.id, event: 'go_live', actorUserId: null });
+          await this.outbox.add(trx, { aggregateType: 'auction', aggregateId: a.id, eventType: 'auction.went_live', payload: { auction_id: a.id, case_id: a.case_id } });
           out.live++;
         }
       });

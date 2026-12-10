@@ -40,6 +40,8 @@ const sideGroups: { title: string; links: { href: string; label: string; perm: P
       { href: '/ops/test-drives', label: 'Test drives', perm: 'commerce.test_drive.manage' },
       { href: '/ops/sales', label: 'Sales', perm: ['commerce.sale.manage', 'commerce.payment.record'] },
       { href: '/ops/auctions', label: 'Auctions', perm: 'auction.manage' },
+      { href: '/ops/auctions/negotiations', label: 'Negotiations', perm: 'auction.negotiate' },
+      { href: '/ops/auctions/post-win', label: 'Post-win', perm: ['auction.postwin.manage', 'auction.claim.review'] },
       { href: '/ops/dealers', label: 'Dealers', perm: ['dealer.manage', 'commerce.payment.record'] },
       { href: '/ops/addons', label: 'Add-ons', perm: 'addon.manage' },
       { href: '/ops/rto', label: 'RTO', perm: 'rto.transfer.manage' },

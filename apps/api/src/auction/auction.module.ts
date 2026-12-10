@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Put, Req, Res, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { auctionCommandBody, auctionDecisionBody, claimBody, completeAuctionBody, confirmTopUpBody, createAuctionBody, decideClaimBody, deliverAuctionBody, pdiBody, recordAuctionPaymentBody, scheduleDeliveryBody, negotiationCommandBody, negotiationRankBody, placeBidBody, setProxyBody, startCounterBody } from '@trust-drive/contracts';
+import { auctionCommandBody, auctionDecisionBody, addToRunBody, assignKamBody, claimBody, completeAuctionBody, createRunBody, dealerAlertBody, dealerFeedQuery, relaunchBody, confirmTopUpBody, createAuctionBody, decideClaimBody, deliverAuctionBody, pdiBody, recordAuctionPaymentBody, scheduleDeliveryBody, negotiationCommandBody, negotiationRankBody, placeBidBody, setProxyBody, startCounterBody } from '@trust-drive/contracts';
 import { z } from 'zod';
 import { AcquisitionModule } from '../acquisition/acquisition.module';
 import { CommerceModule } from '../commerce/commerce.module';
@@ -14,7 +14,12 @@ import { AuctionCore } from './auction-core.service';
 import { AuctionEventsService } from './auction-events.service';
 import { BiddingService } from './bidding.service';
 import { AuctionsService } from './auctions.service';
+import { NotificationCenterModule } from '../notify/center.module';
+import { AuctionNotifications } from './auction-notifications';
+import { DealerFeedService } from './dealer-feed.service';
 import { NegotiationService } from './negotiation.service';
+import { RelaunchService } from './relaunch.service';
+import { RunsService } from './runs.service';
 import { PostWinService } from './post-win.service';
 import { DealerAuctionsService } from './dealer-auctions.service';
 import { SellerAuctionsService } from './seller-auctions.service';
@@ -24,7 +29,21 @@ export class OpsAuctionsController {
   constructor(
     private readonly auctions: AuctionsService,
     private readonly events: AuctionEventsService,
+    private readonly relaunches: RelaunchService,
   ) {}
+
+  /** Suggested start price and what can still be done with a car that did not sell. */
+  @RequirePermission('auction.manage')
+  @Get(':id/relaunch-suggestion')
+  async relaunchSuggestion(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.relaunches.suggestion(a, id) };
+  }
+
+  @RequirePermission('auction.manage')
+  @Post(':id/relaunch')
+  async relaunch(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(relaunchBody)) b: z.infer<typeof relaunchBody>, @Meta() m: RequestMeta) {
+    return { data: await this.relaunches.relaunch(a, id, b, m) };
+  }
 
   @RequirePermission('auction.manage')
   @Get()
@@ -94,6 +113,72 @@ export class OpsAuctionsController {
   @HttpCode(200)
   async complete(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(completeAuctionBody)) b: z.infer<typeof completeAuctionBody>, @Meta() m: RequestMeta) {
     return { data: await this.auctions.complete(a, id, b, m) };
+  }
+}
+
+/** Auction runs: batches of cars with staggered end times. */
+@Controller('ops/auction-runs')
+export class OpsRunsController {
+  constructor(private readonly runs: RunsService) {}
+
+  @RequirePermission('auction.manage')
+  @Get()
+  async list(@CurrentActor() a: Actor) {
+    return { data: await this.runs.list(a) };
+  }
+
+  @RequirePermission('auction.manage')
+  @Post()
+  async create(@CurrentActor() a: Actor, @Body(zp(createRunBody)) b: z.infer<typeof createRunBody>, @Meta() m: RequestMeta) {
+    return { data: await this.runs.create(a, b, m) };
+  }
+
+  @RequirePermission('auction.manage')
+  @Get(':id')
+  async get(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.runs.view(a, id) };
+  }
+
+  @RequirePermission('auction.manage')
+  @Post(':id/auctions')
+  async add(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(addToRunBody)) b: z.infer<typeof addToRunBody>, @Meta() m: RequestMeta) {
+    return { data: await this.runs.addAuction(a, id, b, m) };
+  }
+
+  @RequirePermission('auction.manage')
+  @Post(':id/schedule')
+  @HttpCode(200)
+  async schedule(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(auctionCommandBody)) b: z.infer<typeof auctionCommandBody>, @Meta() m: RequestMeta) {
+    return { data: await this.runs.schedule(a, id, b.version, m) };
+  }
+
+  @RequirePermission('auction.manage')
+  @Post(':id/cancel')
+  @HttpCode(200)
+  async cancel(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(auctionCommandBody)) b: z.infer<typeof auctionCommandBody>, @Meta() m: RequestMeta) {
+    return { data: await this.runs.cancel(a, id, b.reason ?? 'Run cancelled', m) };
+  }
+}
+
+/** Wanted-car alerts. */
+@Controller('dealer/alerts')
+export class DealerAlertsController {
+  constructor(private readonly feed: DealerFeedService) {}
+
+  @Get()
+  async list(@CurrentActor() a: Actor) {
+    return { data: await this.feed.alerts(a) };
+  }
+
+  @Post()
+  async create(@CurrentActor() a: Actor, @Body(zp(dealerAlertBody)) b: z.infer<typeof dealerAlertBody>) {
+    return { data: await this.feed.createAlert(a, b) };
+  }
+
+  @Delete(':id')
+  async remove(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    await this.feed.deleteAlert(a, id);
+    return { data: await this.feed.alerts(a) };
   }
 }
 
@@ -295,11 +380,14 @@ export class DealerCounterOffersController {
 /** Dealer portal. Responses never contain another dealer's identity or bid amount. */
 @Controller('dealer/auctions')
 export class DealerAuctionsController {
-  constructor(private readonly auctions: DealerAuctionsService) {}
+  constructor(
+    private readonly auctions: DealerAuctionsService,
+    private readonly feed: DealerFeedService,
+  ) {}
 
   @Get()
-  async list(@CurrentActor() a: Actor) {
-    return { data: await this.auctions.dealerList(a) };
+  async list(@CurrentActor() a: Actor, @Query(zp(dealerFeedQuery)) q: z.infer<typeof dealerFeedQuery>) {
+    return { data: await this.auctions.dealerList(a, q) };
   }
 
   /** Server-Sent Events for the given auctions (?ids=a,b,c). Declared before ':id' so 'stream' is not read as an id. */
@@ -339,6 +427,19 @@ export class DealerAuctionsController {
   @Delete(':id/proxy')
   async cancelProxy(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Meta() m: RequestMeta) {
     return { data: await this.auctions.cancelProxy(a, id, m) };
+  }
+
+  @Post(':id/watch')
+  @HttpCode(200)
+  async watch(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    await this.feed.watch(a, id);
+    return { data: { watching: true } };
+  }
+
+  @Delete(':id/watch')
+  async unwatch(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    await this.feed.unwatch(a, id);
+    return { data: { watching: false } };
   }
 
   @Post(':id/confirm')
@@ -388,9 +489,9 @@ export class SellerAuctionsController {
 }
 
 @Module({
-  imports: [AcquisitionModule, CommerceModule, VehicleModule],
-  controllers: [OpsAuctionsController, OpsNegotiationsController, OpsPostWinController, DealerAuctionsController, DealerCounterOffersController, DealerResultsController, SellerAuctionsController],
-  providers: [AuctionCore, AuctionEventsService, BiddingService, NegotiationService, PostWinService, AuctionsService, DealerAuctionsService, SellerAuctionsService],
+  imports: [AcquisitionModule, CommerceModule, NotificationCenterModule, VehicleModule],
+  controllers: [OpsAuctionsController, OpsRunsController, OpsNegotiationsController, OpsPostWinController, DealerAuctionsController, DealerAlertsController, DealerCounterOffersController, DealerResultsController, SellerAuctionsController],
+  providers: [AuctionCore, AuctionEventsService, AuctionNotifications, BiddingService, DealerFeedService, NegotiationService, PostWinService, RelaunchService, RunsService, AuctionsService, DealerAuctionsService, SellerAuctionsService],
   exports: [AuctionsService],
 })
 export class AuctionModule {}

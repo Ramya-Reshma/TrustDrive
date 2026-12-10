@@ -14,6 +14,7 @@ import PgBoss from 'pg-boss';
 import { OffersService } from './acquisition/offers.service';
 import { AppModule } from './app.module';
 import { AuctionsService } from './auction/auctions.service';
+import { DealerFeedService } from './auction/dealer-feed.service';
 import { PostWinService } from './auction/post-win.service';
 import { ListingsService } from './listing/listings.service';
 import { ReservationsService } from './commerce/reservations.service';
@@ -75,6 +76,14 @@ async function main() {
   await boss.work('auctions.postwin', async () => {
     const r = await postWin.sweep();
     if (r.defaulted || r.reminded || r.captured) logger.log(`Post-win: ${r.defaulted} defaulted, ${r.reminded} reminded, ${r.captured} payment(s) matched`);
+  });
+
+  // Every minute: wanted-car matches, watched auctions starting in 15 minutes, auctions ending in 2 minutes.
+  const feed = app.get(DealerFeedService);
+  await boss.schedule('auctions.alerts', '* * * * *');
+  await boss.work('auctions.alerts', async () => {
+    const r = await feed.run();
+    if (r.matched || r.starting || r.ending) logger.log(`Auction alerts: ${r.matched} matched, ${r.starting} starting, ${r.ending} ending`);
   });
 
   // Every 5 minutes: owner and trade listings past their end date expire and free the car's sales channel.

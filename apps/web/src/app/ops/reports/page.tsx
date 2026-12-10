@@ -1,6 +1,6 @@
 'use client';
 
-import type { DealerPerformanceRow, ReportSummary, StockAgeingRow, VehicleMarginRow } from '@trust-drive/contracts';
+import type { AuctionReportView, DealerPerformanceRow, ReportSummary, StockAgeingRow, VehicleMarginRow } from '@trust-drive/contracts';
 import { formatINR, formatLakh } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -97,6 +97,7 @@ export default function ReportsPage() {
         </div>
       </div>
       {error && <Alert>{error}</Alert>}
+      <AuctionReport from={from} to={to} />
       {!summary ? (
         <Spinner />
       ) : (
@@ -242,5 +243,48 @@ export default function ReportsPage() {
         </>
       )}
     </div>
+  );
+}
+
+/** Dealer auctions: conversion, depth of bidding, price against reserve, re-auctions, negotiation, payment speed, top dealers. */
+function AuctionReport({ from, to }: { from: string; to: string }) {
+  const [r, setR] = useState<AuctionReportView | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    setErr(null);
+    api<{ data: AuctionReportView }>(`/ops/reports/auctions?from=${from}&to=${to}`)
+      .then((x) => setR(x.data))
+      .catch((e) => setErr(errorMessage(e)));
+  }, [from, to]);
+  const pct = (n: number | null) => (n === null ? '—' : `${n}%`);
+  if (err) return <Alert>{err}</Alert>;
+  if (!r) return null;
+  return (
+    <section className="space-y-2">
+      <h2 className="font-semibold">Dealer auctions</h2>
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+        <Stat label="Sold / scheduled" value={`${r.sold} / ${r.scheduled}`} sub={`conversion ${pct(r.conversion_pct)}`} />
+        <Stat label="Bids per car" value={r.avg_bids_per_car === null ? '—' : String(r.avg_bids_per_car)} sub={`${r.avg_dealers_per_auction ?? '—'} dealers per auction`} />
+        <Stat label="Price vs reserve" value={pct(r.price_vs_reserve_pct)} sub="average sale ÷ reserve" />
+        <Stat label="Re-auction rate" value={pct(r.re_auction_rate_pct)} sub="auctions that were a relaunch" />
+        <Stat label="Negotiations" value={String(r.negotiation_started)} sub={`${pct(r.negotiation_success_pct)} ended in a sale`} />
+        <Stat label="Time to payment" value={r.avg_hours_to_payment === null ? '—' : `${r.avg_hours_to_payment} h`} sub="after the dealer confirms" />
+      </div>
+      {r.top_dealers.length > 0 && (
+        <div className="rounded-2xl border border-line bg-surface p-3">
+          <h3 className="text-sm font-semibold">Top dealers</h3>
+          <ul className="mt-1 text-sm">
+            {r.top_dealers.map((d) => (
+              <li key={d.dealer} className="flex justify-between py-0.5">
+                <span>{d.dealer}</span>
+                <span className="text-muted">
+                  {d.wins} win{d.wins === 1 ? '' : 's'} · {formatINR(d.volume_paise)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }

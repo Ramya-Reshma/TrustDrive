@@ -126,7 +126,7 @@ export class NotificationRules implements OnModuleInit {
       .innerJoin('vehicle.vehicles as v', 'v.id', 'a.vehicle_id')
       .leftJoin('vehicle.makes as mk', 'mk.id', 'v.make_id')
       .leftJoin('vehicle.models as md', 'md.id', 'v.model_id')
-      .select(['a.id', 'a.case_id', 'a.start_price_paise', 'a.end_at', 'a.decision_deadline', 'v.registration_normalized as reg', sql<string>`trim(concat_ws(' ', v.mfg_year::text, mk.name, md.name))`.as('title')])
+      .select(['a.id', 'a.case_id', 'a.format', 'a.start_price_paise', 'a.end_at', 'a.decision_deadline', 'v.registration_normalized as reg', sql<string>`trim(concat_ws(' ', v.mfg_year::text, mk.name, md.name))`.as('title')])
       .where('a.id', '=', id)
       .executeTakeFirstOrThrow();
   }
@@ -167,7 +167,7 @@ export class NotificationRules implements OnModuleInit {
         userId: u,
         category: 'dealer' as const,
         title: `New auction: ${a.title}`,
-        body: `Starts at ${formatINR(Number(a.start_price_paise))}. Sealed bids close ${ist(a.end_at)}.`,
+        body: a.format === 'live' ? `Live auction from ${formatINR(Number(a.start_price_paise))}. Bidding ends about ${ist(a.end_at)}.` : `Starts at ${formatINR(Number(a.start_price_paise))}. Sealed bids close ${ist(a.end_at)}.`,
         link: `/dealer/auctions/${a.id}`,
       }));
     });

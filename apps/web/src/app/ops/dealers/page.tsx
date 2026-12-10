@@ -1,6 +1,6 @@
 'use client';
 
-import type { DealerView } from '@trust-drive/contracts';
+import type { DealerStatsView, DealerView, KamOption } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Input, Select, Spinner, StatusBadge } from '@/components/ui';
@@ -98,6 +98,7 @@ export default function DealersPage() {
                   Deposit {formatINR(d.deposit_held_paise)} of {formatINR(d.deposit_required_paise)} · owes {formatINR(d.commission_due_paise)} · members{' '}
                   {d.members.map((m) => `${m.phone_masked} (${m.member_role})`).join(', ')}
                 </p>
+                {d.status === 'active' && <DealerStats orgId={d.organisation_id} canManage={canManage} />}
                 {d.eligible_reasons.length > 0 && d.status === 'active' && <p className="text-xs text-amber-700">Cannot bid: {d.eligible_reasons.join('; ')}</p>}
                 <ul className="space-y-1">
                   {d.documents.map((doc) => (
@@ -166,6 +167,91 @@ export default function DealersPage() {
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+/** Buying limit, record at auction and the account manager. Loaded on demand. */
+function DealerStats({ orgId, canManage }: { orgId: string; canManage: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [st, setSt] = useState<DealerStatsView | null>(null);
+  const [kams, setKams] = useState<KamOption[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    try {
+      setSt((await api<{ data: DealerStatsView }>(`/ops/dealers/${orgId}/stats`)).data);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }, [orgId]);
+  useEffect(() => {
+    if (!open) return;
+    void load();
+    if (canManage) api<{ data: KamOption[] }>('/ops/dealer-kams').then((r) => setKams(r.data)).catch(() => undefined);
+  }, [open, load, canManage]);
+  const pct = (n: number | null) => (n === null ? '—' : `${n}%`);
+  return (
+    <div>
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="text-sm font-semibold text-brand-600">
+        {open ? 'Hide' : 'Show'} auction record
+      </button>
+      {open && (
+        <div className="mt-2 space-y-2 rounded-xl bg-canvas p-3 text-sm">
+          {error && <Alert>{error}</Alert>}
+          {!st ? (
+            <Spinner />
+          ) : (
+            <>
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
+                <dt className="text-muted">Buying limit</dt>
+                <dd className="font-medium">
+                  {formatINR(st.buying_limit_paise)} ({st.multiplier}× {formatINR(st.deposit_held_paise)})
+                </dd>
+                <dt className="text-muted">Strikes</dt>
+                <dd className="font-medium">{st.strikes}</dd>
+                <dt className="text-muted">Auctions bid / won</dt>
+                <dd className="font-medium">
+                  {st.auctions_bid} / {st.auctions_won} (win rate {pct(st.win_rate_pct)})
+                </dd>
+                <dt className="text-muted">Winning bid vs final price</dt>
+                <dd className="font-medium">{pct(st.avg_bid_vs_result_pct)}</dd>
+                <dt className="text-muted">Time to payment</dt>
+                <dd className="font-medium">{st.avg_hours_to_payment === null ? '—' : `${st.avg_hours_to_payment} h`}</dd>
+                <dt className="text-muted">Claims</dt>
+                <dd className="font-medium">{st.claims}</dd>
+                <dt className="text-muted">Open integrity flags</dt>
+                <dd className="font-medium">{st.open_flags}</dd>
+              </dl>
+              <div>
+                <p className="text-muted">Key account manager</p>
+                {canManage ? (
+                  <Select
+                    aria-label="Key account manager"
+                    value={st.kam?.id ?? ''}
+                    onChange={async (e) => {
+                      try {
+                        await api(`/ops/dealers/${orgId}/kam`, { method: 'PUT', json: { kam_user_id: e.target.value || null } });
+                        await load();
+                      } catch (err) {
+                        setError(errorMessage(err));
+                      }
+                    }}
+                  >
+                    <option value="">None</option>
+                    {kams.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.name ?? k.phone} · {k.phone}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <p className="font-medium">{st.kam ? `${st.kam.name ?? ''} ${st.kam.phone ?? ''}` : 'None'}</p>
+                )}
+              </div>
+            </>
+          )}
+        </div>
       )}
     </div>
   );

@@ -173,6 +173,8 @@ export interface DealerAuctionView {
   bid_count: number | null;
   bidder_count: number | null;
   /** Never another dealer's amount (sealed) or identity: only this dealer's bid and whether it is currently highest. */
+  /** True when this dealer has the car on their watchlist. */
+  watching?: boolean;
   my_bid_paise: number | null;
   my_rank: 'highest' | 'not_highest' | null;
   my_status: 'winning' | 'outbid' | 'not_bidding';

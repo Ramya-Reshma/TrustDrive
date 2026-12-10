@@ -1,7 +1,7 @@
 import PgBoss from 'pg-boss';
 
 /** Every pg-boss queue the worker uses. Queues are created by the migrator, not at runtime. */
-export const QUEUES = ['notifications.deliver', 'offers.expire', 'payments.reconcile', 'auctions.tick', 'listings.expire', 'invoices.remind', 'payouts.reconcile', 'rto.remind', 'auctions.postwin'] as const;
+export const QUEUES = ['notifications.deliver', 'offers.expire', 'payments.reconcile', 'auctions.tick', 'listings.expire', 'invoices.remind', 'payouts.reconcile', 'rto.remind', 'auctions.postwin', 'auctions.alerts'] as const;
 export type QueueName = (typeof QUEUES)[number];
 /** pg-boss 10 internal queue used by its cron scheduler (src/timekeeper.js `QUEUES.SEND_IT`). */
 export const PGBOSS_CRON_QUEUE = '__pgboss__send-it';

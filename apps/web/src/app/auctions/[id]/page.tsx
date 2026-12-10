@@ -1,12 +1,14 @@
 'use client';
 
-import type { OtpRequestResult, SellerAuctionView } from '@trust-drive/contracts';
+import type { OtpRequestResult, SellerAuctionEvent, SellerAuctionView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { clock } from '@/components/auction-bits';
 import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
+import { useAuctionStream } from '@/lib/auction-stream';
 import { useSession } from '@/lib/session';
 
 /** Seller's view of the dealer auction for their car: the top bid only (dealers stay anonymous). */
@@ -19,6 +21,7 @@ export default function SellerAuctionPage() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(Date.now());
 
   const load = useCallback(async () => {
     try {
@@ -31,6 +34,21 @@ export default function SellerAuctionPage() {
     if (!loading && !me) router.replace(`/login?next=/auctions/${id}`);
     if (me) void load();
   }, [loading, me, id, router, load]);
+
+  // Live auctions: the price and the number of bids as they happen (never who). The server's clock drives the countdown.
+  const { live, skewMs } = useAuctionStream<SellerAuctionEvent>(
+    me ? `/v1/me/auctions/${id}/stream` : null,
+    (e) => {
+      if (e.type === 'bid_placed') setA((cur) => (cur ? { ...cur, top_bid_paise: e.top_bid_paise, bid_count: e.bid_count, bids_received: e.bid_count, end_at: e.end_at } : cur));
+      else if (e.type === 'extended') setA((cur) => (cur ? { ...cur, end_at: e.end_at } : cur));
+      else void load();
+    },
+    () => void load(),
+  );
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -55,15 +73,29 @@ export default function SellerAuctionPage() {
           <StatusBadge status={a.status} />
         </div>
         <p className="text-xs text-muted">{a.auction_number}</p>
-        {['scheduled', 'live'].includes(a.status) && (
+        {['scheduled', 'live'].includes(a.status) && a.format === 'live' && (
+          <p className="text-sm">
+            Verified dealers are bidding live.{' '}
+            <span className="font-semibold text-brand-700">{(() => { const c = clock(a.end_at, now + (live ? skewMs : Date.parse(a.server_time) - Date.now())); return c.over ? 'Bidding is ending' : `${c.text} left`; })()}</span>
+          </p>
+        )}
+        {['scheduled', 'live'].includes(a.status) && a.format !== 'live' && (
           <p className="text-sm">Verified dealers are bidding until {new Date(a.end_at).toLocaleString('en-IN')}. You&apos;ll see the best bid when bidding closes.</p>
         )}
-        {a.top_bid_paise !== null && (
-          <div>
-            <p className="text-xs text-muted">Best bid{a.bids_received ? ` (from ${a.bids_received} dealer${a.bids_received === 1 ? '' : 's'})` : ''}</p>
-            <p className="text-3xl font-bold text-brand-700">{formatINR(a.top_bid_paise)}</p>
-          </div>
-        )}
+        {/* A live region: assistive technology announces each new price. */}
+        <div aria-live="polite" aria-atomic="true">
+          {a.top_bid_paise !== null ? (
+            <div>
+              <p className="text-xs text-muted">
+                {a.format === 'live' && ['scheduled', 'live'].includes(a.status) ? 'Highest bid so far' : 'Best bid'}
+                {a.bid_count ? ` · ${a.bid_count} bid${a.bid_count === 1 ? '' : 's'}` : a.bids_received ? ` (from ${a.bids_received} dealer${a.bids_received === 1 ? '' : 's'})` : ''}
+              </p>
+              <p className="text-3xl font-bold text-brand-700">{formatINR(a.top_bid_paise)}</p>
+            </div>
+          ) : (
+            a.format === 'live' && ['scheduled', 'live'].includes(a.status) && <p className="text-sm text-muted">No bids yet.</p>
+          )}
+        </div>
       </Card>
       {error && <Alert>{error}</Alert>}
 
@@ -104,6 +136,7 @@ export default function SellerAuctionPage() {
           </Button>
         </Card>
       )}
+      {a.negotiating && <Alert kind="info">{a.message ?? 'We are negotiating a better price for you.'} We will come back to you soon; there is nothing you need to do now.</Alert>}
       {a.status === 'awarded' && <Alert kind="success">Accepted. The dealer is confirming the purchase; our team will call you to arrange handover and payment.</Alert>}
       {a.status === 'completed' && <Alert kind="success">Sold. Thank you for selling with Trust Drive.</Alert>}
       {a.status === 'no_sale' && <Alert kind="info">The auction ended without a sale. Our team will contact you about the next step.</Alert>}
