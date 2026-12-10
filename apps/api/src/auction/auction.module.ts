@@ -6,7 +6,10 @@ import { CurrentActor, Meta, RequirePermission, type RequestMeta } from '../comm
 import { zp } from '../common/zod.pipe';
 import type { Actor } from '../identity/actor';
 import { VehicleModule } from '../vehicle/vehicle.module';
+import { AuctionCore } from './auction-core.service';
 import { AuctionsService } from './auctions.service';
+import { DealerAuctionsService } from './dealer-auctions.service';
+import { SellerAuctionsService } from './seller-auctions.service';
 
 @Controller('ops/auctions')
 export class OpsAuctionsController {
@@ -78,7 +81,7 @@ export class OpsAuctionsController {
 /** Dealer portal. Responses never contain another dealer's identity or bid amount. */
 @Controller('dealer/auctions')
 export class DealerAuctionsController {
-  constructor(private readonly auctions: AuctionsService) {}
+  constructor(private readonly auctions: DealerAuctionsService) {}
 
   @Get()
   async list(@CurrentActor() a: Actor) {
@@ -111,7 +114,7 @@ export class DealerAuctionsController {
 /** The seller of a Route 2 car sees the top bid (never the dealer) and accepts with a step-up code. */
 @Controller('me/auctions')
 export class SellerAuctionsController {
-  constructor(private readonly auctions: AuctionsService) {}
+  constructor(private readonly auctions: SellerAuctionsService) {}
 
   @Get()
   async list(@CurrentActor() a: Actor) {
@@ -145,7 +148,7 @@ export class SellerAuctionsController {
 @Module({
   imports: [AcquisitionModule, VehicleModule],
   controllers: [OpsAuctionsController, DealerAuctionsController, SellerAuctionsController],
-  providers: [AuctionsService],
+  providers: [AuctionCore, AuctionsService, DealerAuctionsService, SellerAuctionsService],
   exports: [AuctionsService],
 })
 export class AuctionModule {}
