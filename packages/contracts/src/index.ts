@@ -9,6 +9,7 @@ export * from './inspection';
 export * from './purchase';
 export * from './commerce';
 export * from './auction';
+export * from './auction-v2';
 export * from './marketplace';
 export * from './reports';
 export * from './notifications';
@@ -66,6 +67,13 @@ export const ERROR_CODES = [
   'REGISTRATION_BLOCKED',
   'SUBMISSION_EXISTS',
   'PHOTOS_INCOMPLETE',
+  // auction v2 (ADR 0017)
+  'ALREADY_HIGHEST',
+  'BUYING_LIMIT_EXCEEDED',
+  'DEALER_LINKED_TO_SELLER',
+  'NEGOTIATION_CLOSED',
+  'APPROVAL_REQUIRED',
+  'DEPOSIT_LOCKED',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

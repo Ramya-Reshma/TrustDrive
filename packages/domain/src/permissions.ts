@@ -49,6 +49,11 @@ export const PERMISSIONS = [
   'auction.manage',
   'auction.bid.place',
   'trade.buy',
+  // auction v2 (ADR 0017)
+  'auction.negotiate',
+  'auction.postwin.manage',
+  'auction.claim.review',
+  'auction.integrity.review',
   // finance
   'finance.ledger.read',
   'finance.expense.create',
@@ -77,6 +82,7 @@ export const ROLES = [
   'admin',
   'finance',
   'super_admin',
+  'dealer_kam',
 ] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -91,6 +97,7 @@ export const STAFF_ROLES: readonly Role[] = [
   'admin',
   'finance',
   'super_admin',
+  'dealer_kam',
 ];
 
 /** Roles that must complete TOTP (authenticator app) in addition to phone OTP. */
@@ -106,7 +113,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   inspector: ['inspection.perform'],
   senior_inspector: ['inspection.perform'],
   qc_reviewer: ['acquisition.case.read', 'inspection.job.read', 'inspection.qc.review'],
-  qc_lead: ['acquisition.case.read', 'identity.device.manage', 'inspection.job.read', 'inspection.qc.review', 'inspection.job.manage'],
+  qc_lead: ['acquisition.case.read', 'identity.device.manage', 'inspection.job.read', 'inspection.qc.review', 'inspection.job.manage', 'auction.claim.review'],
+  // Key account manager for dealers: named and reachable in the dealer portal; works from the task queue.
+  dealer_kam: ['ops.task.read'],
   ops: [
     'acquisition.case.read',
     'acquisition.case.manage',
@@ -127,6 +136,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'auction.manage',
     'rto.transfer.manage',
     'vehicle.lookup',
+    'auction.negotiate',
+    'auction.postwin.manage',
+    'auction.integrity.review',
   ],
   pricing_manager: [
     'acquisition.case.read',
@@ -184,6 +196,10 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'addon.manage',
     'verified_listing.manage',
     'verified_listing.price',
+    'auction.negotiate',
+    'auction.postwin.manage',
+    'auction.claim.review',
+    'auction.integrity.review',
   ],
   finance: [
     'acquisition.case.read',
