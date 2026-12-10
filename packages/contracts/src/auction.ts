@@ -59,19 +59,40 @@ export const dealerReceiptBody = z
   .strict();
 
 // ---------------------------------------------------------------- ops: auctions
+export const AUCTION_FORMATS = ['live', 'sealed'] as const;
+export type AuctionFormatCode = (typeof AUCTION_FORMATS)[number];
+export const incrementLadderBody = z
+  .array(z.object({ belowPaise: z.number().int().min(1_000_00).nullable(), stepPaise: z.number().int().min(1_000_00).max(1_00_000_00).multipleOf(1_000_00) }).strict())
+  .min(1)
+  .max(8)
+  .refine((l) => l[l.length - 1]!.belowPaise === null, 'The last band must have no upper limit')
+  .refine((l) => l.slice(0, -1).every((b, i, a) => b.belowPaise !== null && (i === 0 || b.belowPaise > a[i - 1]!.belowPaise!)), 'Bands must rise');
 export const createAuctionBody = z
   .object({
     /** Exactly one: a seller's case (Route 2) or Trust Drive stock (disposal). */
     case_id: uuid.optional(),
     inventory_unit_id: uuid.optional(),
+    /** 'sealed' when omitted (backward compatible); the back office creates live auctions by default. */
+    format: z.enum(AUCTION_FORMATS).default('sealed'),
     start_price_paise: paise,
     reserve_price_paise: paise.optional(),
+    /** Sealed only: a dealer's re-bid must beat their own bid by this. */
     min_increment_paise: z.number().int().min(1_000_00).max(1_00_000_00).default(2_000_00),
     start_at: isoTime,
-    duration_hours: z.number().int().min(1).max(72),
+    /** Sealed: 1–72 hours. */
+    duration_hours: z.number().int().min(1).max(72).optional(),
+    /** Live: 10–120 minutes (default 30). */
+    duration_minutes: z.number().int().min(10).max(120).optional(),
+    /** Live: overrides the default increment ladder (snapshotted on the auction). */
+    increment_ladder: incrementLadderBody.optional(),
+    /** Invite dealers from the car's city only (default) or from every city. */
+    scope: z.enum(['city', 'pan_india']).default('city'),
   })
   .strict()
-  .refine((b) => !!b.case_id !== !!b.inventory_unit_id, 'Give either case_id or inventory_unit_id');
+  .refine((b) => !!b.case_id !== !!b.inventory_unit_id, 'Give either case_id or inventory_unit_id')
+  .refine((b) => b.format === 'live' || b.duration_hours !== undefined, { message: 'A sealed auction needs duration_hours', path: ['duration_hours'] })
+  .refine((b) => b.format === 'sealed' || b.duration_hours === undefined, { message: 'A live auction is timed in minutes: use duration_minutes', path: ['duration_hours'] })
+  .refine((b) => b.format === 'live' || b.duration_minutes === undefined, { message: 'duration_minutes is for live auctions', path: ['duration_minutes'] });
 export const auctionCommandBody = z.object({ version, reason: z.string().trim().min(3).max(300).optional() }).strict();
 export const completeAuctionBody = z
   .object({ version, handover_km: z.number().int().min(0).max(2_000_000), payment_reference: z.string().trim().min(6).max(60) })
@@ -80,6 +101,7 @@ export const completeAuctionBody = z
 export interface AuctionOpsView {
   id: string;
   auction_number: string;
+  format: AuctionFormatCode;
   status: string;
   source: 'seller_case' | 'trust_drive_stock';
   case_id: string | null;
@@ -93,10 +115,22 @@ export interface AuctionOpsView {
   min_increment_paise: number;
   start_at: string;
   end_at: string;
+  /** Live: anti-sniping never moves the end past this. */
+  hard_end_at: string | null;
+  extension_count: number;
+  max_extensions: number;
+  increment_ladder: { belowPaise: number | null; stepPaise: number }[] | null;
+  scope: 'city' | 'pan_india';
+  run_id: string | null;
+  attempt_number: number;
+  previous_auction_id: string | null;
+  closed_at: string | null;
   decision_deadline: string;
   invited: number;
-  bids: { dealer: string; amount_paise: number; placed_at: string; status: string }[];
+  /** Staff only: every bid with the dealer's name; auto-bids are marked. */
+  bids: { dealer: string; amount_paise: number; placed_at: string; status: string; source: 'manual' | 'auto' }[];
   result: AuctionResultView | null;
+  server_time: string;
   version: number;
 }
 
@@ -118,6 +152,7 @@ export const placeBidBody = z.object({ amount_paise: paise }).strict();
 export interface DealerAuctionView {
   id: string;
   auction_number: string;
+  format: AuctionFormatCode;
   title: string;
   year: number | null;
   km: number | null;
@@ -131,9 +166,18 @@ export interface DealerAuctionView {
   end_at: string;
   /** Bids stay binding until this time (shown before bidding). */
   decision_deadline: string;
-  /** Never another dealer's amount or identity: only this dealer's bid and whether it is currently highest. */
+  /** Live: anti-sniping extensions so far (the end_at above already includes them). */
+  extension_count: number;
+  /** Live only: the current highest amount, how many bids and how many dealers. Null for sealed auctions. */
+  current_bid_paise: number | null;
+  bid_count: number | null;
+  bidder_count: number | null;
+  /** Never another dealer's amount (sealed) or identity: only this dealer's bid and whether it is currently highest. */
   my_bid_paise: number | null;
   my_rank: 'highest' | 'not_highest' | null;
+  my_status: 'winning' | 'outbid' | 'not_bidding';
+  /** This dealer's private auto-bid maximum (live), visible only to them. */
+  my_max_paise: number | null;
   min_next_bid_paise: number;
   photos: { url: string; label: string | null }[];
   report: { overall_score: number; sections: { code: string; label: string; score: number }[]; red_flags: string[] } | null;
@@ -148,13 +192,17 @@ export const auctionDecisionBody = z.object({ challenge_id: uuid, code: z.string
 export interface SellerAuctionView {
   id: string;
   auction_number: string;
+  format: AuctionFormatCode;
   registration: string | null;
   status: string;
   end_at: string;
   decision_deadline: string;
   bids_received: number;
-  /** Top bid amount only, never the dealer's identity before award. */
+  /** Live auctions: bids so far, shown while bidding is open. */
+  bid_count: number | null;
+  /** Top bid amount only, never the dealer's identity. Live: shown while bidding is open; sealed: after it closes. */
   top_bid_paise: number | null;
+  server_time: string;
   below_reserve: boolean;
   result: { amount_paise: number; status: string } | null;
 }

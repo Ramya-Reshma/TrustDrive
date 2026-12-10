@@ -23,7 +23,7 @@ export class SellerAuctionsService {
       .innerJoin('acquisition.acquisition_cases as c', 'c.id', 'a.case_id')
       .innerJoin('identity.parties as p', 'p.id', 'c.seller_party_id')
       .innerJoin('vehicle.vehicles as v', 'v.id', 'a.vehicle_id')
-      .select(['a.id', 'a.auction_number', 'a.status', 'a.end_at', 'a.decision_deadline', 'a.reserve_price_paise', 'p.user_id', 'v.registration_normalized'])
+      .select(['a.id', 'a.auction_number', 'a.format', 'a.status', 'a.end_at', 'a.decision_deadline', 'a.reserve_price_paise', 'p.user_id', 'v.registration_normalized'])
       .where('a.id', '=', id)
       .executeTakeFirst();
     if (!a || a.user_id !== actor.userId || a.status === 'draft') throw Errors.notFound('Auction');
@@ -37,17 +37,25 @@ export class SellerAuctionsService {
       this.core.topBid(this.db, id),
       this.db.selectFrom('auction.auction_results').select(['amount_paise', 'status']).where('auction_id', '=', id).where('status', '<>', 'defaulted').executeTakeFirst(),
     ]);
-    const showTop = ['awaiting_seller', 'awarded', 'completed'].includes(a.status);
+    // Sealed: nothing until bidding closes. Live: the price and the number of bids, in real time, never a dealer.
+    const live = a.format === 'live';
+    const showTop = ['awaiting_seller', 'negotiation', 'awarded', 'completed'].includes(a.status) || (live && ['scheduled', 'live'].includes(a.status));
     const topAmount = showTop && top ? Number(top.amount_paise) : null;
+    const closedForBids = !['scheduled', 'live'].includes(a.status);
+    const bidCount = await this.db.selectFrom('auction.bids').select(sql<number>`count(*)::int`.as('n')).where('auction_id', '=', id).where('status', '<>', 'void').executeTakeFirstOrThrow();
+    const now = await sql<{ t: Date }>`select clock_timestamp() as t`.execute(this.db);
     return {
       id: a.id,
       auction_number: a.auction_number,
+      format: a.format,
       registration: a.registration_normalized,
       status: a.status,
       end_at: a.end_at.toISOString(),
       decision_deadline: a.decision_deadline.toISOString(),
-      bids_received: ['scheduled', 'live'].includes(a.status) ? 0 : Number(count.n),
+      bids_received: live || closedForBids ? Number(count.n) : 0,
+      bid_count: live ? Number(bidCount.n) : null,
       top_bid_paise: result ? Number(result.amount_paise) : topAmount,
+      server_time: new Date(now.rows[0]!.t).toISOString(),
       below_reserve: topAmount !== null && a.reserve_price_paise !== null && topAmount < Number(a.reserve_price_paise),
       result: result ? { amount_paise: Number(result.amount_paise), status: result.status } : null,
     };

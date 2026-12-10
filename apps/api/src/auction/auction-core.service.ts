@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { AuctionResultView } from '@trust-drive/contracts';
-import { auctionMachine, commissionFor, inventoryUnitMachine, type AuctionEvent, type CommissionRule } from '@trust-drive/domain';
+import { auctionMachine, commissionFor, inventoryUnitMachine, type AuctionEvent, type AuctionFacts, type CommissionRule, type IncrementBand } from '@trust-drive/domain';
+import { sql } from 'kysely';
 import { RoutingService } from '../acquisition/routing.service';
 import { Errors } from '../common/errors';
 import type { RequestMeta } from '../common/request-context';
@@ -27,6 +28,15 @@ export type AuctionRow = {
   confirm_hours: number;
   commission_rule_id: string;
   version: number;
+  format: 'live' | 'sealed';
+  scope: 'city' | 'pan_india';
+  hard_end_at: Date | null;
+  extension_count: number;
+  max_extensions: number;
+  extension_seconds: number;
+  increment_ladder: unknown;
+  attempt_number: number;
+  run_id: string | null;
 };
 
 /**
@@ -133,12 +143,66 @@ export class AuctionCore {
         'confirm_hours',
         'commission_rule_id',
         'version',
+        'format',
+        'scope',
+        'hard_end_at',
+        'extension_count',
+        'max_extensions',
+        'extension_seconds',
+        'increment_ladder',
+        'attempt_number',
+        'run_id',
       ])
       .where('id', '=', id)
       .forUpdate()
       .executeTakeFirst();
     if (!a) throw Errors.notFound('Auction');
     return a;
+  }
+
+  /**
+   * Everything known about an auction's bidding right now (top bid with its dealer, counts, database time).
+   * Never returned as is: callers pass it through dealerViewOfAuction (dealers) or pick fields (seller, staff).
+   */
+  async facts(db: DbOrTrx, auctionId: string): Promise<AuctionFacts & { reservePaise: number | null; hardEndAt: Date | null }> {
+    const a = await db
+      .selectFrom('auction.auctions')
+      .select(['format', 'status', 'start_price_paise', 'min_increment_paise', 'increment_ladder', 'end_at', 'hard_end_at', 'extension_count', 'reserve_price_paise', sql<Date>`clock_timestamp()`.as('now')])
+      .where('id', '=', auctionId)
+      .executeTakeFirstOrThrow();
+    const [top, counts] = await Promise.all([
+      this.topBid(db, auctionId),
+      db
+        .selectFrom('auction.bids')
+        .select([sql<number>`count(*)::int`.as('bids'), sql<number>`count(distinct dealer_org_id)::int`.as('bidders')])
+        .where('auction_id', '=', auctionId)
+        .where('status', '<>', 'void')
+        .executeTakeFirstOrThrow(),
+    ]);
+    return {
+      format: a.format,
+      status: a.status,
+      startPricePaise: Number(a.start_price_paise),
+      minIncrementPaise: Number(a.min_increment_paise),
+      ladder: (a.increment_ladder as IncrementBand[] | null) ?? null,
+      endAt: a.end_at,
+      hardEndAt: a.hard_end_at,
+      extensionCount: a.extension_count,
+      top: top ? { dealerId: top.dealer_org_id, amountPaise: Number(top.amount_paise) } : null,
+      bidCount: Number(counts.bids),
+      bidderCount: Number(counts.bidders),
+      serverTime: new Date(a.now),
+      reservePaise: a.reserve_price_paise === null ? null : Number(a.reserve_price_paise),
+    };
+  }
+
+  /** This dealer's current bid and private auto-bid maximum on an auction. */
+  async mine(db: DbOrTrx, auctionId: string, orgId: string): Promise<{ myBidPaise: number | null; myMaxPaise: number | null }> {
+    const [bid, proxy] = await Promise.all([
+      db.selectFrom('auction.bids').select('amount_paise').where('auction_id', '=', auctionId).where('dealer_org_id', '=', orgId).where('status', 'in', ['active', 'won']).executeTakeFirst(),
+      db.selectFrom('auction.proxy_bids').select('max_paise').where('auction_id', '=', auctionId).where('dealer_org_id', '=', orgId).where('status', '=', 'active').executeTakeFirst(),
+    ]);
+    return { myBidPaise: bid ? Number(bid.amount_paise) : null, myMaxPaise: proxy ? Number(proxy.max_paise) : null };
   }
 
   /** Highest current bid (earliest wins a tie). */

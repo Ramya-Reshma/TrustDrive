@@ -100,6 +100,24 @@ async function main() {
     if (n) logger.log(`RTO: ${n} overdue transfer reminder(s)`);
   });
 
+  // Every 5 seconds: start and close auctions on time (cars in a run end 2 minutes apart, so a once-a-minute cron is too
+  // coarse). Idempotent and safe beside the cron job and other workers; a delayed loop never lets a late bid in,
+  // because every bid is checked against the database clock in its own transaction.
+  let closing = false;
+  const closeTimer = setInterval(() => {
+    if (closing) return;
+    closing = true;
+    auctions
+      .closeDue()
+      .then((r) => {
+        if (r.live || r.closed) logger.log(`Auctions: ${r.live} live, ${r.closed} closed`);
+      })
+      .catch((err) => logger.error(`Auction close loop: ${(err as Error).message}`))
+      .finally(() => {
+        closing = false;
+      });
+  }, 5000);
+
   let running = true;
   const loop = async () => {
     while (running) {
@@ -118,6 +136,7 @@ async function main() {
 
   const shutdown = async () => {
     running = false;
+    clearInterval(closeTimer);
     await boss.stop({ graceful: true, wait: true });
     await app.close();
     process.exit(0);

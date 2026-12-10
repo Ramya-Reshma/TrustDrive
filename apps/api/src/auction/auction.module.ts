@@ -7,6 +7,7 @@ import { zp } from '../common/zod.pipe';
 import type { Actor } from '../identity/actor';
 import { VehicleModule } from '../vehicle/vehicle.module';
 import { AuctionCore } from './auction-core.service';
+import { BiddingService } from './bidding.service';
 import { AuctionsService } from './auctions.service';
 import { DealerAuctionsService } from './dealer-auctions.service';
 import { SellerAuctionsService } from './seller-auctions.service';
@@ -148,7 +149,7 @@ export class SellerAuctionsController {
 @Module({
   imports: [AcquisitionModule, VehicleModule],
   controllers: [OpsAuctionsController, DealerAuctionsController, SellerAuctionsController],
-  providers: [AuctionCore, AuctionsService, DealerAuctionsService, SellerAuctionsService],
+  providers: [AuctionCore, BiddingService, AuctionsService, DealerAuctionsService, SellerAuctionsService],
   exports: [AuctionsService],
 })
 export class AuctionModule {}

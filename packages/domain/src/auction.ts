@@ -182,11 +182,12 @@ export interface DealerFacts {
   overdueInvoices?: number;
 }
 
-export function dealerIneligibility(d: DealerFacts, cityId: string): string[] {
+/** `cityId` null = a pan-India auction: any operating city qualifies. */
+export function dealerIneligibility(d: DealerFacts, cityId: string | null): string[] {
   const reasons: string[] = [];
   if (d.status !== 'active') reasons.push(`Dealer is ${d.status}`);
   if (d.depositHeldPaise < d.depositRequiredPaise) reasons.push('Security deposit below the required amount');
-  if (!d.operatingCityIds.includes(cityId)) reasons.push('Does not operate in this city');
+  if (cityId !== null && !d.operatingCityIds.includes(cityId)) reasons.push('Does not operate in this city');
   if (d.openAwards >= 3) reasons.push('Too many unfinished purchases');
   if ((d.overdueInvoices ?? 0) > 0) reasons.push('Overdue invoices: pay them to bid or buy again');
   return reasons;

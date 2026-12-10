@@ -39,8 +39,8 @@ export async function dealerFacts(db: DbOrTrx, orgIds?: string[]) {
   });
 }
 
-/** Dealers who may be invited to an auction in this city, with the facts that made them eligible. */
-export async function eligibleDealers(db: DbOrTrx, cityId: string) {
+/** Dealers who may be invited to an auction in this city (null = pan-India), with the facts that made them eligible. */
+export async function eligibleDealers(db: DbOrTrx, cityId: string | null) {
   const all = await dealerFacts(db);
   return all.filter((d) => dealerIneligibility(d.facts, cityId).length === 0);
 }

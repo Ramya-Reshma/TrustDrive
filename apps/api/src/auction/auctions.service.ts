@@ -5,7 +5,7 @@ import { sql } from 'kysely';
 import { TRUST_DRIVE_PARTY_ID } from '../acquisition/purchase-orders.service';
 import { AppError, Errors } from '../common/errors';
 import type { RequestMeta } from '../common/request-context';
-import { DB, isUniqueViolation, type Db } from '../db/database';
+import { DB, isUniqueViolation, type Db, type Trx } from '../db/database';
 import { dealerFacts, eligibleDealers } from '../dealer/eligibility';
 import { InvoicesService } from '../finance/invoices.service';
 import { LedgerService } from '../finance/ledger.service';
@@ -18,6 +18,20 @@ import { TransitionService } from '../platform/transition.service';
 import { RegistrationService } from '../vehicle/registration.service';
 import { VehicleService } from '../vehicle/vehicle.module';
 import { AuctionCore } from './auction-core.service';
+
+export interface CreateAuctionInput {
+  case_id?: string;
+  inventory_unit_id?: string;
+  format?: 'live' | 'sealed';
+  start_price_paise: number;
+  reserve_price_paise?: number;
+  min_increment_paise?: number;
+  start_at: string;
+  duration_hours?: number;
+  duration_minutes?: number;
+  increment_ladder?: { belowPaise: number | null; stepPaise: number }[];
+  scope?: 'city' | 'pan_india';
+}
 
 /**
  * Dealer auctions, ops side and clock (docs/architecture/03-lifecycle-and-routing.md §5). Invariants:
@@ -49,18 +63,41 @@ export class AuctionsService {
   // ================================================================ ops
   async create(
     actor: Actor,
-    input: { case_id?: string; inventory_unit_id?: string; start_price_paise: number; reserve_price_paise?: number; min_increment_paise: number; start_at: string; duration_hours: number },
+    input: CreateAuctionInput,
     meta: RequestMeta,
+    extra: { runId?: string; previousAuctionId?: string; attemptNumber?: number } = {},
   ): Promise<AuctionOpsView> {
     this.authz.require(actor, 'auction.manage');
+    const id = await this.db.transaction().execute((trx) => this.createIn(trx, actor, input, meta, extra));
+    return this.opsView(actor, id);
+  }
+
+  /** Creates a draft auction inside the caller's transaction (also used by runs and relaunches). */
+  async createIn(trx: Trx, actor: Actor, input: CreateAuctionInput, meta: RequestMeta, extra: { runId?: string; previousAuctionId?: string; attemptNumber?: number } = {}): Promise<string> {
+    const format = input.format ?? 'sealed';
     const startAt = new Date(input.start_at);
     if (startAt.getTime() < Date.now() - 5 * 60_000) throw Errors.validation('The start time is in the past');
-    if (input.start_price_paise % AUCTION_POLICY.bidStepPaise !== 0 || input.min_increment_paise % AUCTION_POLICY.bidStepPaise !== 0) {
+    const minIncrement = input.min_increment_paise ?? 2_000_00;
+    if (input.start_price_paise % AUCTION_POLICY.bidStepPaise !== 0 || minIncrement % AUCTION_POLICY.bidStepPaise !== 0) {
       throw Errors.validation('Prices must be whole thousands of rupees');
     }
     if (input.reserve_price_paise !== undefined && input.reserve_price_paise < input.start_price_paise) throw Errors.validation('The reserve cannot be below the start price');
-    const endAt = new Date(startAt.getTime() + input.duration_hours * 3_600_000);
-    const id = await this.db.transaction().execute(async (trx) => {
+    let endAt: Date;
+    let hardEndAt: Date | null = null;
+    if (format === 'live') {
+      const minutes = input.duration_minutes ?? AUCTION_POLICY.live.defaultDurationMinutes;
+      if (minutes < AUCTION_POLICY.live.minDurationMinutes || minutes > AUCTION_POLICY.live.maxDurationMinutes) {
+        throw Errors.validation(`A live auction runs ${AUCTION_POLICY.live.minDurationMinutes}–${AUCTION_POLICY.live.maxDurationMinutes} minutes`);
+      }
+      endAt = new Date(startAt.getTime() + minutes * 60_000);
+      hardEndAt = new Date(endAt.getTime() + AUCTION_POLICY.live.hardStopMinutes * 60_000);
+    } else {
+      if (!input.duration_hours) throw Errors.validation('A sealed auction needs duration_hours');
+      endAt = new Date(startAt.getTime() + input.duration_hours * 3_600_000);
+    }
+    // Bidding is binding until the seller decides: 24 h after the latest possible end.
+    const decisionDeadline = new Date((hardEndAt ?? endAt).getTime() + AUCTION_POLICY.sellerDecisionHours * 3_600_000);
+    {
       let src: { vehicleId: string; cityId: string; reportId: string; routeDecisionId: string | null };
       if (input.case_id) {
         const c = await trx.selectFrom('acquisition.acquisition_cases').select(['id', 'status', 'vehicle_id', 'city_id']).where('id', '=', input.case_id).forUpdate().executeTakeFirst();
@@ -98,25 +135,33 @@ export class AuctionsService {
             city_id: src.cityId,
             start_price_paise: input.start_price_paise,
             reserve_price_paise: input.reserve_price_paise ?? null,
-            min_increment_paise: input.min_increment_paise,
+            min_increment_paise: minIncrement,
             start_at: startAt,
             end_at: endAt,
-            decision_deadline: new Date(endAt.getTime() + AUCTION_POLICY.sellerDecisionHours * 3_600_000),
+            decision_deadline: decisionDeadline,
             confirm_hours: AUCTION_POLICY.confirmHours,
             commission_rule_id: rule.id,
             created_by: actor.userId,
+            format,
+            hard_end_at: hardEndAt,
+            max_extensions: AUCTION_POLICY.live.maxExtensions,
+            extension_seconds: AUCTION_POLICY.live.extensionSeconds,
+            increment_ladder: format === 'live' ? JSON.stringify(input.increment_ladder ?? AUCTION_POLICY.incrementLadder) : null,
+            scope: input.scope ?? 'city',
+            run_id: extra.runId ?? null,
+            previous_auction_id: extra.previousAuctionId ?? null,
+            attempt_number: extra.attemptNumber ?? 1,
           })
           .returning('id')
           .executeTakeFirstOrThrow();
         await this.transitions.recordInitial(trx, auctionMachine.name, a.id, 'draft', actor.userId);
-        await this.audit.record(trx, { actorUserId: actor.userId, action: 'auction.created', entityType: 'auction', entityId: a.id, after: input, meta });
+        await this.audit.record(trx, { actorUserId: actor.userId, action: 'auction.created', entityType: 'auction', entityId: a.id, after: { ...input, ...extra }, meta });
         return a.id;
       } catch (err) {
         if (isUniqueViolation(err, 'auctions_live_vehicle_uq')) throw new AppError('INVALID_TRANSITION', 409, 'This car already has an open auction');
         throw err;
       }
-    });
-    return this.opsView(actor, id);
+    }
   }
 
   /** Freezes the invitation list (eligible dealers now) and takes the vehicle's sales-channel lock. */
@@ -126,7 +171,7 @@ export class AuctionsService {
       const a = await this.core.lock(trx, id);
       const regBlock = await this.registration.saleBlocker(trx, a.vehicle_id);
       if (regBlock) throw new AppError('REGISTRATION_BLOCKED', 409, regBlock);
-      const dealers = await eligibleDealers(trx, a.city_id);
+      const dealers = await eligibleDealers(trx, a.scope === 'pan_india' ? null : a.city_id);
       if (!dealers.length) throw new AppError('DEALER_NOT_ELIGIBLE', 422, 'No eligible dealers in this city yet');
       await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id, event: 'schedule', actorUserId: actor.userId, expectedVersion: version });
       await trx
@@ -369,11 +414,12 @@ export class AuctionsService {
       .where('a.id', '=', id)
       .executeTakeFirst();
     if (!a) throw Errors.notFound('Auction');
+    const serverTime = await sql<{ t: Date }>`select clock_timestamp() as t`.execute(this.db);
     const [bids, invited, result] = await Promise.all([
       this.db
         .selectFrom('auction.bids as b')
         .innerJoin('identity.organisations as o', 'o.id', 'b.dealer_org_id')
-        .select(['o.trade_name', 'o.legal_name', 'b.amount_paise', 'b.placed_at', 'b.status'])
+        .select(['o.trade_name', 'o.legal_name', 'b.amount_paise', 'b.placed_at', 'b.status', 'b.source'])
         .where('b.auction_id', '=', id)
         .orderBy('b.amount_paise', 'desc')
         .orderBy('b.placed_at')
@@ -384,6 +430,7 @@ export class AuctionsService {
     return {
       id: a.id,
       auction_number: a.auction_number,
+      format: a.format,
       status: a.status,
       source: a.case_id ? 'seller_case' : 'trust_drive_stock',
       case_id: a.case_id,
@@ -397,19 +444,35 @@ export class AuctionsService {
       min_increment_paise: Number(a.min_increment_paise),
       start_at: a.start_at.toISOString(),
       end_at: a.end_at.toISOString(),
+      hard_end_at: a.hard_end_at?.toISOString() ?? null,
+      extension_count: a.extension_count,
+      max_extensions: a.max_extensions,
+      increment_ladder: (a.increment_ladder as { belowPaise: number | null; stepPaise: number }[] | null) ?? null,
+      scope: a.scope,
+      run_id: a.run_id,
+      attempt_number: a.attempt_number,
+      previous_auction_id: a.previous_auction_id,
+      closed_at: a.closed_at?.toISOString() ?? null,
       decision_deadline: a.decision_deadline.toISOString(),
       invited: Number(invited.n),
-      bids: bids.map((b) => ({ dealer: b.trade_name ?? b.legal_name, amount_paise: Number(b.amount_paise), placed_at: b.placed_at.toISOString(), status: b.status })),
+      bids: bids.map((b) => ({ dealer: b.trade_name ?? b.legal_name, amount_paise: Number(b.amount_paise), placed_at: b.placed_at.toISOString(), status: b.status, source: b.source })),
       result,
+      server_time: new Date(serverTime.rows[0]!.t).toISOString(),
       version: a.version,
     };
   }
 
-  // ================================================================ scheduler (worker job, every minute)
-  /** Moves auctions along by the clock: go live, close, present/no-sale, decision expiry, winner default. */
-  async tick(): Promise<{ live: number; closed: number; expired: number; defaulted: number }> {
-    const out = { live: 0, closed: 0, expired: 0, defaulted: 0 };
-    const starting = await this.db.selectFrom('auction.auctions').select('id').where('status', '=', 'scheduled').where('start_at', '<=', sql<Date>`now()`).where('end_at', '>', sql<Date>`now()`).execute();
+  // ================================================================ close loop (worker, every few seconds)
+  /**
+   * Starts auctions whose start time has come and closes those whose end has passed. Safe to run as often as
+   * you like, from several workers at once: every step locks the auction row and re-checks its status and its
+   * end time against the database clock (anti-sniping may have moved the end since the list was read).
+   * Lateness is never decided here: a bid at or after end_at is refused by the bid transaction itself, so a
+   * delayed or stopped loop cannot let a late bid in.
+   */
+  async closeDue(): Promise<{ live: number; closed: number }> {
+    const out = { live: 0, closed: 0 };
+    const starting = await this.db.selectFrom('auction.auctions').select('id').where('status', '=', 'scheduled').where('start_at', '<=', sql<Date>`clock_timestamp()`).where('end_at', '>', sql<Date>`clock_timestamp()`).execute();
     for (const r of starting) {
       await this.db.transaction().execute(async (trx) => {
         const a = await this.core.lock(trx, r.id);
@@ -419,12 +482,14 @@ export class AuctionsService {
         }
       });
     }
-    const ending = await this.db.selectFrom('auction.auctions').select('id').where('status', 'in', ['scheduled', 'live']).where('end_at', '<=', sql<Date>`now()`).execute();
+    const ending = await this.db.selectFrom('auction.auctions').select('id').where('status', 'in', ['scheduled', 'live']).where('end_at', '<=', sql<Date>`clock_timestamp()`).execute();
     for (const r of ending) {
       await this.db.transaction().execute(async (trx) => {
         const a = await this.core.lock(trx, r.id);
         if (a.status !== 'scheduled' && a.status !== 'live') return;
-        await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id: a.id, event: 'close', actorUserId: null });
+        const [{ over }] = (await sql<{ over: boolean }>`select ${a.end_at}::timestamptz <= clock_timestamp() as over`.execute(trx)).rows as [{ over: boolean }];
+        if (!over) return; // extended by a late-moment bid
+        await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id: a.id, event: 'close', actorUserId: null, set: { closed_at: sql`clock_timestamp()` } });
         if (await this.core.topBid(trx, a.id)) {
           await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id: a.id, event: 'present', actorUserId: null });
           if (a.case_id) {
@@ -439,6 +504,16 @@ export class AuctionsService {
         out.closed++;
       });
     }
+    return out;
+  }
+
+  // ================================================================ scheduler (worker job, every minute)
+  /** Moves auctions along by the clock: go live, close, present/no-sale, decision expiry, winner default. */
+  async tick(): Promise<{ live: number; closed: number; expired: number; defaulted: number }> {
+    const out = { live: 0, closed: 0, expired: 0, defaulted: 0 };
+    const c = await this.closeDue();
+    out.live = c.live;
+    out.closed = c.closed;
     const undecided = await this.db.selectFrom('auction.auctions').select('id').where('status', '=', 'awaiting_seller').where('decision_deadline', '<=', sql<Date>`now()`).execute();
     for (const r of undecided) {
       await this.db.transaction().execute(async (trx) => {

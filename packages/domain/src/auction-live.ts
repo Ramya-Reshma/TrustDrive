@@ -26,6 +26,27 @@ export function floorToBidStep(paise: number): number {
   return Math.floor(paise / AUCTION_POLICY.bidStepPaise) * AUCTION_POLICY.bidStepPaise;
 }
 
+export interface LiveBidCheck {
+  now: Date;
+  startAt: Date;
+  endAt: Date;
+  status: string;
+  startPricePaise: number;
+  currentHighPaise: number | null;
+  ladder?: readonly IncrementBand[] | null;
+  amountPaise: number;
+}
+
+/** Why a manual bid on a live auction is not acceptable (database clock), or null. */
+export function liveBidRejection(b: LiveBidCheck): { code: 'AUCTION_NOT_LIVE' | 'BID_TOO_LOW' | 'BID_INVALID'; message: string } | null {
+  if (!['scheduled', 'live'].includes(b.status) || b.now < b.startAt) return { code: 'AUCTION_NOT_LIVE', message: 'Bidding has not started' };
+  if (b.now >= b.endAt) return { code: 'AUCTION_NOT_LIVE', message: 'Bidding has closed' };
+  if (!Number.isSafeInteger(b.amountPaise) || b.amountPaise % AUCTION_POLICY.bidStepPaise !== 0) return { code: 'BID_INVALID', message: 'Bids must be in whole thousands of rupees' };
+  const min = minimumNextBid(b.startPricePaise, b.currentHighPaise, b.ladder ?? AUCTION_POLICY.incrementLadder);
+  if (b.amountPaise < min) return { code: 'BID_TOO_LOW', message: `Your bid must be at least ₹${(min / 100).toLocaleString('en-IN')}` };
+  return null;
+}
+
 // ------------------------------------------------------------------ proxy bidding
 export interface ProxyIn {
   proxyId: string;

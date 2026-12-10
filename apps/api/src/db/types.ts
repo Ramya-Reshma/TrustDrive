@@ -826,7 +826,7 @@ export interface ExpensesTable {
 export interface PayoutsTable {
   id: Generated<string>;
   payout_number: string;
-  purpose: 'seller_payment' | 'loan_payoff' | 'vendor';
+  purpose: 'seller_payment' | 'loan_payoff' | 'vendor' | 'deposit_refund';
   purchase_order_id: string | null;
   expense_id: string | null;
   payee_party_id: string | null;
@@ -852,6 +852,7 @@ export interface PayoutsTable {
   sent_at: TimestampNullable;
   reversed_at: TimestampNullable;
   fees_paise: number | null;
+  deposit_refund_id: string | null;
 }
 export interface BankAccountsTable {
   id: Generated<string>;
@@ -1089,6 +1090,8 @@ export interface DealerProfilesTable {
   status_reason: string | null;
   created_at: Generated<Date>;
   version: Generated<number>;
+  kam_user_id: string | null;
+  buying_limit_multiplier: number | null;
 }
 export interface DealerDocumentsTable {
   organisation_id: string;
@@ -1142,7 +1145,7 @@ export interface DealerReceiptsTable {
 export interface AuctionsTable {
   id: Generated<string>;
   auction_number: string;
-  type: Generated<'sealed'>;
+  format: Generated<'live' | 'sealed'>;
   vehicle_id: string;
   case_id: string | null;
   inventory_unit_id: string | null;
@@ -1162,6 +1165,17 @@ export interface AuctionsTable {
   created_by: string;
   created_at: Generated<Date>;
   version: Generated<number>;
+  // v2 (0028)
+  run_id: string | null;
+  hard_end_at: TimestampNullable;
+  extension_count: Generated<number>;
+  max_extensions: Generated<number>;
+  extension_seconds: Generated<number>;
+  attempt_number: Generated<number>;
+  previous_auction_id: string | null;
+  increment_ladder: ColumnType<unknown, string | null | undefined, string | null>;
+  scope: Generated<'city' | 'pan_india'>;
+  closed_at: TimestampNullable;
 }
 export interface AuctionInvitationsTable {
   auction_id: string;
@@ -1178,6 +1192,8 @@ export interface BidsTable {
   placed_at: Generated<Date>;
   status: Generated<'active' | 'outbid' | 'won' | 'lost' | 'void'>;
   idempotency_key: string | null;
+  source: Generated<'manual' | 'auto'>;
+  proxy_id: string | null;
 }
 export interface AuctionResultsTable {
   id: Generated<string>;
@@ -1191,11 +1207,192 @@ export interface AuctionResultsTable {
   confirm_deadline: Timestamp;
   dealer_confirmed_at: TimestampNullable;
   dealer_confirmed_by: string | null;
-  status: Generated<'awarded' | 'completed' | 'defaulted'>;
+  status: Generated<'awarded' | 'completed' | 'defaulted' | 'cancelled'>;
   buyer_premium_paise: number;
   rule_snapshot: Json;
   payment_reference: string | null;
   completed_at: TimestampNullable;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+  via_negotiation: Generated<boolean>;
+}
+
+// ---------------------------------------------------------------- auction v2 (0028–0033, ADR 0017)
+export interface AuctionRunsTable {
+  id: Generated<string>;
+  run_number: string;
+  name: string;
+  city_id: string | null;
+  starts_at: Timestamp;
+  stagger_seconds: Generated<number>;
+  duration_minutes: Generated<number>;
+  status: Generated<'draft' | 'scheduled' | 'live' | 'closed' | 'cancelled'>;
+  created_by: string;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface ProxyBidsTable {
+  id: Generated<string>;
+  seq: ColumnType<number, never, never>;
+  auction_id: string;
+  dealer_org_id: string;
+  set_by_user_id: string;
+  max_paise: number;
+  status: Generated<'active' | 'exhausted' | 'cancelled' | 'closed'>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+export interface WatchlistTable {
+  dealer_org_id: string;
+  auction_id: string;
+  added_by: string;
+  added_at: Generated<Date>;
+  reminded_at: TimestampNullable;
+}
+export interface DealerAlertsTable {
+  id: Generated<string>;
+  dealer_org_id: string;
+  created_by: string;
+  make_id: string | null;
+  model_id: string | null;
+  year_from: number | null;
+  year_to: number | null;
+  max_km: number | null;
+  fuel: string | null;
+  budget_max_paise: number | null;
+  city_id: string | null;
+  active: Generated<boolean>;
+  created_at: Generated<Date>;
+}
+export interface DealerAlertMatchesTable {
+  alert_id: string;
+  auction_id: string;
+  matched_at: Generated<Date>;
+}
+export interface NegotiationsTable {
+  id: Generated<string>;
+  auction_id: string;
+  status: Generated<'open' | 'countered' | 'seller_asked' | 'pending_approval' | 'agreed' | 'failed'>;
+  top_bid_paise: number;
+  reserve_price_paise: number;
+  deadline: Timestamp;
+  offer_rank: number | null;
+  offer_bid_id: string | null;
+  offer_dealer_org_id: string | null;
+  offer_amount_paise: number | null;
+  offer_deadline: TimestampNullable;
+  proposed_by: string | null;
+  approved_by: string | null;
+  approved_at: TimestampNullable;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface NegotiationEventsTable {
+  id: Generated<string>;
+  negotiation_id: string;
+  event: string;
+  actor_type: 'staff' | 'seller' | 'dealer' | 'system';
+  actor_user_id: string | null;
+  dealer_org_id: string | null;
+  amount_paise: number | null;
+  note: string | null;
+  occurred_at: Generated<Date>;
+}
+export interface PostWinTable {
+  id: Generated<string>;
+  result_id: string;
+  auction_id: string;
+  dealer_org_id: string;
+  status: Generated<string>;
+  confirm_deadline: Timestamp;
+  pdi_deadline: TimestampNullable;
+  payment_deadline: TimestampNullable;
+  pdi_at: TimestampNullable;
+  pdi_by: string | null;
+  pdi_notes: string | null;
+  final_price_paise: number;
+  buyer_premium_paise: number;
+  payment_method: 'direct_to_seller' | 'razorpay' | 'bank_transfer' | null;
+  payment_reference: string | null;
+  gateway_order_id: string | null;
+  paid_at: TimestampNullable;
+  paid_recorded_by: string | null;
+  delivery_mode: 'hub' | 'doorstep' | null;
+  delivery_slot_at: TimestampNullable;
+  delivery_address: string | null;
+  delivery_person: string | null;
+  delivery_phone: string | null;
+  handover_checklist: ColumnType<unknown, string | null | undefined, string | null>;
+  documents_handed: Generated<string[]>;
+  handover_photo_ids: Generated<string[]>;
+  handover_km: number | null;
+  delivered_at: TimestampNullable;
+  delivered_by: string | null;
+  completed_at: TimestampNullable;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface MismatchClaimsTable {
+  id: Generated<string>;
+  post_win_id: string;
+  raised_by: string;
+  items: Json;
+  description: string;
+  requested_reduction_paise: number | null;
+  status: Generated<'open' | 'rejected' | 'repriced' | 'deal_cancelled'>;
+  decided_by: string | null;
+  decided_at: TimestampNullable;
+  decision_note: string | null;
+  new_price_paise: number | null;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface MismatchClaimMediaTable {
+  claim_id: string;
+  media_id: string;
+}
+export interface DepositTopupsTable {
+  id: Generated<string>;
+  topup_number: string;
+  organisation_id: string;
+  amount_paise: number;
+  provider: 'razorpay' | 'simulated';
+  provider_order_id: string;
+  provider_payment_id: string | null;
+  status: Generated<'created' | 'captured' | 'failed'>;
+  created_by: string;
+  journal_entry_id: string | null;
+  created_at: Generated<Date>;
+  captured_at: TimestampNullable;
+  version: Generated<number>;
+}
+export interface DepositRefundsTable {
+  id: Generated<string>;
+  refund_number: string;
+  organisation_id: string;
+  amount_paise: number;
+  status: Generated<'requested' | 'approved' | 'paid' | 'rejected'>;
+  requested_by: string;
+  requested_at: Generated<Date>;
+  decided_by: string | null;
+  decided_at: TimestampNullable;
+  note: string | null;
+  payout_id: string | null;
+  created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface AuctionIntegrityFlagsTable {
+  id: Generated<string>;
+  kind: 'linked_dealer' | 'bid_pair' | 'win_then_default' | 'bid_then_claim';
+  dealer_org_id: string;
+  other_dealer_org_id: string | null;
+  auction_id: string | null;
+  details: Json;
+  fingerprint: string;
+  status: Generated<'open' | 'dismissed' | 'actioned'>;
+  reviewed_by: string | null;
+  reviewed_at: TimestampNullable;
+  note: string | null;
   created_at: Generated<Date>;
   version: Generated<number>;
 }
@@ -1374,6 +1571,19 @@ export interface Database {
   'auction.auction_invitations': AuctionInvitationsTable;
   'auction.bids': BidsTable;
   'auction.auction_results': AuctionResultsTable;
+  'auction.auction_runs': AuctionRunsTable;
+  'auction.proxy_bids': ProxyBidsTable;
+  'auction.watchlist': WatchlistTable;
+  'auction.dealer_alerts': DealerAlertsTable;
+  'auction.dealer_alert_matches': DealerAlertMatchesTable;
+  'auction.negotiations': NegotiationsTable;
+  'auction.negotiation_events': NegotiationEventsTable;
+  'auction.post_win': PostWinTable;
+  'auction.mismatch_claims': MismatchClaimsTable;
+  'auction.mismatch_claim_media': MismatchClaimMediaTable;
+  'auction.integrity_flags': AuctionIntegrityFlagsTable;
+  'finance.deposit_topups': DepositTopupsTable;
+  'finance.deposit_refunds': DepositRefundsTable;
   'vehicle.vehicle_channel_locks': VehicleChannelLocksTable;
   'listing.listings': ListingsTable;
   'listing.listing_report_pdfs': ListingReportPdfsTable;

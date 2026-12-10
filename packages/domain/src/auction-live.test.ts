@@ -10,6 +10,7 @@ import {
   dealerViewOfAuction,
   findTransition,
   incrementFor,
+  liveBidRejection,
   minimumNextBid,
   negotiationMachine,
   postWinMachine,
@@ -294,5 +295,24 @@ describe('v2 machines', () => {
   it('claims end in exactly one outcome', () => {
     expect(findTransition(claimMachine, 'open', 'reprice')?.to).toBe('repriced');
     expect(findTransition(claimMachine, 'repriced', 'reject')).toBeUndefined();
+  });
+});
+
+describe('liveBidRejection', () => {
+  const base = { now: new Date('2026-12-10T10:10:00Z'), startAt: new Date('2026-12-10T10:00:00Z'), endAt: new Date('2026-12-10T10:30:00Z'), status: 'live', startPricePaise: L(3), currentHighPaise: L(3.5), amountPaise: L(3.52) };
+  it('accepts the minimum next bid', () => expect(liveBidRejection(base)).toBeNull());
+  it('refuses a bid below current + increment', () => expect(liveBidRejection({ ...base, amountPaise: L(3.51) })).toMatchObject({ code: 'BID_TOO_LOW' }));
+  it('refuses at or after the end by the database clock', () => {
+    expect(liveBidRejection({ ...base, now: base.endAt })).toMatchObject({ code: 'AUCTION_NOT_LIVE' });
+    expect(liveBidRejection({ ...base, now: new Date('2026-12-10T10:30:01Z') })).toMatchObject({ code: 'AUCTION_NOT_LIVE' });
+  });
+  it('refuses before the start and in other states', () => {
+    expect(liveBidRejection({ ...base, now: new Date('2026-12-10T09:59:00Z') })).toMatchObject({ code: 'AUCTION_NOT_LIVE' });
+    expect(liveBidRejection({ ...base, status: 'closed' })).toMatchObject({ code: 'AUCTION_NOT_LIVE' });
+  });
+  it('refuses amounts that are not whole thousands', () => expect(liveBidRejection({ ...base, amountPaise: L(3.52) + 50 })).toMatchObject({ code: 'BID_INVALID' }));
+  it('the first bid must reach the start price', () => {
+    expect(liveBidRejection({ ...base, currentHighPaise: null, amountPaise: L(2.99) })).toMatchObject({ code: 'BID_TOO_LOW' });
+    expect(liveBidRejection({ ...base, currentHighPaise: null, amountPaise: L(3) })).toBeNull();
   });
 });

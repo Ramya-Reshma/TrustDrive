@@ -1,11 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { DealerAuctionView } from '@trust-drive/contracts';
-import { bidRejection, dealerIneligibility, minimumBid, NON_PUBLIC_SHOTS } from '@trust-drive/domain';
+import { dealerViewOfAuction, NON_PUBLIC_SHOTS } from '@trust-drive/domain';
 import { sql } from 'kysely';
 import { AppError, Errors } from '../common/errors';
 import type { RequestMeta } from '../common/request-context';
 import { DB, type Db } from '../db/database';
-import { dealerFacts } from '../dealer/eligibility';
 import type { Actor } from '../identity/actor';
 import { AuthzService } from '../identity/authz.service';
 import { STORAGE, type Storage } from '../media/storage';
@@ -13,6 +12,7 @@ import { OpsTaskService } from '../ops/ops.module';
 import { AuditService } from '../platform/audit.service';
 import { VehicleService } from '../vehicle/vehicle.module';
 import { AuctionCore } from './auction-core.service';
+import { BiddingService } from './bidding.service';
 
 /** Dealer portal: auction list and detail, bids, confirming a win. Never another dealer's identity or amount. */
 @Injectable()
@@ -25,6 +25,7 @@ export class DealerAuctionsService {
     private readonly tasks: OpsTaskService,
     private readonly audit: AuditService,
     private readonly core: AuctionCore,
+    private readonly bidding: BiddingService,
   ) {}
 
   private async dealerOrg(actor: Actor): Promise<string> {
@@ -41,7 +42,7 @@ export class DealerAuctionsService {
       .select('a.id')
       .where((eb) =>
         eb.or([
-          eb('a.status', 'in', ['scheduled', 'live', 'closed', 'awaiting_seller']),
+          eb('a.status', 'in', ['scheduled', 'live', 'closed', 'awaiting_seller', 'negotiation']),
           eb.exists(eb.selectFrom('auction.auction_results as r').select('r.id').whereRef('r.auction_id', '=', 'a.id').where('r.dealer_org_id', '=', org)),
         ]),
       )
@@ -65,6 +66,7 @@ export class DealerAuctionsService {
       .select([
         'a.id',
         'a.auction_number',
+        'a.format',
         'a.status',
         'a.vehicle_id',
         'a.case_id',
@@ -89,14 +91,16 @@ export class DealerAuctionsService {
       .where('a.id', '=', id)
       .executeTakeFirst();
     if (!a) throw Errors.notFound('Auction');
-    const [mine, top, result, km, photos] = await Promise.all([
-      this.db.selectFrom('auction.bids').select(['amount_paise']).where('auction_id', '=', id).where('dealer_org_id', '=', org).where('status', 'in', ['active', 'won']).executeTakeFirst(),
-      this.core.topBid(this.db, id),
+    const [facts, mine, result, km, photos] = await Promise.all([
+      this.core.facts(this.db, id),
+      this.core.mine(this.db, id, org),
       this.db.selectFrom('auction.auction_results').selectAll().where('auction_id', '=', id).where('dealer_org_id', '=', org).where('status', '<>', 'defaulted').executeTakeFirst(),
       this.vehicles.latestKm(this.db, a.vehicle_id),
       this.dealerPhotos(a.inspection_id),
     ]);
-    const myBid = mine ? Number(mine.amount_paise) : null;
+    // The one place that decides what this dealer may see (packages/domain dealerViewOfAuction).
+    const state = dealerViewOfAuction(facts, { dealerId: org, myBidPaise: mine.myBidPaise, myMaxPaise: mine.myMaxPaise });
+    const myBid = mine.myBidPaise;
     const pickup = a.inventory_unit_id
       ? await this.db
           .selectFrom('inventory.inventory_units as u')
@@ -109,6 +113,7 @@ export class DealerAuctionsService {
     return {
       id: a.id,
       auction_number: a.auction_number,
+      format: a.format,
       title: [a.mfg_year, a.make, a.model].filter(Boolean).join(' ') || 'Car',
       year: a.mfg_year,
       km,
@@ -119,11 +124,17 @@ export class DealerAuctionsService {
       start_price_paise: Number(a.start_price_paise),
       min_increment_paise: Number(a.min_increment_paise),
       start_at: a.start_at.toISOString(),
-      end_at: a.end_at.toISOString(),
+      end_at: state.end_at,
+      extension_count: state.extension_count,
       decision_deadline: a.decision_deadline.toISOString(),
+      current_bid_paise: state.current_bid_paise,
+      bid_count: state.bid_count,
+      bidder_count: state.bidder_count,
       my_bid_paise: myBid,
-      my_rank: myBid === null || !top ? null : top.dealer_org_id === org ? 'highest' : 'not_highest',
-      min_next_bid_paise: minimumBid(Number(a.start_price_paise), Number(a.min_increment_paise), myBid),
+      my_rank: myBid === null || !facts.top ? null : facts.top.dealerId === org ? 'highest' : 'not_highest',
+      my_status: state.my_status,
+      my_max_paise: state.my_max_paise,
+      min_next_bid_paise: state.min_next_bid_paise,
       photos,
       report: { overall_score: Number(a.overall_score), sections: p.sections ?? [], red_flags: p.red_flags ?? [] },
       award: result
@@ -157,43 +168,7 @@ export class DealerAuctionsService {
 
   async placeBid(actor: Actor, id: string, amountPaise: number, idempotencyKey: string | undefined, meta: RequestMeta): Promise<DealerAuctionView> {
     const org = await this.dealerOrg(actor);
-    await this.db.transaction().execute(async (trx) => {
-      // Serialise bids per auction; time comes from the database inside this transaction.
-      const a = await trx
-        .selectFrom('auction.auctions')
-        .select(['id', 'status', 'start_at', 'end_at', 'start_price_paise', 'min_increment_paise', 'city_id', sql<Date>`clock_timestamp()`.as('now')])
-        .where('id', '=', id)
-        .forUpdate()
-        .executeTakeFirst();
-      const invited = a && (await trx.selectFrom('auction.auction_invitations').select('dealer_org_id').where('auction_id', '=', id).where('dealer_org_id', '=', org).executeTakeFirst());
-      if (!a || !invited) throw Errors.notFound('Auction');
-      if (idempotencyKey) {
-        const replay = await trx.selectFrom('auction.bids').select('id').where('auction_id', '=', id).where('dealer_org_id', '=', org).where('idempotency_key', '=', idempotencyKey).executeTakeFirst();
-        if (replay) return;
-      }
-      const [f] = await dealerFacts(trx, [org]);
-      const reasons = dealerIneligibility({ ...f!.facts, openAwards: 0 }, a.city_id);
-      if (reasons.length) throw new AppError('DEALER_NOT_ELIGIBLE', 403, reasons.join('; '));
-      const own = await trx.selectFrom('auction.bids').select(['id', 'amount_paise']).where('auction_id', '=', id).where('dealer_org_id', '=', org).where('status', '=', 'active').executeTakeFirst();
-      const rejection = bidRejection({
-        now: new Date(a.now),
-        startAt: a.start_at,
-        endAt: a.end_at,
-        status: a.status,
-        startPricePaise: Number(a.start_price_paise),
-        minIncrementPaise: Number(a.min_increment_paise),
-        ownPreviousPaise: own ? Number(own.amount_paise) : null,
-        amountPaise,
-      });
-      if (rejection) throw new AppError(rejection.code, rejection.code === 'AUCTION_NOT_LIVE' ? 409 : 422, rejection.message);
-      if (own) await trx.updateTable('auction.bids').set({ status: 'outbid' }).where('id', '=', own.id).execute();
-      const bid = await trx
-        .insertInto('auction.bids')
-        .values({ auction_id: id, dealer_org_id: org, placed_by_user_id: actor.userId, amount_paise: amountPaise, idempotency_key: idempotencyKey ?? null })
-        .returning('id')
-        .executeTakeFirstOrThrow();
-      await this.audit.record(trx, { actorUserId: actor.userId, action: 'auction.bid_placed', entityType: 'auction', entityId: id, after: { bid_id: bid.id, amount_paise: amountPaise }, meta });
-    });
+    await this.bidding.placeBid(actor, org, id, amountPaise, idempotencyKey, meta);
     return this.dealerView(actor, id, org);
   }
 
