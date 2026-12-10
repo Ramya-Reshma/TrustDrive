@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Headers, HttpCode, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { auctionCommandBody, auctionDecisionBody, completeAuctionBody, createAuctionBody, placeBidBody } from '@trust-drive/contracts';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Put, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { auctionCommandBody, auctionDecisionBody, completeAuctionBody, createAuctionBody, placeBidBody, setProxyBody } from '@trust-drive/contracts';
 import { z } from 'zod';
 import { AcquisitionModule } from '../acquisition/acquisition.module';
 import { CurrentActor, Meta, RequirePermission, type RequestMeta } from '../common/request-context';
@@ -103,6 +103,23 @@ export class DealerAuctionsController {
     @Headers('idempotency-key') key?: string,
   ) {
     return { data: await this.auctions.placeBid(a, id, b.amount_paise, key?.slice(0, 100), m) };
+  }
+
+  /** Auto-bid: a private maximum. The system bids for the dealer one increment at a time, never above it. */
+  @Put(':id/proxy')
+  async setProxy(
+    @CurrentActor() a: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(zp(setProxyBody)) b: z.infer<typeof setProxyBody>,
+    @Meta() m: RequestMeta,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    return { data: await this.auctions.setProxy(a, id, b.max_paise, key?.slice(0, 100), m) };
+  }
+
+  @Delete(':id/proxy')
+  async cancelProxy(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Meta() m: RequestMeta) {
+    return { data: await this.auctions.cancelProxy(a, id, m) };
   }
 
   @Post(':id/confirm')

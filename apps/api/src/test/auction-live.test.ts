@@ -88,7 +88,8 @@ describe('live auctions (auction v2, step 4)', () => {
     // 60 seconds left → extended to about 2 minutes from now.
     await migratorQuery(`update auction.auctions set end_at = now() + interval '60 seconds' where id = $1`, [auc.id]);
     await bid(a, auc.id, L(3)).expect(201);
-    let [row] = await migratorQuery<{ left: number; n: number }>(`select extract(epoch from end_at - now())::float as left, extension_count as n from auction.auctions where id = $1`, [auc.id]);
+    type Row = { left: number; n: number; at_hard?: boolean };
+    let [row] = await migratorQuery<Row>(`select extract(epoch from end_at - now())::float as left, extension_count as n from auction.auctions where id = $1`, [auc.id]);
     expect(row!.n).toBe(1);
     expect(row!.left).toBeGreaterThan(110);
     expect(row!.left).toBeLessThanOrEqual(120);
@@ -98,20 +99,20 @@ describe('live auctions (auction v2, step 4)', () => {
     // Plenty of time left: no extension.
     await migratorQuery(`update auction.auctions set end_at = now() + interval '10 minutes' where id = $1`, [auc.id]);
     await bid(b, auc.id, L(3.02)).expect(201);
-    [row] = await migratorQuery(`select extension_count as n, extract(epoch from end_at - now())::float as left from auction.auctions where id = $1`, [auc.id]);
+    [row] = await migratorQuery<Row>(`select extension_count as n, extract(epoch from end_at - now())::float as left from auction.auctions where id = $1`, [auc.id]);
     expect(row!.n).toBe(1);
 
     // The tenth extension is the last one.
     await migratorQuery(`update auction.auctions set end_at = now() + interval '30 seconds', extension_count = 10 where id = $1`, [auc.id]);
     await bid(a, auc.id, L(3.04)).expect(201);
-    [row] = await migratorQuery(`select extension_count as n, extract(epoch from end_at - now())::float as left from auction.auctions where id = $1`, [auc.id]);
+    [row] = await migratorQuery<Row>(`select extension_count as n, extract(epoch from end_at - now())::float as left from auction.auctions where id = $1`, [auc.id]);
     expect(row!.n).toBe(10);
     expect(row!.left).toBeLessThan(31);
 
     // Never past the hard stop.
     await migratorQuery(`update auction.auctions set end_at = now() + interval '30 seconds', extension_count = 2, hard_end_at = now() + interval '50 seconds' where id = $1`, [auc.id]);
     await bid(b, auc.id, L(3.06)).expect(201);
-    [row] = await migratorQuery(`select extension_count as n, extract(epoch from end_at - now())::float as left, (end_at = hard_end_at) as at_hard from auction.auctions where id = $1`, [auc.id]);
+    [row] = await migratorQuery<Row>(`select extension_count as n, extract(epoch from end_at - now())::float as left, (end_at = hard_end_at) as at_hard from auction.auctions where id = $1`, [auc.id]);
     expect(row!.n).toBe(3);
     expect(row!.left).toBeLessThanOrEqual(50);
     expect(row!.left).toBeGreaterThan(40);

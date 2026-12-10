@@ -210,6 +210,7 @@ export class AuctionsService {
         set: { cancel_reason: input.reason },
       });
       await trx.updateTable('auction.bids').set({ status: 'void' }).where('auction_id', '=', id).where('status', '=', 'active').execute();
+      await trx.updateTable('auction.proxy_bids').set({ status: 'closed', updated_at: sql<Date>`clock_timestamp()` }).where('auction_id', '=', id).where('status', '=', 'active').execute();
       if (wasScheduled) await this.core.releaseVehicle(trx, a, actor.userId);
       await this.audit.record(trx, { actorUserId: actor.userId, action: 'auction.cancelled', entityType: 'auction', entityId: id, after: { reason: input.reason }, meta });
     });
@@ -490,6 +491,7 @@ export class AuctionsService {
         const [{ over }] = (await sql<{ over: boolean }>`select ${a.end_at}::timestamptz <= clock_timestamp() as over`.execute(trx)).rows as [{ over: boolean }];
         if (!over) return; // extended by a late-moment bid
         await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id: a.id, event: 'close', actorUserId: null, set: { closed_at: sql`clock_timestamp()` } });
+        await trx.updateTable('auction.proxy_bids').set({ status: 'closed', updated_at: sql<Date>`clock_timestamp()` }).where('auction_id', '=', a.id).where('status', '=', 'active').execute();
         if (await this.core.topBid(trx, a.id)) {
           await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id: a.id, event: 'present', actorUserId: null });
           if (a.case_id) {

@@ -196,11 +196,11 @@ export class AuctionCore {
     };
   }
 
-  /** This dealer's current bid and private auto-bid maximum on an auction. */
+  /** This dealer's current bid and private auto-bid maximum (active, or the last one if it was used up) on an auction. */
   async mine(db: DbOrTrx, auctionId: string, orgId: string): Promise<{ myBidPaise: number | null; myMaxPaise: number | null }> {
     const [bid, proxy] = await Promise.all([
       db.selectFrom('auction.bids').select('amount_paise').where('auction_id', '=', auctionId).where('dealer_org_id', '=', orgId).where('status', 'in', ['active', 'won']).executeTakeFirst(),
-      db.selectFrom('auction.proxy_bids').select('max_paise').where('auction_id', '=', auctionId).where('dealer_org_id', '=', orgId).where('status', '=', 'active').executeTakeFirst(),
+      db.selectFrom('auction.proxy_bids').select('max_paise').where('auction_id', '=', auctionId).where('dealer_org_id', '=', orgId).where('status', 'in', ['active', 'exhausted']).orderBy('seq', 'desc').limit(1).executeTakeFirst(),
     ]);
     return { myBidPaise: bid ? Number(bid.amount_paise) : null, myMaxPaise: proxy ? Number(proxy.max_paise) : null };
   }
