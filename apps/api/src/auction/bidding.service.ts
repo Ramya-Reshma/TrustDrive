@@ -1,13 +1,18 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { applyAntiSniping, AUCTION_POLICY, bidRejection, dealerIneligibility, liveBidRejection, minimumNextBid, resolveProxyBids, type IncrementBand, type ProxyIn } from '@trust-drive/domain';
+import { applyAntiSniping, AUCTION_POLICY, bidRejection, buyingPowerCheck, dealerIneligibility, liveBidRejection, minimumNextBid, resolveProxyBids, type IncrementBand, type ProxyIn } from '@trust-drive/domain';
 import { sql } from 'kysely';
 import { AppError, Errors } from '../common/errors';
 import type { RequestMeta } from '../common/request-context';
 import { DB, type Db, type Trx } from '../db/database';
-import { dealerFacts } from '../dealer/eligibility';
+import { dealerExposures, dealerFacts } from '../dealer/eligibility';
 import type { Actor } from '../identity/actor';
 import { AuditService } from '../platform/audit.service';
 import { OutboxService } from '../platform/outbox.service';
+
+/** Every bid endpoint needs an Idempotency-Key; checked once the dealer is known to be allowed to bid at all. */
+function requireKey(key: string | undefined): void {
+  if (!key) throw new AppError('IDEMPOTENCY_KEY_REQUIRED', 400, 'A valid Idempotency-Key header is required');
+}
 
 /**
  * Bid placement for both formats. One transaction per bid: the auction row is locked (bids on one auction are
@@ -34,6 +39,8 @@ export class BiddingService {
         if (replay) return;
       }
       await this.checkDealer(trx, orgId, a.city_id, a.scope);
+      requireKey(idempotencyKey);
+      await this.checkBuyingPower(trx, orgId, auctionId, amountPaise);
       await this.checkRate(trx, orgId);
 
       const own = await trx.selectFrom('auction.bids').select(['id', 'amount_paise']).where('auction_id', '=', auctionId).where('dealer_org_id', '=', orgId).where('status', '=', 'active').executeTakeFirst();
@@ -72,11 +79,12 @@ export class BiddingService {
   }
 
   /** Sets, raises or lowers this dealer's private auto-bid maximum on a live auction. */
-  async setProxy(actor: Actor, orgId: string, auctionId: string, maxPaise: number, meta: RequestMeta): Promise<void> {
+  async setProxy(actor: Actor, orgId: string, auctionId: string, maxPaise: number, idempotencyKey: string | undefined, meta: RequestMeta): Promise<void> {
     await this.db.transaction().execute(async (trx) => {
       const a = await this.lockForBid(trx, auctionId, orgId);
       if (a.format !== 'live') throw Errors.validation('Auto-bid is for live auctions');
       await this.checkDealer(trx, orgId, a.city_id, a.scope);
+      requireKey(idempotencyKey);
       const now = new Date(a.now);
       if (!['scheduled', 'live'].includes(a.status) || now < a.start_at || now >= a.end_at) throw new AppError('AUCTION_NOT_LIVE', 409, 'Bidding is not open');
       if (!Number.isSafeInteger(maxPaise) || maxPaise % AUCTION_POLICY.bidStepPaise !== 0) throw new AppError('BID_INVALID', 422, 'Your maximum must be in whole thousands of rupees');
@@ -89,6 +97,8 @@ export class BiddingService {
       if (maxPaise < floor) {
         throw new AppError('BID_TOO_LOW', 422, leading ? `Your maximum must be above the current price of ₹${(price! / 100).toLocaleString('en-IN')}` : `Your maximum must be at least ₹${(floor / 100).toLocaleString('en-IN')}`);
       }
+      // The first step the auto-bid would take must fit the buying limit (later steps are capped by it).
+      await this.checkBuyingPower(trx, orgId, auctionId, floor);
       const existing = await trx.selectFrom('auction.proxy_bids').select(['id', 'max_paise']).where('auction_id', '=', auctionId).where('dealer_org_id', '=', orgId).where('status', '=', 'active').forUpdate().executeTakeFirst();
       if (existing && Number(existing.max_paise) === maxPaise) return; // same maximum again: nothing changes, and the place in the queue is kept
       if (existing) await trx.updateTable('auction.proxy_bids').set({ status: 'cancelled', updated_at: sql<Date>`clock_timestamp()` }).where('id', '=', existing.id).execute();
@@ -136,7 +146,9 @@ export class BiddingService {
     const ladder = (a.increment_ladder as IncrementBand[] | null) ?? AUCTION_POLICY.incrementLadder;
     const top = await this.topOf(trx, a.id);
     const proxyRows = await trx.selectFrom('auction.proxy_bids').select(['id', 'seq', 'dealer_org_id', 'set_by_user_id', 'max_paise']).where('auction_id', '=', a.id).where('status', '=', 'active').execute();
-    const proxies: ProxyIn[] = proxyRows.map((p) => ({ proxyId: p.id, dealerId: p.dealer_org_id, maxPaise: Number(p.max_paise), seq: Number(p.seq) }));
+    // Buying limit: an auto-bid never steps above what the dealer can still commit (deposit × multiplier − other exposure).
+    const caps = await this.capsFor(trx, [...new Set(proxyRows.map((p) => p.dealer_org_id))], a.id);
+    const proxies: ProxyIn[] = proxyRows.map((p) => ({ proxyId: p.id, dealerId: p.dealer_org_id, maxPaise: Number(p.max_paise), seq: Number(p.seq), capPaise: caps.get(p.dealer_org_id) }));
     const result = resolveProxyBids({
       startPricePaise: Number(a.start_price_paise),
       current: top ? { dealerId: top.dealer_org_id, amountPaise: Number(top.amount_paise) } : null,
@@ -231,6 +243,25 @@ export class BiddingService {
     const [f] = await dealerFacts(trx, [orgId]);
     const reasons = dealerIneligibility({ ...f!.facts, openAwards: 0 }, scope === 'pan_india' ? null : cityId);
     if (reasons.length) throw new AppError('DEALER_NOT_ELIGIBLE', 403, reasons.join('; '));
+  }
+
+  /** The sum of leading bids and unpaid awards (other auctions) plus this amount must stay within deposit × multiplier. */
+  private async checkBuyingPower(trx: Trx, orgId: string, auctionId: string, amountPaise: number) {
+    const [f] = await dealerFacts(trx, [orgId]);
+    const exposure = (await dealerExposures(trx, [orgId], auctionId)).get(orgId) ?? 0;
+    const power = buyingPowerCheck({ depositHeldPaise: f!.facts.depositHeldPaise, multiplier: f!.multiplier, otherExposurePaise: exposure, amountPaise });
+    if (!power.ok) {
+      throw new AppError('BUYING_LIMIT_EXCEEDED', 422, `${power.message}. Your buying limit is ₹${(power.limitPaise / 100).toLocaleString('en-IN')}; ₹${(power.availablePaise / 100).toLocaleString('en-IN')} is available for this car.`, {
+        limit_paise: power.limitPaise,
+        available_paise: power.availablePaise,
+      });
+    }
+  }
+
+  /** Per dealer: what they can still commit on this auction. */
+  private async capsFor(trx: Trx, orgIds: string[], auctionId: string): Promise<Map<string, number>> {
+    const [facts, exposures] = await Promise.all([dealerFacts(trx, orgIds), dealerExposures(trx, orgIds, auctionId)]);
+    return new Map(facts.map((f) => [f.orgId, buyingPowerCheck({ depositHeldPaise: f.facts.depositHeldPaise, multiplier: f.multiplier, otherExposurePaise: exposures.get(f.orgId) ?? 0, amountPaise: 0 }).availablePaise]));
   }
 
   /** Per-dealer bid rate limit, from the database clock: a runaway client cannot flood an auction. */

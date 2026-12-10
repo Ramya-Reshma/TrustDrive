@@ -1,3 +1,4 @@
+import { captureDepositTopUp } from '../finance/deposit-topups';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { CheckoutView, ReservationView } from '@trust-drive/contracts';
 import { COMMERCE_POLICY, inventoryUnitMachine, listingMachine, reservationMachine } from '@trust-drive/domain';
@@ -347,7 +348,12 @@ export class ReservationsService {
       const pay = event.payload?.payment?.entity;
       if ((event.event === 'payment.captured' || event.event === 'order.paid') && pay?.status === 'captured') {
         const p = await this.db.selectFrom('commerce.payments').select(['id', 'amount_paise']).where('provider_order_id', '=', pay.order_id).executeTakeFirst();
-        if (!p) error = 'Unknown order';
+        const topup = p ? null : await this.db.selectFrom('finance.deposit_topups').select(['id', 'amount_paise']).where('provider_order_id', '=', pay.order_id).executeTakeFirst();
+        if (topup) {
+          // A dealer's deposit top-up (auction v2 wallet), not a reservation.
+          if (Number(topup.amount_paise) !== pay.amount) error = `Amount mismatch: expected ${topup.amount_paise}, got ${pay.amount}`;
+          else await captureDepositTopUp({ db: this.db, ledger: this.ledger, audit: this.audit, outbox: this.outbox }, topup.id, pay.id, 'webhook');
+        } else if (!p) error = 'Unknown order';
         else if (Number(p.amount_paise) !== pay.amount) error = `Amount mismatch: expected ${p.amount_paise}, got ${pay.amount}`;
         else await this.capture(p.id, pay.id, 'webhook');
       }
@@ -382,6 +388,17 @@ export class ReservationsService {
         }
       } catch (err) {
         this.log.warn(`Reconcile ${p.provider_order_id}: ${(err as Error).message}`);
+      }
+    }
+
+    // Dealer deposit top-ups still open at the gateway (closed tab, lost webhook).
+    const openTopups = await this.db.selectFrom('finance.deposit_topups').select(['id', 'provider_order_id', 'amount_paise']).where('status', '=', 'created').where('created_at', '<', new Date(now.getTime() - 60_000)).limit(200).execute();
+    for (const t of openTopups) {
+      try {
+        const got = (await this.provider.capturedPayments(t.provider_order_id)).find((x) => x.amountPaise === Number(t.amount_paise));
+        if (got && (await captureDepositTopUp({ db: this.db, ledger: this.ledger, audit: this.audit, outbox: this.outbox }, t.id, got.paymentId, 'reconciliation'))) captured++;
+      } catch (err) {
+        this.log.warn(`Reconcile top-up ${t.provider_order_id}: ${(err as Error).message}`);
       }
     }
 

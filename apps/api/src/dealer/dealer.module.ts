@@ -1,12 +1,15 @@
 import { Body, Controller, Get, HttpCode, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { addDealerMemberBody, DEALER_DOC_TYPES, dealerApplicationBody, dealerDecisionBody, dealerReceiptBody, verifyDealerDocBody } from '@trust-drive/contracts';
+import { addDealerMemberBody, confirmTopUpBody, DEALER_DOC_TYPES, dealerApplicationBody, dealerDecisionBody, dealerReceiptBody, decideRefundBody, refundRequestBody, topUpBody, verifyDealerDocBody } from '@trust-drive/contracts';
 import { z } from 'zod';
 import { Errors } from '../common/errors';
 import { CurrentActor, Meta, RequirePermission, type RequestMeta } from '../common/request-context';
 import { zp } from '../common/zod.pipe';
 import type { Actor } from '../identity/actor';
 import { AuthzService } from '../identity/authz.service';
+import { CommerceModule } from '../commerce/commerce.module';
+import { Idempotent } from '../platform/idempotency.interceptor';
 import { DealersService } from './dealers.service';
+import { WalletService } from './wallet.service';
 
 const EVENTS = ['activate', 'reject', 'suspend', 'reinstate'] as const;
 
@@ -87,5 +90,66 @@ export class OpsDealersController {
   }
 }
 
-@Module({ controllers: [DealerSelfController, OpsDealersController], providers: [DealersService], exports: [DealersService] })
+/** The dealer's wallet: deposit, buying limit, top-up and refund requests. */
+@Controller('dealer/wallet')
+export class DealerWalletController {
+  constructor(private readonly wallet: WalletService) {}
+
+  @Get()
+  async view(@CurrentActor() a: Actor) {
+    return { data: await this.wallet.view(a) };
+  }
+
+  @Post('top-up')
+  @Idempotent()
+  async topUp(@CurrentActor() a: Actor, @Body(zp(topUpBody)) b: z.infer<typeof topUpBody>, @Meta() m: RequestMeta) {
+    return { data: await this.wallet.createTopUp(a, b.amount_paise, m) };
+  }
+
+  @Post('top-up/:id/confirm')
+  @HttpCode(200)
+  async confirm(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(confirmTopUpBody)) b: z.infer<typeof confirmTopUpBody>) {
+    return { data: await this.wallet.confirmTopUp(a, id, b) };
+  }
+
+  /** Development only (simulated gateway). */
+  @Post('top-up/:id/simulate')
+  @HttpCode(200)
+  async simulate(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.wallet.simulateTopUp(a, id) };
+  }
+
+  @Post('refund-request')
+  @Idempotent()
+  @HttpCode(200)
+  async refund(@CurrentActor() a: Actor, @Body(zp(refundRequestBody)) b: z.infer<typeof refundRequestBody>, @Meta() m: RequestMeta) {
+    return { data: await this.wallet.requestRefund(a, b.note, m) };
+  }
+}
+
+/** Finance: deposit refund requests. Approval creates a payout that a second person approves and sends. */
+@Controller('ops/deposit-refunds')
+export class OpsDepositRefundsController {
+  constructor(private readonly wallet: WalletService) {}
+
+  @RequirePermission('finance.payout.manage')
+  @Get()
+  async list(@CurrentActor() a: Actor) {
+    return { data: await this.wallet.listRefunds(a) };
+  }
+
+  @RequirePermission('finance.payout.manage')
+  @Post(':id/decide')
+  @HttpCode(200)
+  async decide(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(decideRefundBody)) b: z.infer<typeof decideRefundBody>, @Meta() m: RequestMeta) {
+    return { data: await this.wallet.decideRefund(a, id, b, m) };
+  }
+}
+
+@Module({
+  imports: [CommerceModule],
+  controllers: [DealerSelfController, OpsDealersController, DealerWalletController, OpsDepositRefundsController],
+  providers: [DealersService, WalletService],
+  exports: [DealersService, WalletService],
+})
 export class DealerModule {}

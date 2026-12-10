@@ -168,16 +168,13 @@ export class DealerAuctionsService {
 
   async placeBid(actor: Actor, id: string, amountPaise: number, idempotencyKey: string | undefined, meta: RequestMeta): Promise<DealerAuctionView> {
     const org = await this.dealerOrg(actor);
-    // Every bid endpoint needs an Idempotency-Key (checked after the dealer check so non-dealers still get a 403).
-    if (!idempotencyKey) throw new AppError('IDEMPOTENCY_KEY_REQUIRED', 400, 'A valid Idempotency-Key header is required');
     await this.bidding.placeBid(actor, org, id, amountPaise, idempotencyKey, meta);
     return this.dealerView(actor, id, org);
   }
 
   async setProxy(actor: Actor, id: string, maxPaise: number, idempotencyKey: string | undefined, meta: RequestMeta): Promise<DealerAuctionView> {
     const org = await this.dealerOrg(actor);
-    if (!idempotencyKey) throw new AppError('IDEMPOTENCY_KEY_REQUIRED', 400, 'A valid Idempotency-Key header is required');
-    await this.bidding.setProxy(actor, org, id, maxPaise, meta);
+    await this.bidding.setProxy(actor, org, id, maxPaise, idempotencyKey, meta);
     return this.dealerView(actor, id, org);
   }
 

@@ -24,7 +24,8 @@ const EXPENSE_ACCOUNT: Record<string, string> = {
   marketing: '6100',
   other: '6900',
 };
-export const PAYABLE_ACCOUNT: Record<string, string> = { seller_payment: '2200', loan_payoff: '2210', vendor: '2300' };
+/** deposit_refund settles 2400 (the dealer's deposit held), in the dealer's party. */
+export const PAYABLE_ACCOUNT: Record<string, string> = { seller_payment: '2200', loan_payoff: '2210', vendor: '2300', deposit_refund: '2400' };
 
 /** Expenses and payouts with maker-checker (creator ≠ approver). Every approval or payment posts to the ledger. */
 @Injectable()
@@ -167,7 +168,7 @@ export class FinanceService {
   // ------------------------------------------------------------------ payouts
   async insertPayout(
     trx: DbOrTrx,
-    p: { purpose: 'seller_payment' | 'loan_payoff' | 'vendor'; purchaseOrderId?: string; expenseId?: string; payeePartyId?: string | null; payeeName: string; amountPaise: number; createdBy: string | null },
+    p: { purpose: 'seller_payment' | 'loan_payoff' | 'vendor' | 'deposit_refund'; purchaseOrderId?: string; expenseId?: string; depositRefundId?: string; payeePartyId?: string | null; payeeName: string; amountPaise: number; createdBy: string | null },
     meta?: RequestMeta,
   ): Promise<string> {
     const n = (await sql<{ n: string }>`select platform.next_number('PAY') as n`.execute(trx)).rows[0]!.n;
@@ -178,6 +179,7 @@ export class FinanceService {
         purpose: p.purpose,
         purchase_order_id: p.purchaseOrderId ?? null,
         expense_id: p.expenseId ?? null,
+        deposit_refund_id: p.depositRefundId ?? null,
         payee_party_id: p.payeePartyId ?? null,
         payee_name: p.payeeName,
         amount_paise: p.amountPaise,

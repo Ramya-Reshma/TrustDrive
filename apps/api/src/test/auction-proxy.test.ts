@@ -21,6 +21,8 @@ describe('auto-bid (auction v2, step 5)', () => {
     a = await activeDealer(t, ops, finance, 'Asha Auto');
     b = await activeDealer(t, ops, finance, 'Bala Auto');
     c = await activeDealer(t, ops, finance, 'Chitra Auto');
+    // These tests leave many auctions open; a high buying limit keeps the limit rules (auction-wallet.test.ts) out of the way.
+    await migratorQuery(`update identity.dealer_profiles set buying_limit_multiplier = 200 where organisation_id = any($1::uuid[])`, [[a.orgId, b.orgId, c.orgId]]);
   });
   afterAll(async () => {
     await t.close();

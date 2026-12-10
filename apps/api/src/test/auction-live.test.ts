@@ -22,6 +22,8 @@ describe('live auctions (auction v2, step 4)', () => {
     a = await activeDealer(t, ops, finance, 'Alpha Live');
     b = await activeDealer(t, ops, finance, 'Bravo Live');
     c = await activeDealer(t, ops, finance, 'Charlie Live');
+    // These tests leave many auctions open; a high buying limit keeps the limit rules (auction-wallet.test.ts) out of the way.
+    await migratorQuery(`update identity.dealer_profiles set buying_limit_multiplier = 200 where organisation_id = any($1::uuid[])`, [[a.orgId, b.orgId, c.orgId]]);
   });
   afterAll(async () => {
     await t.close();
