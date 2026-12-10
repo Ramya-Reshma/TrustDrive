@@ -60,6 +60,11 @@ const schema = z.object({
    * expenses, payouts) instead of needing a second person. Off by default (the two-person rule applies).
    */
   SINGLE_OPERATOR_MODE: z.enum(['true', 'false']).default('false'),
+  /**
+   * Route 4, the fixed-price dealer trade marketplace. Off by default: dealers buy only by winning an auction
+   * (ADR 0017). When off, the route is never eligible, its endpoints answer 404 and no trade listing can be made.
+   */
+  TRADE_MARKETPLACE_ENABLED: z.enum(['true', 'false']).default('false'),
   /** Requests per minute per client IP across the API (in-memory, per instance). */
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).default(600),
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
@@ -73,7 +78,7 @@ const schema = z.object({
   S3_BUCKET_PUBLIC: z.string().default('td-public'),
 });
 
-export type AppConfig = z.infer<typeof schema> & { otpDevEcho: boolean; isProduction: boolean; apiDocsEnabled: boolean; singleOperator: boolean };
+export type AppConfig = z.infer<typeof schema> & { otpDevEcho: boolean; isProduction: boolean; apiDocsEnabled: boolean; singleOperator: boolean; tradeMarketplace: boolean };
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = schema.safeParse(env);
@@ -107,7 +112,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error('RAZORPAYX_KEY_ID, RAZORPAYX_KEY_SECRET, RAZORPAYX_WEBHOOK_SECRET and RAZORPAYX_ACCOUNT_NUMBER are required for PAYOUT_PROVIDER=razorpayx');
   }
   const apiDocsEnabled = cfg.API_DOCS_ENABLED ? cfg.API_DOCS_ENABLED === 'true' : cfg.NODE_ENV === 'development';
-  return { ...cfg, LOG_FORMAT: cfg.LOG_FORMAT ?? (isProduction ? 'json' : 'pretty'), otpDevEcho: !isProduction && cfg.OTP_DEV_ECHO === true, isProduction, apiDocsEnabled, singleOperator: cfg.SINGLE_OPERATOR_MODE === 'true' };
+  return { ...cfg, LOG_FORMAT: cfg.LOG_FORMAT ?? (isProduction ? 'json' : 'pretty'), otpDevEcho: !isProduction && cfg.OTP_DEV_ECHO === true, isProduction, apiDocsEnabled, singleOperator: cfg.SINGLE_OPERATOR_MODE === 'true', tradeMarketplace: cfg.TRADE_MARKETPLACE_ENABLED === 'true' };
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');

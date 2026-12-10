@@ -125,6 +125,19 @@ export class MetricsController {
   }
 }
 
+/** Public switches the web app needs to show or hide whole areas (no secrets). */
+@Controller('features')
+export class FeaturesController {
+  constructor(@Inject(APP_CONFIG) private readonly cfg: AppConfig) {}
+
+  @Public()
+  @Get()
+  @Header('Cache-Control', 'public, max-age=60')
+  features() {
+    return { data: { trade_marketplace: this.cfg.tradeMarketplace } };
+  }
+}
+
 @Controller('ops/system')
 export class SystemController {
   constructor(private readonly system: SystemService) {}
@@ -138,5 +151,5 @@ export class SystemController {
   }
 }
 
-@Module({ controllers: [MetricsController, SystemController], providers: [SystemService], exports: [SystemService] })
+@Module({ controllers: [MetricsController, FeaturesController, SystemController], providers: [SystemService], exports: [SystemService] })
 export class SystemModule {}

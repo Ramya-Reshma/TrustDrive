@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Field, Input, Select, StatusBadge } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
+import { useFeatures } from '@/lib/features';
 import { useSession } from '@/lib/session';
 
 const ROUTE_LABEL: Record<string, string> = {
@@ -247,6 +248,7 @@ function ValuationCard({ routing, canValue, busy, onValue }: { routing: RoutingV
 // ---------------------------------------------------------------- routing
 function RouteCard({ routing, canDecide, busy, onDecide, onWithdraw }: { routing: RoutingView; canDecide: boolean; busy: boolean; onDecide: (route: string, reason: string) => void; onWithdraw: (reason: string) => void }) {
   const [reason, setReason] = useState('');
+  const features = useFeatures();
   const ev = routing.evaluation!;
   const deciding = routing.case_status === 'awaiting_decision';
   return (
@@ -287,9 +289,11 @@ function RouteCard({ routing, canDecide, busy, onDecide, onWithdraw }: { routing
             <Button variant="secondary" disabled={busy} onClick={() => onDecide('owner_listing', reason)}>
               Owner lists it
             </Button>
-            <Button variant="secondary" disabled={busy} onClick={() => onDecide('trade_listing', reason)}>
-              Trade marketplace
-            </Button>
+            {features.trade_marketplace && (
+              <Button variant="secondary" disabled={busy} onClick={() => onDecide('trade_listing', reason)}>
+                Trade marketplace
+              </Button>
+            )}
           </div>
         </div>
       )}

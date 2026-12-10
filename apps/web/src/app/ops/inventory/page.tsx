@@ -7,9 +7,11 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Input, Spinner, StatusBadge } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
+import { useFeatures } from '@/lib/features';
 import { useSession } from '@/lib/session';
 
 export default function InventoryPage() {
+  const features = useFeatures();
   const { me } = useSession();
   const [units, setUnits] = useState<InventoryUnitView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -120,7 +122,7 @@ export default function InventoryPage() {
                       Dealer auction
                     </Button>
                   )}
-                  {canList && u.status === 'ready' && (
+                  {features.trade_marketplace && canList && u.status === 'ready' && (
                     <Button
                       variant="secondary"
                       onClick={async () => {

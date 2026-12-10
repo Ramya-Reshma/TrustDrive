@@ -7,6 +7,7 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Field, Input, Spinner } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
+import { useFeatures } from '@/lib/features';
 
 /** Trade marketplace: fixed price for verified dealers, "buy now" confirmed with a one-time code. */
 export default function TradeListingPage() {
@@ -17,6 +18,7 @@ export default function TradeListingPage() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const features = useFeatures();
 
   const load = useCallback(async () => {
     try {
@@ -41,6 +43,16 @@ export default function TradeListingPage() {
     }
   }
 
+  if (!l && error && !features.trade_marketplace) {
+    return (
+      <div className="space-y-3">
+        <Alert kind="info">Fixed-price buying is closed. Trust Drive dealers buy cars only by winning an auction.</Alert>
+        <Link href="/dealer" className="font-semibold text-brand-700 underline">
+          See live auctions
+        </Link>
+      </div>
+    );
+  }
   if (!l) return error ? <Alert>{error}</Alert> : <Spinner />;
 
   return (

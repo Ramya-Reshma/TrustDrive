@@ -1,3 +1,4 @@
+import { APP_CONFIG, type AppConfig } from '../config/env';
 import { Inject, Injectable } from '@nestjs/common';
 import type { ListingAdminView, OtpRequestResult, SellerListingView, TradeListingView, VehicleHistoryEvent, VehicleHistoryView } from '@trust-drive/contracts';
 import {
@@ -83,6 +84,7 @@ export class MarketplaceService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly invoices: InvoicesService,
+    @Inject(APP_CONFIG) private readonly cfg: Pick<AppConfig, 'tradeMarketplace'>,
   ) {}
 
   private async activeRule(db: DbOrTrx, route: 'owner_listing' | 'trade_listing', side: 'buyer' | 'seller') {
@@ -114,6 +116,8 @@ export class MarketplaceService {
 
   async createTradeListing(actor: Actor, input: { case_id?: string; inventory_unit_id?: string; price_paise: number }, meta: RequestMeta): Promise<ListingAdminView> {
     this.authz.require(actor, 'listing.manage');
+    // Second line of defence behind TradeMarketplaceGuard: never create a fixed-price dealer sale while Route 4 is off.
+    if (!this.cfg.tradeMarketplace) throw new AppError('ROUTE_NOT_AVAILABLE', 422, 'The trade marketplace is switched off: dealers buy only at auction');
     const id = await this.db.transaction().execute(async (trx) => {
       if (input.case_id) {
         const c = await this.caseForRoute(trx, input.case_id, 'trade_listing');

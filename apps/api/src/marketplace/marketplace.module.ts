@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Module, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Module, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { TradeMarketplaceGuard } from '../common/trade-marketplace.guard';
 import { acceptAgreementBody, cancelTradeBody, completeTradeBody, createOwnerListingBody, createTradeListingBody, ownerSaleBody, renewListingBody, tradeBuyBody } from '@trust-drive/contracts';
 import { z } from 'zod';
 import { CurrentActor, Meta, RequirePermission, type RequestMeta } from '../common/request-context';
@@ -23,6 +24,7 @@ export class OpsMarketplaceController {
   }
 
   @RequirePermission('listing.manage')
+  @UseGuards(TradeMarketplaceGuard)
   @Post('trade-listings')
   async createTrade(@CurrentActor() a: Actor, @Body(zp(createTradeListingBody)) b: z.infer<typeof createTradeListingBody>, @Meta() m: RequestMeta) {
     return { data: await this.market.createTradeListing(a, b, m) };
@@ -43,6 +45,7 @@ export class OpsMarketplaceController {
   }
 
   @RequirePermission('listing.manage')
+  @UseGuards(TradeMarketplaceGuard)
   @Post('trade-purchases/:id/complete')
   @HttpCode(200)
   async complete(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(completeTradeBody)) b: z.infer<typeof completeTradeBody>, @Meta() m: RequestMeta) {
@@ -50,6 +53,7 @@ export class OpsMarketplaceController {
   }
 
   @RequirePermission('listing.manage')
+  @UseGuards(TradeMarketplaceGuard)
   @Post('trade-purchases/:id/cancel')
   @HttpCode(200)
   async cancel(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(cancelTradeBody)) b: z.infer<typeof cancelTradeBody>, @Meta() m: RequestMeta) {
@@ -92,6 +96,7 @@ export class SellerListingsController {
 
 /** Verified dealers only: fixed-price trade catalogue with "buy now" confirmed by a one-time code. */
 @Controller('dealer/trade')
+@UseGuards(TradeMarketplaceGuard)
 export class DealerTradeController {
   constructor(private readonly market: MarketplaceService) {}
 

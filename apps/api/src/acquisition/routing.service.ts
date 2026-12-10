@@ -1,3 +1,4 @@
+import { APP_CONFIG, type AppConfig } from '../config/env';
 import { Inject, Injectable } from '@nestjs/common';
 import type { RouteResultView, RoutingView, ValuationView } from '@trust-drive/contracts';
 import {
@@ -36,12 +37,18 @@ export class RoutingService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly vehicles: VehicleService,
+    @Inject(APP_CONFIG) private readonly cfg: Pick<AppConfig, 'tradeMarketplace'>,
   ) {}
 
   async activeRules(db: DbOrTrx): Promise<{ id: string; version: number; rules: RoutingRules }> {
     const r = await db.selectFrom('acquisition.routing_rule_sets').select(['id', 'version', 'rules']).where('active', '=', true).executeTakeFirst();
     if (!r) throw new AppError('INTERNAL', 500, 'No active routing rule set');
-    return { id: r.id, version: r.version, rules: r.rules as RoutingRules };
+    const rules = r.rules as RoutingRules;
+    // Route 4 is switched off unless TRADE_MARKETPLACE_ENABLED=true: dealers buy only at auction (ADR 0017).
+    if (!this.cfg.tradeMarketplace) {
+      return { id: r.id, version: r.version, rules: { ...rules, trade_listing: { available: false, available_note: 'Dealers buy only at auction' } } };
+    }
+    return { id: r.id, version: r.version, rules };
   }
 
   /** Records a valuation and re-evaluates routes. Allowed once the case is evaluated (and again while undecided). */

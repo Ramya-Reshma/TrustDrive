@@ -9,6 +9,7 @@ import { InvoiceList } from '@/components/invoices';
 import { MyRtoTransfers } from '@/components/rto';
 import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
+import { useFeatures } from '@/lib/features';
 import { useSession } from '@/lib/session';
 import { timeLeft } from '@/lib/time';
 import { uploadFile } from '@/lib/upload';
@@ -27,6 +28,7 @@ export default function DealerHome() {
   const [dealer, setDealer] = useState<DealerView | null | undefined>(undefined);
   const [auctions, setAuctions] = useState<DealerAuctionView[] | null>(null);
   const [trade, setTrade] = useState<TradeListingView[]>([]);
+  const features = useFeatures();
   const [now, setNow] = useState(Date.now());
 
   const load = useCallback(async () => {
@@ -34,9 +36,9 @@ export default function DealerHome() {
     setDealer(d);
     if (d?.status === 'active') {
       setAuctions((await api<{ data: DealerAuctionView[] }>('/dealer/auctions')).data);
-      setTrade((await api<{ data: TradeListingView[] }>('/dealer/trade')).data);
+      if (features.trade_marketplace) setTrade((await api<{ data: TradeListingView[] }>('/dealer/trade')).data);
     }
-  }, []);
+  }, [features.trade_marketplace]);
   useEffect(() => {
     if (!loading && !me) router.replace('/login?next=/dealer');
     if (me) void load().catch(() => setDealer(null));
@@ -84,7 +86,7 @@ export default function DealerHome() {
         <Alert kind="info">Transfer the refundable security deposit to Trust Drive&apos;s bank account to start bidding. Our finance team will record it.</Alert>
       )}
 
-      {dealer.status === 'active' && trade.length > 0 && (
+      {features.trade_marketplace && dealer.status === 'active' && trade.length > 0 && (
         <section className="space-y-2">
           <h2 className="font-semibold">Trade marketplace: buy now</h2>
           <ul className="space-y-2">
