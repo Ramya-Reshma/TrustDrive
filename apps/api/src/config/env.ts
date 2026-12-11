@@ -65,6 +65,11 @@ const schema = z.object({
    * (ADR 0017). When off, the route is never eligible, its endpoints answer 404 and no trade listing can be made.
    */
   TRADE_MARKETPLACE_ENABLED: z.enum(['true', 'false']).default('false'),
+  /**
+   * DEVELOPMENT ONLY. Staff (admin, finance, pricing) normally need an authenticator code after the phone OTP. With this on
+   * they do not. The phone OTP login stays. The API refuses to start in production with it on.
+   */
+  AUTH_MFA_DISABLED: z.enum(['true', 'false']).default('false'),
   /** Requests per minute per client IP across the API (in-memory, per instance). */
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).default(600),
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
@@ -78,7 +83,7 @@ const schema = z.object({
   S3_BUCKET_PUBLIC: z.string().default('td-public'),
 });
 
-export type AppConfig = z.infer<typeof schema> & { otpDevEcho: boolean; isProduction: boolean; apiDocsEnabled: boolean; singleOperator: boolean; tradeMarketplace: boolean };
+export type AppConfig = z.infer<typeof schema> & { otpDevEcho: boolean; isProduction: boolean; apiDocsEnabled: boolean; singleOperator: boolean; tradeMarketplace: boolean; authMfaDisabled: boolean };
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = schema.safeParse(env);
@@ -88,6 +93,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
   const cfg = parsed.data;
   const isProduction = cfg.NODE_ENV === 'production';
+  if (isProduction && cfg.AUTH_MFA_DISABLED === 'true') throw new Error('AUTH_MFA_DISABLED=true is not allowed in production');
   if (isProduction && cfg.STORAGE_DRIVER === 'local') throw new Error('STORAGE_DRIVER=local is not allowed in production');
   if (isProduction && cfg.SMS_DRIVER === 'console') throw new Error('SMS_DRIVER=console is not allowed in production');
   if (isProduction && cfg.PAYMENT_PROVIDER === 'simulated') throw new Error('PAYMENT_PROVIDER=simulated is not allowed in production');
@@ -112,7 +118,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error('RAZORPAYX_KEY_ID, RAZORPAYX_KEY_SECRET, RAZORPAYX_WEBHOOK_SECRET and RAZORPAYX_ACCOUNT_NUMBER are required for PAYOUT_PROVIDER=razorpayx');
   }
   const apiDocsEnabled = cfg.API_DOCS_ENABLED ? cfg.API_DOCS_ENABLED === 'true' : cfg.NODE_ENV === 'development';
-  return { ...cfg, LOG_FORMAT: cfg.LOG_FORMAT ?? (isProduction ? 'json' : 'pretty'), otpDevEcho: !isProduction && cfg.OTP_DEV_ECHO === true, isProduction, apiDocsEnabled, singleOperator: cfg.SINGLE_OPERATOR_MODE === 'true', tradeMarketplace: cfg.TRADE_MARKETPLACE_ENABLED === 'true' };
+  return { ...cfg, LOG_FORMAT: cfg.LOG_FORMAT ?? (isProduction ? 'json' : 'pretty'), otpDevEcho: !isProduction && cfg.OTP_DEV_ECHO === true, isProduction, apiDocsEnabled, singleOperator: cfg.SINGLE_OPERATOR_MODE === 'true', tradeMarketplace: cfg.TRADE_MARKETPLACE_ENABLED === 'true', authMfaDisabled: cfg.AUTH_MFA_DISABLED === 'true' };
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
