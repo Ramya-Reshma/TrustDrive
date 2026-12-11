@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { InvoiceList } from '@/components/invoices';
 import { MyRtoTransfers } from '@/components/rto';
-import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
+import { Alert, Button, Card, Field, Input, Select, Spinner, StatusBadge } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useFeatures } from '@/lib/features';
 import { useSession } from '@/lib/session';
@@ -236,13 +236,30 @@ export default function DealerHome() {
   );
 }
 
+const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/;
+
 function Apply({ onDone }: { onDone: () => Promise<void> }) {
-  const [f, setF] = useState({ legal_name: '', trade_name: '', gstin: '', address: '' });
+  const [f, setF] = useState({ legal_name: '', trade_name: '', gstin: '', address: '', city: 'bengaluru' });
+  const [operating, setOperating] = useState<string[]>(['bengaluru']);
+  const [cities, setCities] = useState<{ slug: string; name: string }[]>([]);
   const [files, setFiles] = useState<Record<string, File | null>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
-  const ready = f.legal_name.trim().length >= 3 && f.gstin.trim().length === 15 && f.address.trim().length >= 10 && DOCS.filter((d) => d.required).every((d) => files[d.type]);
+  useEffect(() => {
+    api<{ data: { slug: string; name: string }[] }>('/public/cities')
+      .then((r) => setCities(r.data))
+      .catch(() => setCities([{ slug: 'bengaluru', name: 'Bengaluru' }]));
+  }, []);
+  // The same rule as the API: 2 digits (state), 5 letters + 4 digits + 1 letter (PAN), 1 entity code, Z, 1 check character.
+  const gstinOk = GSTIN_RE.test(f.gstin.trim());
+  const missing = [
+    f.legal_name.trim().length < 3 && 'your registered company name',
+    !gstinOk && 'a valid 15-character GSTIN',
+    f.address.trim().length < 10 && 'the business address (at least 10 characters)',
+    ...DOCS.filter((d) => d.required && !files[d.type]).map((d) => d.label),
+  ].filter(Boolean) as string[];
+  const ready = missing.length === 0;
 
   async function submit() {
     setBusy(true);
@@ -259,9 +276,9 @@ function Apply({ onDone }: { onDone: () => Promise<void> }) {
           legal_name: f.legal_name.trim(),
           ...(f.trade_name.trim() ? { trade_name: f.trade_name.trim() } : {}),
           gstin: f.gstin.trim().toUpperCase(),
-          city_slug: 'bengaluru',
+          city_slug: f.city,
           address: f.address.trim(),
-          operating_city_slugs: ['bengaluru'],
+          operating_city_slugs: [...new Set([f.city, ...operating])],
           documents,
         },
       });
@@ -277,7 +294,7 @@ function Apply({ onDone }: { onDone: () => Promise<void> }) {
     <div className="mx-auto max-w-md space-y-4">
       <div>
         <h1 className="text-2xl font-bold">Become a Trust Drive dealer partner</h1>
-        <p className="text-sm text-muted">Bid on inspected cars from verified sellers and on our own stock. Sealed bids, full inspection reports, no middlemen.</p>
+        <p className="text-sm text-muted">Bid on inspected cars from verified sellers and on our own stock. Live auctions, full inspection reports, no middlemen.</p>
       </div>
       <Card className="space-y-3">
         <Field label="Registered company name">
@@ -286,12 +303,50 @@ function Apply({ onDone }: { onDone: () => Promise<void> }) {
         <Field label="Trade name" hint="Optional: the name buyers know you by">
           <Input value={f.trade_name} onChange={set('trade_name')} />
         </Field>
-        <Field label="GSTIN">
-          <Input value={f.gstin} maxLength={15} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase() })} />
+        <Field
+          label="GSTIN"
+          hint="15 characters, for example 29ABCDE1234F1Z5"
+          error={f.gstin.trim().length > 0 && !gstinOk ? `Not a valid GSTIN yet (${f.gstin.trim().length} of 15 characters). Format: 2 digits, 5 letters, 4 digits, 1 letter, 1 character, Z, 1 character.` : null}
+        >
+          <Input value={f.gstin} maxLength={15} autoCapitalize="characters" aria-invalid={f.gstin.trim().length > 0 && !gstinOk} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase().replace(/\s/g, '') })} />
         </Field>
-        <Field label="Business address (Bengaluru)">
+        <Field label="City of your business">
+          <Select
+            value={f.city}
+            onChange={(e) => {
+              setF({ ...f, city: e.target.value });
+              setOperating((o) => [...new Set([e.target.value, ...o])]);
+            }}
+          >
+            {cities.map((c) => (
+              <option key={c.slug} value={c.slug}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Business address">
           <Input value={f.address} onChange={set('address')} />
         </Field>
+        {cities.length > 1 && (
+          <fieldset className="space-y-1">
+            <legend className="text-sm font-medium">Cities you buy in</legend>
+            <p className="text-xs text-muted">You are invited to auctions in these cities.</p>
+            <div className="grid grid-cols-2 gap-1">
+              {cities.map((c) => (
+                <label key={c.slug} className="flex min-h-11 items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={operating.includes(c.slug) || c.slug === f.city}
+                    disabled={c.slug === f.city}
+                    onChange={(e) => setOperating((o) => (e.target.checked ? [...o, c.slug] : o.filter((x) => x !== c.slug)))}
+                  />
+                  {c.name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         {DOCS.map((d) => (
           <Field key={d.type} label={`${d.label}${d.required ? '' : ' (optional)'}`} hint="PDF or photo">
             <input type="file" accept="application/pdf,image/*" className="block w-full text-sm" onChange={(e) => setFiles({ ...files, [d.type]: e.target.files?.[0] ?? null })} />
@@ -301,6 +356,11 @@ function Apply({ onDone }: { onDone: () => Promise<void> }) {
         <Button className="w-full" disabled={!ready || busy} onClick={submit}>
           {busy ? 'Submitting…' : 'Submit application'}
         </Button>
+        {!ready && (
+          <p className="text-sm text-muted" role="status">
+            To submit, add: {missing.join(', ')}.
+          </p>
+        )}
         <p className="text-xs text-muted">A refundable security deposit of ₹25,000 is needed before you can bid.</p>
       </Card>
     </div>
