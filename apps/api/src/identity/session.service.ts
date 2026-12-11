@@ -97,7 +97,8 @@ export class SessionService {
       await this.db.updateTable('identity.sessions').set({ last_seen_at: sql`now()` }).where('id', '=', row.session_id).execute();
     }
     const roles = await this.rolesOf(this.db, row.user_id);
-    const mfaRequired = roles.some((r) => MFA_REQUIRED_ROLES.includes(r.role));
+    // AUTH_MFA_DISABLED is a development switch (refused in production): no authenticator code is asked for.
+    const mfaRequired = !this.cfg.authMfaDisabled && roles.some((r) => MFA_REQUIRED_ROLES.includes(r.role));
     return {
       userId: row.user_id,
       partyId: row.party_id,

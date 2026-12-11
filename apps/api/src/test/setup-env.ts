@@ -13,6 +13,8 @@ process.env.RATE_LIMIT_PER_MINUTE = '100000';
 process.env.SMS_DRIVER = 'console';
 // The two-person rule is on in tests; a test that covers single-operator mode turns it on itself.
 process.env.SINGLE_OPERATOR_MODE = 'false';
+// Tests never depend on a developer's local .env: the authenticator step is on unless a test turns the dev switch on itself.
+process.env.AUTH_MFA_DISABLED = 'false';
 // Route 4 code stays tested with the flag on; trade-disabled.test.ts proves every trade path is closed when it is off.
 process.env.TRADE_MARKETPLACE_ENABLED = 'true';
 process.env.STORAGE_DRIVER = 'local';
