@@ -5,11 +5,11 @@ import { conditionLabel, ownerLabel } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PhotoGrid } from '@/components/photo-grid';
-import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
-import { api, ApiRequestError, errorMessage } from '@/lib/api';
-import { useSession } from '@/lib/session';
-import { uploadFile } from '@/lib/upload';
+import { PhotoGrid } from '@trust-drive/web-kit/photo-grid';
+import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, ApiRequestError, errorMessage } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
+import { uploadFile } from '@trust-drive/web-kit/upload';
 
 type Severity = 'ok' | 'minor' | 'major' | 'na';
 const SEVERITIES: { value: Severity; tone: string }[] = [

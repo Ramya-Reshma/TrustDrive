@@ -4,9 +4,9 @@ import type { InboxItem, NotificationCategory } from '@trust-drive/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Card, Spinner } from '@/components/ui';
-import { api } from '@/lib/api';
-import { useSession } from '@/lib/session';
+import { Button, Card, Spinner } from '@trust-drive/web-kit/ui';
+import { api } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
 
 const CATEGORY: Record<NotificationCategory, string> = { selling: 'Selling', buying: 'Buying', dealer: 'Dealer', payments: 'Payments', account: 'Account' };
 

@@ -2,8 +2,8 @@
 
 import type { InspectorIntegrityRow } from '@trust-drive/contracts';
 import { useEffect, useState } from 'react';
-import { Alert, Card, Spinner } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
+import { Alert, Card, Spinner } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
 
 const PERIODS = [30, 90, 180] as const;
 

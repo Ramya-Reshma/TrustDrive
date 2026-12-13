@@ -4,8 +4,8 @@ import type { ListingAdminView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Alert, Card, Select, Spinner, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
+import { Alert, Card, Select, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
 
 export default function ListingsPage() {
   const [status, setStatus] = useState('');

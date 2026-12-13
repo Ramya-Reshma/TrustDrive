@@ -3,9 +3,9 @@
 import type { AdminSubmissionCounts, ApiPage, InspectionJobView, OpsTaskView } from '@trust-drive/contracts';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Card, Spinner } from '@/components/ui';
-import { api } from '@/lib/api';
-import { useSession } from '@/lib/session';
+import { Card, Spinner } from '@trust-drive/web-kit/ui';
+import { api } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
 
 interface Tile {
   key: string;

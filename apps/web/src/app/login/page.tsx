@@ -3,10 +3,10 @@
 import type { OtpRequestResult, SessionResult } from '@trust-drive/contracts';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState, type FormEvent } from 'react';
-import { Alert, Button, Card, Field, Input } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { currentApp } from '@/lib/app-area';
-import { useSession } from '@/lib/session';
+import { Alert, Button, Card, Field, Input } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { currentApp } from '@trust-drive/web-kit/app-area';
+import { useSession } from '@trust-drive/web-kit/session';
 
 /** Only allow same-site relative redirects (prevents open redirects via ?next=). */
 function safeNext(raw: string | null): string {

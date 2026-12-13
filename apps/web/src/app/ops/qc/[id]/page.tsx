@@ -5,9 +5,9 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { IntegrityPanel } from '@/components/integrity-panel';
-import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { useSession } from '@/lib/session';
+import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
 
 const RESHOOT_REASONS = ['blurry', 'wrong_angle', 'missing', 'dark', 'obstructed', 'other'] as const;
 const SEVERITIES = ['ok', 'minor', 'major', 'na'] as const;

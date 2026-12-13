@@ -5,10 +5,10 @@ import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { uploadFile } from '@/lib/upload';
-import { useSession } from '@/lib/session';
+import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { uploadFile } from '@trust-drive/web-kit/upload';
+import { useSession } from '@trust-drive/web-kit/session';
 
 /** Private inspection photo, loaded through a short-lived signed URL. */
 function PrivatePhoto({ mediaId, label }: { mediaId: string; label: string }) {

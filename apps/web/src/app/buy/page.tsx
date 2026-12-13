@@ -6,8 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { CarCard } from "@/components/car-card";
 import { SaveSearchButton } from "@/components/saved-searches";
-import { Alert, Select, Spinner } from "@/components/ui";
-import { api, errorMessage } from "@/lib/api";
+import { Alert, Select, Spinner } from "@trust-drive/web-kit/ui";
+import { api, errorMessage } from "@trust-drive/web-kit/api";
 
 const BUDGETS = [
   { label: "Any budget", value: "" },

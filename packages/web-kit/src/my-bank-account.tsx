@@ -2,7 +2,7 @@
 
 import type { BankAccountView, OtpRequestResult } from '@trust-drive/contracts';
 import { useEffect, useState } from 'react';
-import { api, errorMessage } from '@/lib/api';
+import { api, errorMessage } from './api';
 import { BankAccountForm, BankAccountStatus, type BankDetails } from './bank-account';
 import { Alert, Button, Card, Field, Input } from './ui';
 

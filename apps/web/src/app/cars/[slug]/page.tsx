@@ -19,9 +19,9 @@ import {
   Input,
   Select,
   Spinner,
-} from "@/components/ui";
-import { api, ApiRequestError, errorMessage } from "@/lib/api";
-import { useSession } from "@/lib/session";
+} from "@trust-drive/web-kit/ui";
+import { api, ApiRequestError, errorMessage } from "@trust-drive/web-kit/api";
+import { useSession } from "@trust-drive/web-kit/session";
 
 const IST = 330 * 60_000;
 const istDate = (offsetDays: number) =>

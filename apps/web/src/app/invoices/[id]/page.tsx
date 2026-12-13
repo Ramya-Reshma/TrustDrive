@@ -4,11 +4,11 @@ import type { InvoiceView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { INVOICE_KIND, InvoiceStatus, invoiceDay } from '@/components/invoices';
-import { Logo } from '@/components/logo';
-import { Alert, Button, Spinner } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { useSession } from '@/lib/session';
+import { INVOICE_KIND, InvoiceStatus, invoiceDay } from '@trust-drive/web-kit/invoices';
+import { Logo } from '@trust-drive/web-kit/logo';
+import { Alert, Button, Spinner } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
 
 /** Printable invoice. The shell's header and tab bar are hidden when printing. */
 export default function InvoicePage() {

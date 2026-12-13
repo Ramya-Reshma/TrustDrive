@@ -5,9 +5,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ListingForm } from '@/components/listing-form';
-import { Card, Spinner } from '@/components/ui';
-import { api } from '@/lib/api';
-import { useSession } from '@/lib/session';
+import { Card, Spinner } from '@trust-drive/web-kit/ui';
+import { api } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
 
 /** TrustDrive verified listing: the seller submits the car, 20 photos and the amount they expect. */
 export default function VerifiedListingPage() {

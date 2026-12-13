@@ -5,10 +5,10 @@ import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Field, Input, Select, Spinner, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { useSession } from '@/lib/session';
-import { uploadFile } from '@/lib/upload';
+import { Alert, Button, Card, Field, Input, Select, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
+import { uploadFile } from '@trust-drive/web-kit/upload';
 
 const DOC_LABEL: Record<string, string> = {
   rc: 'Registration certificate (RC)',

@@ -3,8 +3,8 @@
 import type { QcQueueItem } from '@trust-drive/contracts';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Alert, Card, Spinner, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
+import { Alert, Card, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
 
 export default function QcQueuePage() {
   const [items, setItems] = useState<QcQueueItem[] | null>(null);

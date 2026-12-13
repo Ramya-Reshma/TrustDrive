@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { api } from '@/lib/api';
-import { useSession } from '@/lib/session';
-import { Logo } from './logo';
+import { api } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
+import { Logo } from '@trust-drive/web-kit/logo';
 
 const tabs = [
   { href: '/', label: 'Home', icon: 'M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },

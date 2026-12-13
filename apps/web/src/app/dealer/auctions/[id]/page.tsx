@@ -5,10 +5,10 @@ import { formatINR, incrementFor } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { clock, StandingPill } from '@/components/auction-bits';
-import { Alert, Button, Card, Field, Input, Spinner } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { useAuctionStream } from '@/lib/auction-stream';
+import { clock, StandingPill } from '@trust-drive/web-kit/auction-bits';
+import { Alert, Button, Card, Field, Input, Spinner } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useAuctionStream } from '@trust-drive/web-kit/auction-stream';
 
 export default function DealerAuctionPage() {
   const { id } = useParams<{ id: string }>();

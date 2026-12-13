@@ -4,10 +4,10 @@ import type { MakeView, ModelView, OfferView, PurchaseOrderView, RoutingView, Ve
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Field, Input, Select, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { useFeatures } from '@/lib/features';
-import { useSession } from '@/lib/session';
+import { Alert, Button, Card, Field, Input, Select, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useFeatures } from '@trust-drive/web-kit/features';
+import { useSession } from '@trust-drive/web-kit/session';
 
 const ROUTE_LABEL: Record<string, string> = {
   direct_purchase: 'Trust Drive buys the car',

@@ -2,8 +2,8 @@
 
 import type { IntegrityFlagView } from '@trust-drive/contracts';
 import { useState } from 'react';
-import { api, errorMessage } from '@/lib/api';
-import { Alert, Button, Card } from './ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { Alert, Button, Card } from '@trust-drive/web-kit/ui';
 
 /** Severity with an icon and a word, never colour alone. */
 export function SeverityBadge({ severity }: { severity: IntegrityFlagView['severity'] }) {

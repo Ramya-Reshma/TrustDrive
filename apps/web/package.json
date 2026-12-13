@@ -12,6 +12,7 @@
   "dependencies": {
     "@trust-drive/contracts": "workspace:*",
     "@trust-drive/domain": "workspace:*",
+    "@trust-drive/web-kit": "workspace:*",
     "next": "15.5.29",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

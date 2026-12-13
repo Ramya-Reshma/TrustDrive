@@ -4,9 +4,9 @@ import type { AutoAssignResult, InspectionJobView, InspectorView } from '@trust-
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { InspectorSelect } from '@/components/evaluation-panel';
-import { Alert, Button, Card, Select, Spinner, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { useSession } from '@/lib/session';
+import { Alert, Button, Card, Select, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
 
 export default function OpsJobsPage() {
   const { me } = useSession();

@@ -4,8 +4,8 @@ import type { AdminSubmissionCounts, AdminSubmissionSummary } from '@trust-drive
 import { formatINR, LISTING_SUBMISSION_LABEL } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Alert, Card, Input, Select, Spinner, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
+import { Alert, Card, Input, Select, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
 
 /** The nine dashboard tiles; each filters the list below. */
 const TILES: { key: string; label: string }[] = [

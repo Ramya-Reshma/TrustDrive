@@ -3,8 +3,8 @@
 import type { ApiPage, OpsTaskView } from '@trust-drive/contracts';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Select, Spinner } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
+import { Alert, Button, Card, Select, Spinner } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
 
 export default function OpsTasksPage() {
   const [assignee, setAssignee] = useState<'me' | 'unassigned' | 'any'>('any');

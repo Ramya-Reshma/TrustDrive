@@ -5,11 +5,11 @@ import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { clock } from '@/components/auction-bits';
-import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { useAuctionStream } from '@/lib/auction-stream';
-import { useSession } from '@/lib/session';
+import { clock } from '@trust-drive/web-kit/auction-bits';
+import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useAuctionStream } from '@trust-drive/web-kit/auction-stream';
+import { useSession } from '@trust-drive/web-kit/session';
 
 /** Seller's view of the dealer auction for their car: the top bid only (dealers stay anonymous). */
 export default function SellerAuctionPage() {

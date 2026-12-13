@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api } from './api';
 
 export interface GridPhoto {
   media_id: string;

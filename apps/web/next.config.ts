@@ -37,6 +37,8 @@ const securityHeaders = [
 
 const config: NextConfig = {
   reactStrictMode: true,
+  // Shared code for the three websites is compiled from source.
+  transpilePackages: ['@trust-drive/web-kit'],
   // Whether the official logo file has been added (public/brand/trust-drive-logo.png). Decided at build time so
   // browsers don't request a missing file on every page.
   env: { NEXT_PUBLIC_BRAND_LOGO: existsSync(join(__dirname, 'public/brand/trust-drive-logo.png')) ? '1' : '' },

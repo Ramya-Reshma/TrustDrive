@@ -3,9 +3,9 @@
 import type { DealerStatsView, DealerView, KamOption } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Input, Select, Spinner, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { useSession } from '@/lib/session';
+import { Alert, Button, Card, Input, Select, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
 
 const DOC_LABEL: Record<string, string> = {
   gstin_certificate: 'GSTIN certificate',

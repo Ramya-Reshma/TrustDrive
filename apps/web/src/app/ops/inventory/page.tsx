@@ -5,10 +5,10 @@ import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Input, Spinner, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { useFeatures } from '@/lib/features';
-import { useSession } from '@/lib/session';
+import { Alert, Button, Card, Input, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useFeatures } from '@trust-drive/web-kit/features';
+import { useSession } from '@trust-drive/web-kit/session';
 
 export default function InventoryPage() {
   const features = useFeatures();

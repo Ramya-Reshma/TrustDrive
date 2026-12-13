@@ -4,11 +4,11 @@ import type { RtoTransferView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { RtoStatus, rtoDay } from '@/components/rto';
-import { Alert, Button, Card, Field, Input, Select, Spinner } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { useSession } from '@/lib/session';
-import { uploadFile } from '@/lib/upload';
+import { RtoStatus, rtoDay } from '@trust-drive/web-kit/rto';
+import { Alert, Button, Card, Field, Input, Select, Spinner } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
+import { uploadFile } from '@trust-drive/web-kit/upload';
 
 const RESPONSIBLE = { trust_drive: 'We file', dealer: 'Dealer files', buyer: 'Buyer files' } as const;
 

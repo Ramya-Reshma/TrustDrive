@@ -5,9 +5,9 @@ import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Field, Input, Spinner } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { uploadFile } from '@/lib/upload';
+import { Alert, Button, Card, Field, Input, Spinner } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { uploadFile } from '@trust-drive/web-kit/upload';
 
 /** One purchase after the win: confirm → inspect → pay → delivery → RTO transfer. */
 export default function WonPage() {

@@ -5,11 +5,11 @@ import { formatINR } from '@trust-drive/domain';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { INVOICE_KIND, InvoiceStatus, invoiceDay } from '@/components/invoices';
-import { BankAccountForm, BankAccountStatus } from '@/components/bank-account';
-import { Alert, Button, Card, Field, Input, Select, Spinner, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { useSession } from '@/lib/session';
+import { INVOICE_KIND, InvoiceStatus, invoiceDay } from '@trust-drive/web-kit/invoices';
+import { BankAccountForm, BankAccountStatus } from '@trust-drive/web-kit/bank-account';
+import { Alert, Button, Card, Field, Input, Select, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
 
 type Tab = 'payouts' | 'invoices' | 'expenses' | 'pnl' | 'exports';
 type TrialBalance = { rows: TrialBalanceRow[]; total_debit_paise: number; total_credit_paise: number };

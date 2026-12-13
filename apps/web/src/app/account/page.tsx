@@ -17,13 +17,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { CarCard } from '@/components/car-card';
-import { InvoiceList } from '@/components/invoices';
-import { MyBankAccount } from '@/components/my-bank-account';
-import { MyRtoTransfers } from '@/components/rto';
+import { InvoiceList } from '@trust-drive/web-kit/invoices';
+import { MyBankAccount } from '@trust-drive/web-kit/my-bank-account';
+import { MyRtoTransfers } from '@trust-drive/web-kit/rto';
 import { SavedSearches } from '@/components/saved-searches';
-import { Button, Card, Spinner, StatusBadge } from '@/components/ui';
-import { api } from '@/lib/api';
-import { useSession } from '@/lib/session';
+import { Button, Card, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
 
 export default function AccountPage() {
   const router = useRouter();

@@ -5,9 +5,9 @@ import { isValidRegistration, normalizeRegistration } from '@trust-drive/domain'
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Alert, Button, Card, Field, Input, Select, Spinner } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { useSession } from '@/lib/session';
+import { Alert, Button, Card, Field, Input, Select, Spinner } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
 
 export default function SellPage() {
   const router = useRouter();

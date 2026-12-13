@@ -3,8 +3,8 @@
 import type { AddonProductView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Field, Input, Spinner } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
+import { Alert, Button, Card, Field, Input, Spinner } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
 
 /** Add-on catalog: price, partner cost and whether it is offered. */
 export default function AddonsCatalogPage() {

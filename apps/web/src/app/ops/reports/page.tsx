@@ -4,8 +4,8 @@ import type { AuctionReportView, DealerPerformanceRow, ReportSummary, StockAgein
 import { formatINR, formatLakh } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Card, Input, Spinner } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
+import { Alert, Card, Input, Spinner } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
 
 const IST = 330 * 60_000;
 const istDay = (d: Date) => new Date(d.getTime() + IST).toISOString().slice(0, 10);

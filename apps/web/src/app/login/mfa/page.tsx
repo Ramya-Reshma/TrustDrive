@@ -3,9 +3,9 @@
 import type { MfaEnrollResult } from '@trust-drive/contracts';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState, type FormEvent } from 'react';
-import { Alert, Button, Card, Field, Input, Spinner } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { useSession } from '@/lib/session';
+import { Alert, Button, Card, Field, Input, Spinner } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
 
 function MfaForm() {
   const router = useRouter();

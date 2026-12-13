@@ -2,8 +2,8 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
-import { Alert, Spinner } from '@/components/ui';
-import { useSession } from '@/lib/session';
+import { Alert, Spinner } from '@trust-drive/web-kit/ui';
+import { useSession } from '@trust-drive/web-kit/session';
 
 /**
  * Inspector portal. This check only guides navigation: the API refuses anyone without `inspection.perform` and

@@ -1,0 +1,43 @@
+{
+  "name": "@trust-drive/web-kit",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./api": "./src/api.ts",
+    "./app-area": "./src/app-area.ts",
+    "./auction-bits": "./src/auction-bits.tsx",
+    "./auction-stream": "./src/auction-stream.ts",
+    "./bank-account": "./src/bank-account.tsx",
+    "./features": "./src/features.ts",
+    "./invoices": "./src/invoices.tsx",
+    "./logo": "./src/logo.tsx",
+    "./my-bank-account": "./src/my-bank-account.tsx",
+    "./photo-grid": "./src/photo-grid.tsx",
+    "./rto": "./src/rto.tsx",
+    "./session": "./src/session.tsx",
+    "./time": "./src/time.ts",
+    "./ui": "./src/ui.tsx",
+    "./upload": "./src/upload.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@trust-drive/contracts": "workspace:*",
+    "@trust-drive/domain": "workspace:*"
+  },
+  "peerDependencies": {
+    "next": "15.5.29",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "next": "15.5.29",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "typescript": "5.9.3"
+  }
+}

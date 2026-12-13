@@ -8,9 +8,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { EvaluationPanel } from '@/components/evaluation-panel';
 import { PurchasePanel } from '@/components/purchase-panel';
 import { RegistrationCheck } from '@/components/registration-check';
-import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@/components/ui';
-import { api, ApiRequestError, errorMessage } from '@/lib/api';
-import { useSession } from '@/lib/session';
+import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, ApiRequestError, errorMessage } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
 
 const ACTIONS: Record<string, { label: string; path: string; needsReason: boolean; variant: 'primary' | 'secondary' | 'danger' }> = {
   qualify: { label: 'Mark contacted (qualify)', path: 'qualify', needsReason: false, variant: 'primary' },

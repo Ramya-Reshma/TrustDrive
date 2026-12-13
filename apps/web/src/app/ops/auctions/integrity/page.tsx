@@ -3,8 +3,8 @@
 import type { AuctionIntegrityFlagView } from '@trust-drive/contracts';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Spinner, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
+import { Alert, Button, Card, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
 
 const LABEL: Record<string, string> = {
   linked_dealer: 'Dealer linked to the seller',

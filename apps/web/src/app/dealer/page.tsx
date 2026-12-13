@@ -5,14 +5,14 @@ import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { InvoiceList } from '@/components/invoices';
-import { MyRtoTransfers } from '@/components/rto';
-import { Alert, Button, Card, Field, Input, Select, Spinner, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { useFeatures } from '@/lib/features';
-import { useSession } from '@/lib/session';
-import { timeLeft } from '@/lib/time';
-import { uploadFile } from '@/lib/upload';
+import { InvoiceList } from '@trust-drive/web-kit/invoices';
+import { MyRtoTransfers } from '@trust-drive/web-kit/rto';
+import { Alert, Button, Card, Field, Input, Select, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useFeatures } from '@trust-drive/web-kit/features';
+import { useSession } from '@trust-drive/web-kit/session';
+import { timeLeft } from '@trust-drive/web-kit/time';
+import { uploadFile } from '@trust-drive/web-kit/upload';
 
 const DOCS = [
   { type: 'gstin_certificate', label: 'GSTIN certificate', required: true },

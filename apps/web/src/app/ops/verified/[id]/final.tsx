@@ -8,8 +8,8 @@ import type { AdminSubmissionView, SubmissionReportView } from '@trust-drive/con
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { Alert, Button, Card, Field, Input } from '@/components/ui';
-import { useSignedUrls } from '@/components/photo-grid';
+import { Alert, Button, Card, Field, Input } from '@trust-drive/web-kit/ui';
+import { useSignedUrls } from '@trust-drive/web-kit/photo-grid';
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 const textareaClass = 'block w-full rounded-xl border border-line bg-surface p-3 text-base outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';

@@ -3,8 +3,8 @@
 import type { InspectorBucket, InspectorPortalCounts, InspectorPortalJobSummary } from '@trust-drive/contracts';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Card, Spinner, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
+import { Alert, Card, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
 
 const TILES: { key: InspectorBucket; label: string }[] = [
   { key: 'assigned', label: 'Assigned vehicles' },

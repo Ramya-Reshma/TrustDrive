@@ -3,8 +3,8 @@
 import type { DealerView } from '@trust-drive/contracts';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
-import { api } from '@/lib/api';
-import { useSession } from '@/lib/session';
+import { api } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
 import { CITY_TA, COPY, LANGS, PARTNER_HELP_PHONE, type Lang } from './copy';
 
 const LANG_KEY = 'td_partner_lang';

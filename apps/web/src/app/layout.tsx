@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { Shell } from '@/components/shell';
-import { SessionProvider } from '@/lib/session';
+import { SessionProvider } from '@trust-drive/web-kit/session';
 import './globals.css';
 
 export const metadata: Metadata = {

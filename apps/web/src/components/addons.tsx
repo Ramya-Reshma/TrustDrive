@@ -3,8 +3,8 @@
 import type { AddonOfferView, SaleOrderView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import { useCallback, useEffect, useState } from 'react';
-import { api, errorMessage } from '@/lib/api';
-import { Alert, Button, Card } from './ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { Alert, Button, Card } from '@trust-drive/web-kit/ui';
 
 const ICON: Record<string, string> = {
   warranty: 'M12 3 4 6v6c0 4.4 3.4 8.1 8 9 4.6-.9 8-4.6 8-9V6z',

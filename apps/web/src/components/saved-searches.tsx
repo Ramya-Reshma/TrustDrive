@@ -4,9 +4,9 @@ import type { SavedSearchView } from '@trust-drive/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { api, ApiRequestError, errorMessage } from '@/lib/api';
-import { useSession } from '@/lib/session';
-import { Button, Card } from './ui';
+import { api, ApiRequestError, errorMessage } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
+import { Button, Card } from '@trust-drive/web-kit/ui';
 
 type Filters = { make?: string; fuel?: string; transmission?: string; price_max?: string };
 

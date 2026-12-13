@@ -3,9 +3,9 @@
 import type { CityView, MakeView, ModelView, SellerSubmissionView } from '@trust-drive/contracts';
 import { isValidRegistration, normalizeRegistration, OWNER_NUMBERS, ownerLabel, SELLER_PHOTO_POLICY, SELLER_PHOTO_SLOTS, VEHICLE_FUELS } from '@trust-drive/domain';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Alert, Button, Card, Field, Input, Select } from '@/components/ui';
-import { api, ApiRequestError, errorMessage } from '@/lib/api';
-import { uploadFile } from '@/lib/upload';
+import { Alert, Button, Card, Field, Input, Select } from '@trust-drive/web-kit/ui';
+import { api, ApiRequestError, errorMessage } from '@trust-drive/web-kit/api';
+import { uploadFile } from '@trust-drive/web-kit/upload';
 
 type SlotState =
   | { state: 'empty' }

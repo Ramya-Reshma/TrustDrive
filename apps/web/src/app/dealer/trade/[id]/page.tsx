@@ -5,9 +5,9 @@ import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Field, Input, Spinner } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
-import { useFeatures } from '@/lib/features';
+import { Alert, Button, Card, Field, Input, Spinner } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useFeatures } from '@trust-drive/web-kit/features';
 
 /** Trade marketplace: fixed price for verified dealers, "buy now" confirmed with a one-time code. */
 export default function TradeListingPage() {

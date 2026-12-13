@@ -4,9 +4,9 @@ import type { DealerAuctionView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { clock } from '@/components/auction-bits';
-import { Alert, Button, Card, Field, Input, Select, Spinner } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
+import { clock } from '@trust-drive/web-kit/auction-bits';
+import { Alert, Button, Card, Field, Input, Select, Spinner } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
 
 const TABS = [
   ['live', 'Live now'],

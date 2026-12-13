@@ -2,10 +2,10 @@
 
 import type { RegistrationLookupView } from '@trust-drive/contracts';
 import { useEffect, useState } from 'react';
-import { api, errorMessage } from '@/lib/api';
-import { useSession } from '@/lib/session';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
 import { SeverityBadge } from './integrity-panel';
-import { Alert, Button, Card, Field, Input } from './ui';
+import { Alert, Button, Card, Field, Input } from '@trust-drive/web-kit/ui';
 
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 

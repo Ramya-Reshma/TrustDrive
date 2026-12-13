@@ -3,8 +3,8 @@
 import type { ApiPage, OpsCaseSummary } from '@trust-drive/contracts';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Select, Spinner, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
+import { Alert, Button, Card, Select, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
 
 const STATUSES = ['', 'new', 'qualifying', 'evaluation_scheduled', 'rejected', 'closed_lost', 'duplicate'];
 

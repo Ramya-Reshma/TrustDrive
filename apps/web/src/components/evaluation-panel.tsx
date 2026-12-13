@@ -3,8 +3,8 @@
 import type { InspectionJobView, InspectorView } from '@trust-drive/contracts';
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Alert, Button, Card, Field, Input, Select, StatusBadge } from '@/components/ui';
-import { api, errorMessage } from '@/lib/api';
+import { Alert, Button, Card, Field, Input, Select, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
 
 interface Evaluation {
   job: InspectionJobView | null;
