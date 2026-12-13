@@ -72,8 +72,8 @@ export const createAuctionBody = z
     /** Exactly one: a seller's case (Route 2) or Trust Drive stock (disposal). */
     case_id: uuid.optional(),
     inventory_unit_id: uuid.optional(),
-    /** 'sealed' when omitted (backward compatible); the back office creates live auctions by default. */
-    format: z.enum(AUCTION_FORMATS).default('sealed'),
+    /** Live (everyone sees the highest bid) unless a secret 'sealed' auction is asked for. */
+    format: z.enum(AUCTION_FORMATS).default('live'),
     start_price_paise: paise,
     reserve_price_paise: paise.optional(),
     /** Sealed only: a dealer's re-bid must beat their own bid by this. */

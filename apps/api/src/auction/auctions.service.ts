@@ -87,7 +87,7 @@ export class AuctionsService {
       : await trx.selectFrom('inventory.inventory_units').select('vehicle_id').where('id', '=', input.inventory_unit_id!).executeTakeFirst();
     if (!source) throw Errors.notFound(input.case_id ? 'Case' : 'Stock unit');
     const rules = (await policyFor(trx, source.vehicle_id)).auction;
-    const format = input.format ?? 'sealed';
+    const format = input.format ?? 'live';
     const startAt = new Date(input.start_at);
     if (startAt.getTime() < Date.now() - 5 * 60_000) throw Errors.validation('The start time is in the past');
     const minIncrement = input.min_increment_paise ?? 2_000_00;

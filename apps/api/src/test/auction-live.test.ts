@@ -165,7 +165,10 @@ describe('live auctions (auction v2, step 4)', () => {
     // A live auction cannot be created with sealed-style hours, nor a sealed one with minutes.
     const car = await certifiedStockCar(t, ops, qc);
     await ops.auth(t.http.post('/v1/ops/auctions')).send({ inventory_unit_id: car.unitId, format: 'live', start_price_paise: L(3), start_at: new Date().toISOString(), duration_hours: 2 }).expect(422);
-    await ops.auth(t.http.post('/v1/ops/auctions')).send({ inventory_unit_id: car.unitId, start_price_paise: L(3), start_at: new Date().toISOString(), duration_minutes: 30 }).expect(422);
     await ops.auth(t.http.post('/v1/ops/auctions')).send({ inventory_unit_id: car.unitId, format: 'live', start_price_paise: L(3), start_at: new Date().toISOString(), duration_minutes: 5 }).expect(422);
+    // Bidding is live unless a secret (sealed) auction is asked for.
+    await ops.auth(t.http.post('/v1/ops/auctions')).send({ inventory_unit_id: car.unitId, start_price_paise: L(3), start_at: new Date().toISOString(), duration_hours: 2 }).expect(422);
+    const unstated = await ops.auth(t.http.post('/v1/ops/auctions')).send({ inventory_unit_id: car.unitId, start_price_paise: L(3), start_at: new Date().toISOString(), duration_minutes: 30 }).expect(201);
+    expect(unstated.body.data.format).toBe('live');
   });
 });

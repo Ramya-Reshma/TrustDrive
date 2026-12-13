@@ -141,7 +141,7 @@ describe('owner listings & trade marketplace (Phase 6)', () => {
     const ec = await routedCase('dealer_auction', 2011);
 
     // Auction with no bids → no sale → the case is back to a route decision.
-    const auc = await ops.auth(t.http.post('/v1/ops/auctions')).send({ case_id: ec.caseId, start_price_paise: L(3), start_at: new Date().toISOString(), duration_hours: 2 }).expect(201);
+    const auc = await ops.auth(t.http.post('/v1/ops/auctions')).send({ case_id: ec.caseId, start_price_paise: L(3), format: 'sealed', start_at: new Date().toISOString(), duration_hours: 2 }).expect(201);
     await ops.auth(t.http.post(`/v1/ops/auctions/${auc.body.data.id}/schedule`)).send({ version: auc.body.data.version }).expect(200);
     await migratorQuery(`update auction.auctions set start_at = now() - interval '3 hours', end_at = now() - interval '1 second' where id = $1`, [auc.body.data.id]);
     await t.app.get(AuctionsService).tick();

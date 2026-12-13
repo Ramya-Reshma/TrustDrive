@@ -29,7 +29,7 @@ describe('discovery, alerts and notifications (auction v2, step 11)', () => {
 
   async function auction(opts: { format?: 'live' | 'sealed'; start?: number; schedule?: boolean } = {}) {
     const car = await certifiedStockCar(t, ops, qc);
-    const body = opts.format === 'sealed' ? { duration_hours: 2 } : { format: 'live', duration_minutes: 30 };
+    const body = opts.format === 'sealed' ? { format: 'sealed', duration_hours: 2 } : { format: 'live', duration_minutes: 30 };
     const created = await ops.auth(t.http.post('/v1/ops/auctions')).send({ inventory_unit_id: car.unitId, start_price_paise: opts.start ?? L(3), start_at: new Date().toISOString(), ...body }).expect(201);
     let id = created.body.data.id as string;
     if (opts.schedule !== false) await ops.auth(t.http.post(`/v1/ops/auctions/${id}/schedule`)).send({ version: created.body.data.version }).expect(200);

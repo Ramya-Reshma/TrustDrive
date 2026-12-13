@@ -81,7 +81,7 @@ describe('dealers & sealed-bid auctions (Phase 5)', () => {
   async function createAuction(src: { case_id?: string; inventory_unit_id?: string }, start = L(3), reserve?: number) {
     const a = await ops
       .auth(t.http.post('/v1/ops/auctions'))
-      .send({ ...src, start_price_paise: start, ...(reserve ? { reserve_price_paise: reserve } : {}), start_at: new Date().toISOString(), duration_hours: 2 })
+      .send({ ...src, start_price_paise: start, ...(reserve ? { reserve_price_paise: reserve } : {}), start_at: new Date().toISOString(), format: 'sealed', duration_hours: 2 })
       .expect(201);
     const s = await ops.auth(t.http.post(`/v1/ops/auctions/${a.body.data.id}/schedule`)).send({ version: a.body.data.version }).expect(200);
     return s.body.data as { id: string; version: number; status: string; invited: number };

@@ -31,6 +31,7 @@ export function AuctionCard({ a, now }: { a: DealerAuctionView; now: number }) {
         <div className="space-y-1.5 p-3">
           <h3 className="font-bold leading-snug">{a.title}</h3>
           <p className="text-sm text-muted">{carFacts(a, t)}</p>
+          <p className={`inline-block rounded-full px-2 py-0.5 text-xs font-bold ${a.format === 'live' ? 'bg-emerald-50 text-emerald-800' : 'bg-ink text-white'}`}>{t.auction.mode[a.format]}</p>
           <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
             <p>
               <span className="block text-sm text-muted">{a.award ? t.auctions.tabs.won : bidding ? t.auctions.currentBid : t.auctions.startsAt}</span>

@@ -323,6 +323,7 @@ export const en = {
       stop: 'Stop auto-bid',
       stopped: 'Auto-bid is off.',
     },
+    mode: { live: 'Live bidding', sealed: 'Secret bid' },
     sealed: {
       note: 'Secret bids: nobody else sees your amount.',
       yourBid: 'Your bid',

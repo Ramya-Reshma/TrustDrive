@@ -34,7 +34,7 @@ describe('notification centre and invoices (Phase 9)', () => {
 
   async function scheduledAuction() {
     const car = await certifiedStockCar(t, ops, qc);
-    const a = await ops.auth(t.http.post('/v1/ops/auctions')).send({ inventory_unit_id: car.unitId, start_price_paise: 40000000, start_at: new Date().toISOString(), duration_hours: 2 }).expect(201);
+    const a = await ops.auth(t.http.post('/v1/ops/auctions')).send({ inventory_unit_id: car.unitId, start_price_paise: 40000000, format: 'sealed', start_at: new Date().toISOString(), duration_hours: 2 }).expect(201);
     await ops.auth(t.http.post(`/v1/ops/auctions/${a.body.data.id}/schedule`)).send({ version: a.body.data.version }).expect(200);
     return a.body.data.id as string;
   }

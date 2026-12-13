@@ -55,7 +55,7 @@ describe('load: 50 dealers bidding in the final minute', () => {
 
   it('every in-time bid is accepted once, late bids are refused, invariants hold, latency stays bounded', async () => {
     const car = await certifiedStockCar(t, ops, qc);
-    const a = await ops.auth(t.http.post('/v1/ops/auctions')).send({ inventory_unit_id: car.unitId, start_price_paise: START, start_at: new Date().toISOString(), duration_hours: 1 }).expect(201);
+    const a = await ops.auth(t.http.post('/v1/ops/auctions')).send({ inventory_unit_id: car.unitId, start_price_paise: START, format: 'sealed', start_at: new Date().toISOString(), duration_hours: 1 }).expect(201);
     const sched = (await ops.auth(t.http.post(`/v1/ops/auctions/${a.body.data.id}/schedule`)).send({ version: a.body.data.version }).expect(200)).body.data;
     expect(sched.invited).toBeGreaterThanOrEqual(DEALERS);
     // The final minute: the deadline is ~25 s away.

@@ -180,6 +180,7 @@ export default function AuctionPage() {
         <div className="min-w-0 flex-[1_1_12rem]">
           <h1 className="text-2xl font-extrabold leading-tight">{a.title}</h1>
           <p className="text-muted">{carFacts(a, t)}</p>
+          <p className={`my-1 inline-block rounded-full px-2.5 py-1 text-sm font-bold ${a.format === 'live' ? 'bg-emerald-50 text-emerald-800' : 'bg-ink text-white'}`}>{s.mode[a.format]}</p>
           <p className="text-xs text-muted">{a.auction_number}</p>
         </div>
         {a.report && (

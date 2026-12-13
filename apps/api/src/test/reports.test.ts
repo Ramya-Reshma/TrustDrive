@@ -81,7 +81,7 @@ describe('insight: reports, accounting export, inspector auto-assignment (Phase 
     // Sell one stock car at a dealer auction today.
     const dealer = await activeDealer(t, ops, finance, 'Oscar');
     const car = await certifiedStockCar(t, ops, qc);
-    const a = await ops.auth(t.http.post('/v1/ops/auctions')).send({ inventory_unit_id: car.unitId, start_price_paise: 50000000, start_at: new Date().toISOString(), duration_hours: 2 }).expect(201);
+    const a = await ops.auth(t.http.post('/v1/ops/auctions')).send({ inventory_unit_id: car.unitId, start_price_paise: 50000000, format: 'sealed', start_at: new Date().toISOString(), duration_hours: 2 }).expect(201);
     await ops.auth(t.http.post(`/v1/ops/auctions/${a.body.data.id}/schedule`)).send({ version: a.body.data.version }).expect(200);
     await dealer.session.auth(t.http.post(`/v1/dealer/auctions/${a.body.data.id}/bids`)).send({ amount_paise: 66000000 }).expect(201);
     await migratorQuery(`update auction.auctions set start_at = now() - interval '3 hours', end_at = now() - interval '1 second' where id = $1`, [a.body.data.id]);

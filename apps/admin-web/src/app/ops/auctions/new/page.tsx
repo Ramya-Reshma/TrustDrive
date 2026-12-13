@@ -124,10 +124,10 @@ function NewAuction() {
         <Card className="space-y-3">
           {!run && (
             <div className="grid grid-cols-2 gap-2">
-              <Field label="Format">
+              <Field label="Type of bidding">
                 <Select value={f.format} onChange={(e) => setF({ ...f, format: e.target.value })}>
-                  <option value="live">Live (open, ascending)</option>
-                  <option value="sealed">Sealed (special cases)</option>
+                  <option value="live">Normal: live, everyone sees the highest bid</option>
+                  <option value="sealed">Secret: sealed, nobody sees other bids</option>
                 </Select>
               </Field>
               <Field label="Scope">

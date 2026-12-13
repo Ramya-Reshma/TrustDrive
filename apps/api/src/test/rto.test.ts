@@ -92,7 +92,7 @@ describe('RTO transfer tracking', () => {
   it('a dealer files their own transfer after an auction: overdue reminder, proof, ops approval, vehicle history', async () => {
     const dealer = await activeDealer(t, ops, finance, 'Roshan');
     const car = await certifiedStockCar(t, ops, qc);
-    const a = await ops.auth(t.http.post('/v1/ops/auctions')).send({ inventory_unit_id: car.unitId, start_price_paise: 40000000, start_at: new Date().toISOString(), duration_hours: 2 }).expect(201);
+    const a = await ops.auth(t.http.post('/v1/ops/auctions')).send({ inventory_unit_id: car.unitId, start_price_paise: 40000000, format: 'sealed', start_at: new Date().toISOString(), duration_hours: 2 }).expect(201);
     await ops.auth(t.http.post(`/v1/ops/auctions/${a.body.data.id}/schedule`)).send({ version: a.body.data.version }).expect(200);
     await dealer.session.auth(t.http.post(`/v1/dealer/auctions/${a.body.data.id}/bids`)).set('Idempotency-Key', randomUUID()).send({ amount_paise: 45000000 }).expect(201);
     await migratorQuery(`update auction.auctions set start_at = now() - interval '3 hours', end_at = now() - interval '1 second' where id = $1`, [a.body.data.id]);
