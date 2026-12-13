@@ -46,6 +46,10 @@ export const ALLOW_WITHOUT_MFA = 'td:allowWithoutMfa';
 /** Route is reachable by accounts that still owe a TOTP code (login/MFA/me/logout only). */
 export const AllowWithoutMfa = () => SetMetadata(ALLOW_WITHOUT_MFA, true);
 
+export const REQUIRE_STEP_UP = 'td:requireStepUp';
+/** Money and access changes: needs an authenticator code entered in the last few minutes (POST /auth/mfa/step-up). */
+export const RequireStepUp = () => SetMetadata(REQUIRE_STEP_UP, true);
+
 export const REQUIRED_PERMISSION = 'td:requiredPermission';
 /** Coarse permission check in the guard; services still do scope/resource checks. */
 export const RequirePermission = (permission: string) => SetMetadata(REQUIRED_PERMISSION, permission);

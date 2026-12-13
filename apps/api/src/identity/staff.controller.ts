@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { assignRoleBody, createStaffBody, registerDeviceBody } from '@trust-drive/contracts';
 import { z } from 'zod';
-import { CurrentActor, Meta, RequirePermission, type RequestMeta } from '../common/request-context';
+import { CurrentActor, Meta, RequirePermission, type RequestMeta, RequireStepUp } from '../common/request-context';
 import { zp } from '../common/zod.pipe';
 import type { Actor } from './actor';
 import { StaffService } from './staff.service';
@@ -25,6 +25,7 @@ export class StaffController {
   }
 
   @RequirePermission('identity.role.assign')
+  @RequireStepUp()
   @Post('ops/staff/:userId/roles')
   async assignRole(
     @CurrentActor() actor: Actor,
@@ -66,6 +67,7 @@ export class StaffController {
   }
 
   @RequirePermission('identity.device.manage')
+  @RequireStepUp()
   @Post('ops/staff-devices/:id/approve')
   @HttpCode(200)
   async approve(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(versionBody)) b: { version: number }, @Meta() meta: RequestMeta) {

@@ -13,6 +13,9 @@ export const SESSION_COOKIE = sessionCookieName('trustdrive');
 
 const DAY = 24 * 3600;
 /** Session lifetimes per docs/architecture/06-security.md §6. */
+/** How long one authenticator code unlocks sensitive actions. */
+const STEP_UP_SECONDS = 5 * 60;
+
 function lifetimeFor(client: 'web' | 'mobile', isStaff: boolean): { ttlSeconds: number; idleSeconds: number | null } {
   if (!isStaff) return { ttlSeconds: 30 * DAY, idleSeconds: null };
   if (client === 'mobile') return { ttlSeconds: 30 * DAY, idleSeconds: 7 * DAY }; // field staff work offline, but not for a week
@@ -80,6 +83,7 @@ export class SessionService {
         's.last_seen_at',
         's.idle_timeout_s',
         's.mfa_verified_at',
+        sql<boolean>`coalesce(s.step_up_at > now() - make_interval(secs => ${STEP_UP_SECONDS}), false)`.as('step_up_fresh'),
         'u.id as user_id',
         'u.phone_e164',
         'u.name',
@@ -113,6 +117,7 @@ export class SessionService {
       roles,
       isStaff: roles.some((r) => STAFF_ROLES.includes(r.role)),
       mfa: { required: mfaRequired, enrolled: !!row.mfa_enrolled_at, verified: !!row.mfa_verified_at },
+      stepUpFresh: this.cfg.authMfaDisabled || row.step_up_fresh,
     };
   }
 

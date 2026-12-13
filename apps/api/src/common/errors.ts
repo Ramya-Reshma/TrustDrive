@@ -17,6 +17,7 @@ export const Errors = {
   unauthenticated: (msg = 'Sign in required') => new AppError('UNAUTHENTICATED', 401, msg),
   sessionExpired: () => new AppError('SESSION_EXPIRED', 401, 'Session expired, sign in again'),
   mfaRequired: () => new AppError('MFA_REQUIRED', 403, 'Authenticator code required for this account'),
+  stepUpRequired: () => new AppError('STEP_UP_REQUIRED', 403, 'Enter your authenticator code to continue'),
   wrongApp: () => new AppError('WRONG_APP', 403, 'This sign-in belongs to another Trust Drive app. Sign in here to continue.'),
   appNotAllowed: (msg: string) => new AppError('APP_NOT_ALLOWED', 403, msg),
   forbidden: (msg = 'You do not have permission for this action') => new AppError('FORBIDDEN', 403, msg),

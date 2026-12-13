@@ -76,6 +76,13 @@ export class AuthController {
     return { data: this.toMe({ ...actor, mfa: { ...actor.mfa, enrolled: true, verified: true } }) };
   }
 
+  @Post('auth/mfa/step-up')
+  @HttpCode(200)
+  async stepUp(@CurrentActor() actor: Actor, @Body(zp(mfaCodeBody)) body: z.infer<typeof mfaCodeBody>, @Meta() meta: RequestMeta) {
+    await this.mfa.stepUp(actor, body.code, meta);
+    return { data: { ok: true } };
+  }
+
   @AllowWithoutMfa()
   @Post('auth/logout')
   @HttpCode(200)

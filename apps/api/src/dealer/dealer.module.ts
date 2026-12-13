@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Module, Param, ParseUUIDPipe, Post, Qu
 import { addDealerMemberBody, confirmTopUpBody, DEALER_DOC_TYPES, dealerApplicationBody, dealerDecisionBody, dealerReceiptBody, decideRefundBody, refundRequestBody, topUpBody, verifyDealerDocBody } from '@trust-drive/contracts';
 import { z } from 'zod';
 import { Errors } from '../common/errors';
-import { CurrentActor, Meta, RequirePermission, type RequestMeta } from '../common/request-context';
+import { CurrentActor, Meta, RequirePermission, type RequestMeta, RequireStepUp } from '../common/request-context';
 import { zp } from '../common/zod.pipe';
 import type { Actor } from '../identity/actor';
 import { AuthzService } from '../identity/authz.service';
@@ -139,6 +139,7 @@ export class OpsDepositRefundsController {
   }
 
   @RequirePermission('finance.payout.manage')
+  @RequireStepUp()
   @Post(':id/decide')
   @HttpCode(200)
   async decide(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(decideRefundBody)) b: z.infer<typeof decideRefundBody>, @Meta() m: RequestMeta) {

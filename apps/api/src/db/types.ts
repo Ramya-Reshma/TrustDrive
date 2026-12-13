@@ -103,6 +103,7 @@ export interface SessionsTable {
   expires_at: Timestamp;
   idle_timeout_s: number | null;
   mfa_verified_at: TimestampNullable;
+  step_up_at: TimestampNullable;
   revoked_at: TimestampNullable;
 }
 

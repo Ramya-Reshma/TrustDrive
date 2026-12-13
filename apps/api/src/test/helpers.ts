@@ -186,5 +186,7 @@ export async function loginStaff(t: TestApp, role: string, scope?: { type: strin
     await s.auth(t.http.post('/v1/auth/mfa/verify')).send({ code: totpNow(enroll.body.data.secret_base32) }).expect(200);
     await shareMfa(s);
   }
+  // Other tests exercise the protected actions themselves; step-up.test.ts covers the fresh-code check.
+  await migratorQuery(`update identity.sessions set step_up_at = now() + interval '1 day' where user_id = $1`, [s.userId]);
   return s;
 }

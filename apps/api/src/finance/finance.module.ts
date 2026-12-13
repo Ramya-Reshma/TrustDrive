@@ -15,7 +15,7 @@ import {
 import { z } from 'zod';
 import { DB, type Db } from '../db/database';
 import { Errors } from '../common/errors';
-import { CurrentActor, Meta, Public, RequirePermission, type RequestMeta } from '../common/request-context';
+import { CurrentActor, Meta, Public, RequirePermission, type RequestMeta, RequireStepUp } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/env';
 import { OtpService } from '../identity/otp.service';
 import { zp } from '../common/zod.pipe';
@@ -80,6 +80,7 @@ export class FinanceController {
   }
 
   @RequirePermission('finance.payout.manage')
+  @RequireStepUp()
   @Post('payouts/:id/approve')
   @HttpCode(200)
   async approvePayout(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(offerCommandBody)) b: { version: number }, @Meta() m: RequestMeta) {
@@ -87,6 +88,7 @@ export class FinanceController {
   }
 
   @RequirePermission('finance.payout.manage')
+  @RequireStepUp()
   @Post('payouts/:id/send')
   @HttpCode(200)
   async sendPayout(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(sendPayoutBody)) b: z.infer<typeof sendPayoutBody>, @Meta() m: RequestMeta) {
@@ -95,6 +97,7 @@ export class FinanceController {
 
   /** Staff enter the payee's bank details for a payout (vendors, lenders, or a seller who gave them in person). */
   @RequirePermission('finance.payout.manage')
+  @RequireStepUp()
   @Post('payouts/:id/bank-account')
   async payoutBankAccount(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(addBankAccountBody)) b: z.infer<typeof addBankAccountBody>, @Meta() m: RequestMeta) {
     const p = await this.db.selectFrom('finance.payouts').select(['id', 'status', 'payee_party_id', 'payee_name']).where('id', '=', id).executeTakeFirst();
@@ -105,6 +108,7 @@ export class FinanceController {
   }
 
   @RequirePermission('finance.payout.manage')
+  @RequireStepUp()
   @Post('bank-accounts/:id/accept-name')
   @HttpCode(200)
   async acceptName(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(overrideBankAccountBody)) b: z.infer<typeof overrideBankAccountBody>, @Meta() m: RequestMeta) {
@@ -112,6 +116,7 @@ export class FinanceController {
   }
 
   @RequirePermission('finance.payout.manage')
+  @RequireStepUp()
   @Post('payouts/:id/mark-paid')
   @HttpCode(200)
   async markPaid(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(markPaidBody)) b: z.infer<typeof markPaidBody>, @Meta() m: RequestMeta) {
@@ -128,6 +133,7 @@ export class FinanceController {
   }
 
   @RequirePermission('finance.journal.adjust')
+  @RequireStepUp()
   @Post('journal-entries/:id/reverse')
   @HttpCode(200)
   async reverse(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(reverseEntryBody)) b: z.infer<typeof reverseEntryBody>, @Meta() m: RequestMeta) {

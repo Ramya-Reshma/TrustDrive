@@ -19,6 +19,8 @@ export interface Actor {
   roles: ActorRole[];
   isStaff: boolean;
   mfa: { required: boolean; enrolled: boolean; verified: boolean };
+  /** An authenticator code was entered in the last few minutes (or the development switch turns codes off). */
+  stepUpFresh: boolean;
 }
 
 export interface ScopeRef {

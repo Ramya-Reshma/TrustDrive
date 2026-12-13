@@ -2,12 +2,12 @@ import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { appsForPath, isAppId, sessionCookieName, type AppId, type Permission } from '@trust-drive/domain';
 import { Errors } from '../common/errors';
-import { ALLOW_WITHOUT_MFA, IS_PUBLIC, REQUIRED_PERMISSION, type RequestWithContext } from '../common/request-context';
+import { ALLOW_WITHOUT_MFA, IS_PUBLIC, REQUIRE_STEP_UP, REQUIRED_PERMISSION, type RequestWithContext } from '../common/request-context';
 import { AuthzService } from './authz.service';
 import { SessionService } from './session.service';
 
 /**
- * Global guard. Order: authenticate → application boundary → MFA gate → coarse permission.
+ * Global guard. Order: authenticate → application boundary → MFA gate → coarse permission → step-up.
  * Scope and ownership checks happen in services (they need the resource).
  */
 @Injectable()
@@ -45,6 +45,7 @@ export class AuthGuard implements CanActivate {
 
     const permission = this.reflector.getAllAndOverride<Permission | undefined>(REQUIRED_PERMISSION, targets);
     if (permission && !this.authz.hasAnywhere(actor, permission)) throw Errors.forbidden();
+    if (this.reflector.getAllAndOverride<boolean>(REQUIRE_STEP_UP, targets) && !actor.stepUpFresh) throw Errors.stepUpRequired();
     return true;
   }
 

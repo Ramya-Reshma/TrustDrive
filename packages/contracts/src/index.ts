@@ -22,6 +22,7 @@ export const ERROR_CODES = [
   'UNAUTHENTICATED',
   'SESSION_EXPIRED',
   'MFA_REQUIRED',
+  'STEP_UP_REQUIRED',
   /** The session belongs to another application (e.g. a Partners sign-in calling Admin routes). */
   'WRONG_APP',
   /** This person may not sign in to this application (e.g. Admin is for staff only). */

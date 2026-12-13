@@ -37,6 +37,14 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
   const body = text ? JSON.parse(text) : null;
   if (!res.ok) {
     const err = (body as ApiError | null)?.error;
+    // Money and access changes ask for a fresh authenticator code, then run again. The Admin site (Phase 1) gets a proper dialog.
+    if (err?.code === 'STEP_UP_REQUIRED') {
+      const code = window.prompt('Enter the 6-digit code from your authenticator app');
+      if (code) {
+        await api('/auth/mfa/step-up', { method: 'POST', json: { code: code.trim() } });
+        return api<T>(path, init);
+      }
+    }
     throw new ApiRequestError(res.status, err?.code ?? 'INTERNAL', err?.message ?? `Request failed (${res.status})`, err?.details);
   }
   return body as T;
