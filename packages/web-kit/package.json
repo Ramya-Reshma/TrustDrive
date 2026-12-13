@@ -21,6 +21,7 @@
     "./registration-check": "./src/registration-check.tsx",
     "./rto": "./src/rto.tsx",
     "./session": "./src/session.tsx",
+    "./text": "./src/text.tsx",
     "./time": "./src/time.ts",
     "./ui": "./src/ui.tsx",
     "./upload": "./src/upload.ts",

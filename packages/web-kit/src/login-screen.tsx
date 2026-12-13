@@ -4,9 +4,10 @@ import type { OtpRequestResult, SessionResult } from '@trust-drive/contracts';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState, type FormEvent } from 'react';
 import { Alert, Button, Card, Field, Input } from './ui';
-import { api, errorMessage } from './api';
+import { api } from './api';
 import { currentApp } from './app-area';
 import { useSession } from './session';
+import { useKitText } from './text';
 
 /** Only allow same-site relative redirects (prevents open redirects via ?next=). */
 function safeNext(raw: string | null, fallback: string): string {
@@ -16,6 +17,8 @@ function safeNext(raw: string | null, fallback: string): string {
 function LoginForm({ home }: { home: string }) {
   const router = useRouter();
   const params = useSearchParams();
+  const text = useKitText();
+  const t = text.login;
   const next = safeNext(params.get('next'), home);
   const { refresh } = useSession();
   const [phone, setPhone] = useState('');
@@ -33,7 +36,7 @@ function LoginForm({ home }: { home: string }) {
       setChallenge(res.data);
       setCode('');
     } catch (err) {
-      setError(errorMessage(err));
+      setError(text.error(err));
     } finally {
       setBusy(false);
     }
@@ -53,7 +56,7 @@ function LoginForm({ home }: { home: string }) {
       const mfa = res.data.user.mfa;
       router.replace(mfa.required && !mfa.verified ? `/login/mfa?next=${encodeURIComponent(next)}` : next);
     } catch (err) {
-      setError(errorMessage(err));
+      setError(text.error(err));
     } finally {
       setBusy(false);
     }
@@ -61,11 +64,11 @@ function LoginForm({ home }: { home: string }) {
 
   return (
     <div className="mx-auto max-w-sm space-y-4 pt-4">
-      <h1 className="text-2xl font-bold">Sign in</h1>
+      <h1 className="text-2xl font-bold">{t.title}</h1>
       <Card>
         {!challenge ? (
           <form onSubmit={requestCode} className="space-y-4">
-            <Field label="Mobile number" hint="We'll send a 6-digit code by SMS">
+            <Field label={t.mobile} hint={t.mobileHint}>
               <Input
                 inputMode="tel"
                 autoComplete="tel-national"
@@ -77,12 +80,12 @@ function LoginForm({ home }: { home: string }) {
             </Field>
             {error && <Alert>{error}</Alert>}
             <Button type="submit" className="w-full" disabled={busy || phone.replace(/\D/g, '').length < 10}>
-              {busy ? 'Sending…' : 'Send code'}
+              {busy ? t.sending : t.sendCode}
             </Button>
           </form>
         ) : (
           <form onSubmit={verify} className="space-y-4">
-            <Field label="Enter the 6-digit code" hint={`Sent to ${phone}`}>
+            <Field label={t.codeLabel} hint={t.sentTo(phone)}>
               <Input
                 inputMode="numeric"
                 autoComplete="one-time-code"
@@ -96,19 +99,19 @@ function LoginForm({ home }: { home: string }) {
             </Field>
             {challenge.dev_code && (
               <Alert kind="info">
-                Development mode: your code is <strong>{challenge.dev_code}</strong>
+                {t.devCode} <strong>{challenge.dev_code}</strong>
               </Alert>
             )}
             {error && <Alert>{error}</Alert>}
             <Button type="submit" className="w-full" disabled={busy || code.length !== 6}>
-              {busy ? 'Checking…' : 'Verify and continue'}
+              {busy ? t.checking : t.verify}
             </Button>
             <div className="flex justify-between text-sm">
-              <button type="button" className="text-brand-600" onClick={() => setChallenge(null)}>
-                Change number
+              <button type="button" className="min-h-11 text-brand-600" onClick={() => setChallenge(null)}>
+                {t.changeNumber}
               </button>
-              <button type="button" className="text-brand-600" onClick={() => requestCode()} disabled={busy}>
-                Resend code
+              <button type="button" className="min-h-11 text-brand-600" onClick={() => requestCode()} disabled={busy}>
+                {t.resend}
               </button>
             </div>
           </form>

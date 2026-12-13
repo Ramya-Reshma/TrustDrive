@@ -69,6 +69,6 @@ export function StatusBadge({ status }: { status: string }) {
   return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{status.replace(/_/g, ' ')}</span>;
 }
 
-export function Spinner() {
-  return <div className="mx-auto my-8 h-6 w-6 animate-spin rounded-full border-2 border-line border-t-brand-500" aria-label="Loading" />;
+export function Spinner({ label = 'Loading' }: { label?: string }) {
+  return <div role="status" className="mx-auto my-8 h-6 w-6 animate-spin rounded-full border-2 border-line border-t-brand-500" aria-label={label} />;
 }

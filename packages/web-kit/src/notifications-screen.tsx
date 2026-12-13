@@ -7,20 +7,21 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, Card, Spinner } from './ui';
 import { api } from './api';
 import { useSession } from './session';
+import { useKitText, type KitText } from './text';
 
-const CATEGORY: Record<NotificationCategory, string> = { selling: 'Selling', buying: 'Buying', dealer: 'Dealer', payments: 'Payments', account: 'Account' };
-
-function ago(iso: string) {
+function ago(iso: string, t: KitText) {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins} min ago`;
-  if (mins < 24 * 60) return `${Math.round(mins / 60)} h ago`;
-  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+  if (mins < 1) return t.notifications.justNow;
+  if (mins < 60) return t.notifications.minutesAgo(mins);
+  if (mins < 24 * 60) return t.notifications.hoursAgo(Math.round(mins / 60));
+  return new Date(iso).toLocaleDateString(t.locale, { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 }
 
 export function NotificationsScreen() {
   const router = useRouter();
   const { me, loading } = useSession();
+  const text = useKitText();
+  const t = text.notifications;
   const [box, setBox] = useState<{ items: InboxItem[]; unread: number } | null>(null);
   const [filter, setFilter] = useState<'all' | NotificationCategory>('all');
 
@@ -36,17 +37,17 @@ export function NotificationsScreen() {
     await load();
   };
 
-  if (!box) return <Spinner />;
+  if (!box) return <Spinner label={text.loading} />;
   const categories = [...new Set(box.items.map((i) => i.category).filter((c): c is NotificationCategory => !!c))];
   const items = box.items.filter((i) => filter === 'all' || i.category === filter);
 
   return (
     <div className="mx-auto max-w-md space-y-3">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Notifications</h1>
+        <h1 className="text-2xl font-bold">{t.title}</h1>
         {box.unread > 0 && (
           <Button variant="secondary" onClick={() => markRead({ all: true })}>
-            Mark all read
+            {t.markAll}
           </Button>
         )}
       </div>
@@ -56,15 +57,15 @@ export function NotificationsScreen() {
             <button
               key={c}
               onClick={() => setFilter(c)}
-              className={`rounded-full border px-3 py-1 text-sm ${filter === c ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-surface'}`}
+              className={`min-h-11 rounded-full border px-4 text-sm ${filter === c ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-surface'}`}
             >
-              {c === 'all' ? 'All' : CATEGORY[c]}
+              {c === 'all' ? t.all : t.categories[c]}
             </button>
           ))}
         </div>
       )}
       {items.length === 0 ? (
-        <Card className="text-sm text-muted">Nothing here yet. We&apos;ll tell you about offers, auctions, bookings and payments.</Card>
+        <Card className="text-sm text-muted">{t.empty}</Card>
       ) : (
         <ul className="space-y-2">
           {items.map((n) => {
@@ -74,12 +75,12 @@ export function NotificationsScreen() {
                 <div className="min-w-0 flex-1">
                   <p className={n.read ? 'font-medium' : 'font-semibold'}>
                     {n.title}
-                    {!n.read && <span className="sr-only"> (unread)</span>}
+                    {!n.read && <span className="sr-only"> ({t.unread})</span>}
                   </p>
                   <p className="text-sm text-muted">{n.body}</p>
                   <p className="mt-1 text-xs text-muted">
-                    {n.category ? `${CATEGORY[n.category]} · ` : ''}
-                    {ago(n.created_at)}
+                    {n.category ? `${t.categories[n.category]} · ` : ''}
+                    {ago(n.created_at, text)}
                   </p>
                 </div>
               </Card>
