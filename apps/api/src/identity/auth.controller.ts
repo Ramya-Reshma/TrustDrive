@@ -49,8 +49,8 @@ export class AuthController {
     @Meta() meta: RequestMeta,
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ data: SessionResult }> {
-    const result = await this.otp.verify({ challengeId: body.challenge_id, code: body.code, client: body.client, deviceId: body.device_id, meta });
-    if (body.client === 'web') this.sessions.setCookie(res, result.token, result.expiresAt);
+    const result = await this.otp.verify({ challengeId: body.challenge_id, code: body.code, client: body.client, app: body.app, deviceId: body.device_id, meta });
+    if (body.client === 'web') this.sessions.setCookie(res, body.app, result.token, result.expiresAt);
     const actor = await this.sessions.resolve(result.token);
     return {
       data: {
@@ -81,7 +81,7 @@ export class AuthController {
   @HttpCode(200)
   async logout(@CurrentActor() actor: Actor, @Res({ passthrough: true }) res: Response) {
     await this.sessions.revoke(actor.sessionId);
-    this.sessions.clearCookie(res);
+    this.sessions.clearCookie(res, actor.app);
     return { data: { ok: true } };
   }
 
@@ -91,7 +91,7 @@ export class AuthController {
   async logoutAll(@CurrentActor() actor: Actor, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
     const count = await this.sessions.revokeAllForUser(this.db, actor.userId);
     await this.audit.record(this.db, { actorUserId: actor.userId, action: 'auth.logout_all', entityType: 'user', entityId: actor.userId, after: { revoked: count }, meta });
-    this.sessions.clearCookie(res);
+    this.sessions.clearCookie(res, actor.app);
     return { data: { revoked_sessions: count } };
   }
 
@@ -117,6 +117,7 @@ export class AuthController {
       roles: actor.roles.map((r) => ({ id: r.assignmentId, role: r.role, scope_type: r.scopeType, scope_id: r.scopeId })),
       permissions: this.authz.permissions(actor),
       mfa: actor.mfa,
+      app: actor.app,
       can_approve_own_work: this.authz.canApproveOwnWork(actor),
     };
   }

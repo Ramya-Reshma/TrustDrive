@@ -94,6 +94,7 @@ export interface SessionsTable {
   user_id: string;
   token_hash: string;
   client: 'web' | 'mobile';
+  app: 'trustdrive' | 'partners' | 'inspector' | 'admin';
   device_id: string | null;
   ip: string | null;
   user_agent: string | null;

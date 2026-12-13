@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { MFA_REQUIRED_ROLES, STAFF_ROLES, type Role, type ScopeType } from '@trust-drive/domain';
+import { MFA_REQUIRED_ROLES, STAFF_ROLES, sessionCookieName, type AppId, type Role, type ScopeType } from '@trust-drive/domain';
 import type { Response } from 'express';
 import { sql } from 'kysely';
 import { APP_CONFIG, type AppConfig } from '../config/env';
@@ -8,13 +8,14 @@ import { Errors } from '../common/errors';
 import type { Actor, ActorRole } from './actor';
 import { generateToken, sha256Hex } from './crypto';
 
-export const SESSION_COOKIE = 'td_session';
+/** Cookie of the TrustDrive site; each application has its own (`sessionCookieName`). Kept for the API docs. */
+export const SESSION_COOKIE = sessionCookieName('trustdrive');
 
 const DAY = 24 * 3600;
 /** Session lifetimes per docs/architecture/06-security.md §6. */
 function lifetimeFor(client: 'web' | 'mobile', isStaff: boolean): { ttlSeconds: number; idleSeconds: number | null } {
   if (!isStaff) return { ttlSeconds: 30 * DAY, idleSeconds: null };
-  if (client === 'mobile') return { ttlSeconds: 30 * DAY, idleSeconds: null }; // field staff work offline
+  if (client === 'mobile') return { ttlSeconds: 30 * DAY, idleSeconds: 7 * DAY }; // field staff work offline, but not for a week
   return { ttlSeconds: 12 * 3600, idleSeconds: 30 * 60 }; // back-office web
 }
 
@@ -38,7 +39,7 @@ export class SessionService {
 
   async create(
     trx: DbOrTrx,
-    args: { userId: string; client: 'web' | 'mobile'; deviceId?: string; ip: string | null; userAgent: string | null },
+    args: { userId: string; client: 'web' | 'mobile'; app: AppId; deviceId?: string; ip: string | null; userAgent: string | null },
   ): Promise<{ token: string; expiresAt: Date; sessionId: string }> {
     const roles = await this.rolesOf(trx, args.userId);
     const isStaff = roles.some((r) => STAFF_ROLES.includes(r.role));
@@ -51,6 +52,7 @@ export class SessionService {
         user_id: args.userId,
         token_hash: sha256Hex(token),
         client: args.client,
+        app: args.app,
         device_id: args.deviceId ?? null,
         ip: args.ip,
         user_agent: args.userAgent?.slice(0, 500) ?? null,
@@ -72,6 +74,7 @@ export class SessionService {
       .select([
         's.id as session_id',
         's.client',
+        's.app',
         's.expires_at',
         's.revoked_at',
         's.last_seen_at',
@@ -104,6 +107,7 @@ export class SessionService {
       partyId: row.party_id,
       sessionId: row.session_id,
       client: row.client,
+      app: row.app,
       phoneE164: row.phone_e164,
       name: row.name,
       roles,
@@ -126,8 +130,8 @@ export class SessionService {
     return Number(res.numUpdatedRows);
   }
 
-  setCookie(res: Response, token: string, expiresAt: Date): void {
-    res.cookie(SESSION_COOKIE, token, {
+  setCookie(res: Response, app: AppId, token: string, expiresAt: Date): void {
+    res.cookie(sessionCookieName(app), token, {
       httpOnly: true,
       secure: this.cfg.isProduction,
       sameSite: 'lax',
@@ -136,7 +140,7 @@ export class SessionService {
     });
   }
 
-  clearCookie(res: Response): void {
-    res.clearCookie(SESSION_COOKIE, { path: '/' });
+  clearCookie(res: Response, app: AppId): void {
+    res.clearCookie(sessionCookieName(app), { path: '/' });
   }
 }

@@ -87,7 +87,7 @@ async function main() {
 
   const otp = await call<{ challenge_id: string; dev_code?: string }>('POST', '/auth/otp/request', { phone });
   if (!otp.dev_code) throw new Error('OTP_DEV_ECHO must be true for the simulator');
-  token = (await call<{ token: string }>('POST', '/auth/otp/verify', { challenge_id: otp.challenge_id, code: otp.dev_code, client: 'mobile' })).token;
+  token = (await call<{ token: string }>('POST', '/auth/otp/verify', { challenge_id: otp.challenge_id, code: otp.dev_code, client: 'mobile', app: 'inspector' })).token;
 
   const device = await call<{ id: string; status: string }>('POST', '/inspector/devices', { device_fingerprint: `simulator-${phone}`, platform: 'android', model: 'Simulator', app_version: 'sim' });
   if (device.status !== 'approved') {

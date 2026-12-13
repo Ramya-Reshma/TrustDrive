@@ -102,7 +102,7 @@ function Login({ onDone }: { onDone: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ data: { token: string } }>('/auth/otp/verify', { method: 'POST', json: { challenge_id: challenge.challenge_id, code, client: 'mobile' } });
+      const res = await api<{ data: { token: string } }>('/auth/otp/verify', { method: 'POST', json: { challenge_id: challenge.challenge_id, code, client: 'mobile', app: 'inspector' } });
       await setToken(res.data.token);
       onDone();
     } catch (e) {

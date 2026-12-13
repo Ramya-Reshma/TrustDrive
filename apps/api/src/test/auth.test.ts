@@ -84,19 +84,19 @@ describe('auth: phone OTP, sessions, MFA', () => {
     await grantRole({ phone }, 'admin');
     const s = await login(t, phone);
 
-    const blocked = await s.auth(t.http.get('/v1/ops/cases')).expect(403);
+    const blocked = await s.as('admin')(t.http.get('/v1/ops/cases')).expect(403);
     expect(blocked.body.error.code).toBe('MFA_REQUIRED');
-    const me = await s.auth(t.http.get('/v1/me')).expect(200); // allowed without MFA
+    const me = await s.as('admin')(t.http.get('/v1/me')).expect(200); // allowed without MFA
     expect(me.body.data.mfa).toEqual({ required: true, enrolled: false, verified: false });
 
-    const enroll = await s.auth(t.http.post('/v1/auth/mfa/enroll')).expect(200);
+    const enroll = await s.as('admin')(t.http.post('/v1/auth/mfa/enroll')).expect(200);
     expect(enroll.body.data.otpauth_uri).toMatch(/^otpauth:\/\/totp\//);
     const secret = enroll.body.data.secret_base32 as string;
-    const bad = await s.auth(t.http.post('/v1/auth/mfa/verify')).send({ code: '000000' });
+    const bad = await s.as('admin')(t.http.post('/v1/auth/mfa/verify')).send({ code: '000000' });
     expect([422]).toContain(bad.status);
     const code = totpNow(secret);
-    await s.auth(t.http.post('/v1/auth/mfa/verify')).send({ code }).expect(200);
-    await s.auth(t.http.get('/v1/ops/cases')).expect(200);
+    await s.as('admin')(t.http.post('/v1/auth/mfa/verify')).send({ code }).expect(200);
+    await s.as('admin')(t.http.get('/v1/ops/cases')).expect(200);
 
     // Stored secret is encrypted, not plaintext.
     const row = await migratorQuery<{ secret_enc: string }>(`select secret_enc from identity.user_mfa where user_id = $1`, [s.userId]);
@@ -104,9 +104,9 @@ describe('auth: phone OTP, sessions, MFA', () => {
 
     // A new session must verify again; the same code (same time step) is rejected as a replay.
     const s2 = await login(t, phone);
-    await s2.auth(t.http.get('/v1/ops/cases')).expect(403);
-    const replay = await s2.auth(t.http.post('/v1/auth/mfa/verify')).send({ code }).expect(422);
+    await s2.as('admin')(t.http.get('/v1/ops/cases')).expect(403);
+    const replay = await s2.as('admin')(t.http.post('/v1/auth/mfa/verify')).send({ code }).expect(422);
     expect(replay.body.error.code).toBe('OTP_INVALID');
-    await s2.auth(t.http.post('/v1/auth/mfa/verify')).send({ code: totpNow(secret, 1) }).expect(200);
+    await s2.as('admin')(t.http.post('/v1/auth/mfa/verify')).send({ code: totpNow(secret, 1) }).expect(200);
   });
 });

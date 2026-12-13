@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState, type FormEvent } from 'react';
 import { Alert, Button, Card, Field, Input } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
+import { currentApp } from '@/lib/app-area';
 import { useSession } from '@/lib/session';
 
 /** Only allow same-site relative redirects (prevents open redirects via ?next=). */
@@ -46,7 +47,7 @@ function LoginForm() {
     try {
       const res = await api<{ data: SessionResult }>('/auth/otp/verify', {
         method: 'POST',
-        json: { challenge_id: challenge.challenge_id, code, client: 'web' },
+        json: { challenge_id: challenge.challenge_id, code, client: 'web', app: currentApp() },
       });
       await refresh();
       const mfa = res.data.user.mfa;

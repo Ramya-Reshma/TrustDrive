@@ -22,6 +22,10 @@ export const ERROR_CODES = [
   'UNAUTHENTICATED',
   'SESSION_EXPIRED',
   'MFA_REQUIRED',
+  /** The session belongs to another application (e.g. a Partners sign-in calling Admin routes). */
+  'WRONG_APP',
+  /** This person may not sign in to this application (e.g. Admin is for staff only). */
+  'APP_NOT_ALLOWED',
   'STEP_UP_REQUIRED',
   'FORBIDDEN',
   'NOT_FOUND',
@@ -117,6 +121,8 @@ export const otpVerifyBody = z
     code: z.string().regex(/^\d{6}$/),
     /** web → httpOnly cookie session; mobile → bearer token in the response body */
     client: z.enum(['web', 'mobile']).default('web'),
+    /** The application signing in; the session works only on its routes. */
+    app: z.enum(['trustdrive', 'partners', 'inspector', 'admin']).default('trustdrive'),
     device_id: uuid.optional(),
   })
   .strict();
@@ -156,6 +162,8 @@ export interface MeView {
   roles: RoleAssignmentView[];
   permissions: string[];
   mfa: MfaState;
+  /** The application this session belongs to. */
+  app: 'trustdrive' | 'partners' | 'inspector' | 'admin';
   /** Single-operator mode: this admin may approve their own offers, documents, expenses and payouts. */
   can_approve_own_work: boolean;
 }

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OtpRequestResult } from '@trust-drive/contracts';
-import { normalizeIndianMobile } from '@trust-drive/domain';
+import { normalizeIndianMobile, APP_ADMISSION, type AppId } from '@trust-drive/domain';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { APP_CONFIG, type AppConfig } from '../config/env';
@@ -145,6 +145,7 @@ export class OtpService {
     challengeId: string;
     code: string;
     client: 'web' | 'mobile';
+    app: AppId;
     deviceId?: string;
     meta: RequestMeta;
   }): Promise<{ userId: string; token: string; expiresAt: Date }> {
@@ -190,9 +191,19 @@ export class OtpService {
           and not exists (select 1 from identity.role_assignments ra
                           where ra.user_id = ${user.id} and ra.role_id = r.id and ra.revoked_at is null)`.execute(trx);
 
+      // Admin and Inspector admit only their own staff (APP_ADMISSION). Checked before any session exists.
+      const admitted = APP_ADMISSION[args.app];
+      if (admitted) {
+        const roles = await this.sessions.rolesOf(trx, user.id);
+        if (!roles.some((r) => admitted.includes(r.role))) {
+          return { error: Errors.appNotAllowed(args.app === 'admin' ? 'This app is for Trust Drive staff only.' : 'This app is for Trust Drive inspectors only.') };
+        }
+      }
+
       const session = await this.sessions.create(trx, {
         userId: user.id,
         client: args.client,
+        app: args.app,
         deviceId: args.deviceId,
         ip: args.meta.ip,
         userAgent: args.meta.userAgent,
@@ -202,7 +213,7 @@ export class OtpService {
         action: 'auth.login',
         entityType: 'session',
         entityId: session.sessionId,
-        after: { client: args.client },
+        after: { client: args.client, app: args.app },
         meta: args.meta,
       });
       return { ok: { userId: user.id, token: session.token, expiresAt: session.expiresAt } };

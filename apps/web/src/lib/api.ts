@@ -1,4 +1,5 @@
 import type { ApiError, ErrorCode } from '@trust-drive/contracts';
+import { appForApiPath } from './app-area';
 
 export class ApiRequestError extends Error {
   constructor(
@@ -17,6 +18,7 @@ export class ApiRequestError extends Error {
  */
 export async function api<T>(path: string, init: RequestInit & { json?: unknown; idempotencyKey?: string } = {}): Promise<T> {
   const headers = new Headers(init.headers);
+  headers.set('X-TD-App', appForApiPath(path));
   if (init.json !== undefined) headers.set('content-type', 'application/json');
   if (init.idempotencyKey) headers.set('Idempotency-Key', init.idempotencyKey);
   let res: Response;

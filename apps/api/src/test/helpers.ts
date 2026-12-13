@@ -3,6 +3,8 @@ import { Agent } from 'node:http';
 import * as OTPAuth from 'otpauth';
 import pg from 'pg';
 import request from 'supertest';
+import { createHash, randomBytes } from 'node:crypto';
+import { APPS, appsForPath, sessionCookieName, type AppId } from '@trust-drive/domain';
 import { createApp } from '../app.factory';
 import { DB, type Db } from '../db/database';
 
@@ -62,9 +64,23 @@ export function randomRegistration(): string {
 
 export interface Session {
   userId: string;
+  /** Cookie of the TrustDrive session (web logins). */
   cookie?: string;
+  /** Bearer token of the main session (mobile logins). */
   token?: string;
+  /** Per-application sessions of this person: `auth` picks the one the request's route belongs to. */
+  tokens: Record<AppId, string>;
+  /** Sets the credentials of the right application's session for the request's path. */
   auth: (r: request.Test) => request.Test;
+  /** Same, but always with the given application's session (to test the boundary itself). */
+  as: (app: AppId) => (r: request.Test) => request.Test;
+}
+
+/** The application a test request should use: the first the route allows, in the client's order of preference. */
+const ORDER: Record<'web' | 'mobile', AppId[]> = { web: ['trustdrive', 'partners', 'admin', 'inspector'], mobile: ['inspector', 'trustdrive', 'partners', 'admin'] };
+function appForUrl(url: string, client: 'web' | 'mobile'): AppId {
+  const allowed = appsForPath(new URL(url, 'http://x').pathname);
+  return ORDER[client].find((a) => !allowed || allowed.includes(a))!;
 }
 
 /** Simulates the 30 s resend cooldown passing (tests that log the same phone in twice). */
@@ -72,20 +88,50 @@ export async function passOtpCooldown(phone: string): Promise<void> {
   await migratorQuery(`update identity.otp_challenges set created_at = created_at - interval '1 minute' where phone_e164 = $1`, [`+91${phone}`]);
 }
 
-/** Full OTP login using the dev echo. */
+/**
+ * Full OTP login using the dev echo, for TrustDrive (anyone may sign in there). Each test person usually acts in
+ * several applications (a dealer in Partners and in their inbox, staff in Admin and the inspector app), so the same
+ * person's sessions for the other applications are added directly in the database, as the sign-in of those apps
+ * would. `auth` then uses the session of the application the request's route belongs to.
+ */
 export async function login(t: TestApp, phone: string, client: 'web' | 'mobile' = 'web'): Promise<Session> {
   await passOtpCooldown(phone);
   const req = await t.http.post('/v1/auth/otp/request').send({ phone }).expect(200);
   const { challenge_id, dev_code } = req.body.data;
-  const verify = await t.http.post('/v1/auth/otp/verify').send({ challenge_id, code: dev_code, client }).expect(200);
+  const verify = await t.http.post('/v1/auth/otp/verify').send({ challenge_id, code: dev_code, client, app: 'trustdrive' }).expect(200);
   const userId = verify.body.data.user.id as string;
-  if (client === 'mobile') {
-    const token = verify.body.data.token as string;
-    return { userId, token, auth: (r) => r.set('Authorization', `Bearer ${token}`) };
+  let main: string;
+  let cookie: string | undefined;
+  if (client === 'mobile') main = verify.body.data.token as string;
+  else {
+    const setCookie = verify.headers['set-cookie'] as unknown as string[];
+    cookie = setCookie.find((c) => c.startsWith(`${sessionCookieName('trustdrive')}=`))!.split(';')[0]!;
+    main = cookie.slice(cookie.indexOf('=') + 1);
   }
-  const setCookie = verify.headers['set-cookie'] as unknown as string[];
-  const cookie = setCookie.find((c) => c.startsWith('td_session='))!.split(';')[0]!;
-  return { userId, cookie, auth: (r) => r.set('Cookie', cookie) };
+  const tokens = { trustdrive: main } as Record<AppId, string>;
+  for (const app of APPS) {
+    if (app === 'trustdrive') continue;
+    const token = randomBytes(32).toString('base64url');
+    await migratorQuery(
+      `insert into identity.sessions (user_id, token_hash, client, app, expires_at, idle_timeout_s)
+       select user_id, $2, client, $3, expires_at, idle_timeout_s from identity.sessions
+       where user_id = $1 and token_hash = $4`,
+      [userId, createHash('sha256').update(token).digest('hex'), app, createHash('sha256').update(main).digest('hex')],
+    );
+    tokens[app] = token;
+  }
+  const as = (app: AppId) => (r: request.Test) =>
+    client === 'mobile' ? r.set('Authorization', `Bearer ${tokens[app]}`) : r.set('Cookie', `${sessionCookieName(app)}=${tokens[app]}`).set('X-TD-App', app);
+  return { userId, cookie, token: client === 'mobile' ? main : undefined, tokens, as, auth: (r) => as(appForUrl(r.url, client))(r) };
+}
+
+/** After an authenticator check on one session, marks this person's other application sessions as checked too. */
+export async function shareMfa(s: Session): Promise<void> {
+  await migratorQuery(
+    `update identity.sessions set mfa_verified_at = (select max(mfa_verified_at) from identity.sessions where user_id = $1 and revoked_at is null)
+     where user_id = $1 and revoked_at is null`,
+    [s.userId],
+  );
 }
 
 /** Grants a role directly in the database (test setup only; the API path is tested separately). */
@@ -138,6 +184,7 @@ export async function loginStaff(t: TestApp, role: string, scope?: { type: strin
   if (me.body.data.mfa.required) {
     const enroll = await s.auth(t.http.post('/v1/auth/mfa/enroll')).expect(200);
     await s.auth(t.http.post('/v1/auth/mfa/verify')).send({ code: totpNow(enroll.body.data.secret_base32) }).expect(200);
+    await shareMfa(s);
   }
   return s;
 }

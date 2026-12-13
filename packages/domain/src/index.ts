@@ -17,3 +17,4 @@ export * from './registration';
 export * from './addons';
 export * from './alerts';
 export * from './verified';
+export * from './apps';

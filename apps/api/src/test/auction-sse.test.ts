@@ -1,3 +1,4 @@
+import { APPS, sessionCookieName } from '@trust-drive/domain';
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -15,6 +16,9 @@ interface Stream {
   close: () => void;
 }
 
+/** Like a browser's EventSource: every site cookie on the host and no X-TD-App header, so the route picks the cookie. */
+const allCookies = (s: Session) => APPS.filter((a) => s.tokens[a]).map((a) => `${sessionCookieName(a)}=${s.tokens[a]}`).join('; ');
+
 /** A minimal Server-Sent Events client for the tests. */
 function openStream(t: TestApp, path: string, session: Session): Promise<Stream> {
   const port = (t.app.getHttpServer().address() as { port: number }).port;
@@ -22,7 +26,7 @@ function openStream(t: TestApp, path: string, session: Session): Promise<Stream>
   let raw = '';
   let status = 0;
   return new Promise((resolve, reject) => {
-    const req = http.get({ host: '127.0.0.1', port, path, headers: { Cookie: session.cookie ?? '', Accept: 'text/event-stream' } }, (res) => {
+    const req = http.get({ host: '127.0.0.1', port, path, headers: { Cookie: allCookies(session), Accept: 'text/event-stream' } }, (res) => {
       status = res.statusCode ?? 0;
       res.setEncoding('utf8');
       res.on('data', (chunk: string) => {
@@ -198,7 +202,7 @@ describe('live updates over SSE (auction v2, step 7)', () => {
 
   it('streams need the right to watch: signed in, invited, staff for the monitor, the seller for their own car', async () => {
     const auc = await liveAuction();
-    const anon = await openStream(t2, `/v1/dealer/auctions/stream?ids=${auc.id}`, { userId: '', auth: (r) => r });
+    const anon = await openStream(t2, `/v1/dealer/auctions/stream?ids=${auc.id}`, { userId: '', tokens: {} as Session['tokens'], auth: (r) => r, as: () => (r) => r });
     open.push(anon);
     expect(anon.status()).toBe(401);
     const asDealer = await stream(t2, `/v1/ops/auctions/${auc.id}/stream`, x.session);

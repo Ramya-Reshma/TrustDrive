@@ -38,11 +38,11 @@ async function http<T>(api: string, s: Session | null, method: string, path: str
   return { status: res.status, body: (text ? JSON.parse(text) : null) as T, setCookie: res.headers.getSetCookie?.() ?? [] };
 }
 
-async function login(api: string, phone: string, name: string): Promise<Session> {
+async function login(api: string, phone: string, name: string, app: 'partners' | 'admin'): Promise<Session> {
   const req = await http<{ data: { challenge_id: string; dev_code?: string } }>(api, null, 'POST', '/auth/otp/request', { phone: phone.slice(-10) });
   if (req.status !== 200 || !req.body.data.dev_code) throw new Error(`OTP request failed (${req.status}). Is OTP_DEV_ECHO=true and the API running?`);
-  const ver = await http<{ data: unknown }>(api, null, 'POST', '/auth/otp/verify', { challenge_id: req.body.data.challenge_id, code: req.body.data.dev_code, client: 'web' });
-  const cookie = ver.setCookie.find((c) => c.startsWith('td_session='))?.split(';')[0];
+  const ver = await http<{ data: unknown }>(api, null, 'POST', '/auth/otp/verify', { challenge_id: req.body.data.challenge_id, code: req.body.data.dev_code, client: 'web', app });
+  const cookie = ver.setCookie.find((c) => c.startsWith(`td_s_${app}=`))?.split(';')[0];
   if (!cookie) throw new Error('Login failed');
   return { cookie, phone, name };
 }
@@ -104,11 +104,11 @@ async function main() {
          returning (select id from o) as org_id`,
         [phone, name],
       );
-      const s = await login(api, phone, name);
+      const s = await login(api, phone, name, 'partners');
       s.orgId = row.rows[0]!.org_id;
       dealers.push(s);
     }
-    const ops = await login(api, opsPhone, 'Auction simulator');
+    const ops = await login(api, opsPhone, 'Auction simulator', 'admin');
 
     // 3. A live auction.
     const created = await http<{ data: { id: string; version: number } }>(api, ops, 'POST', '/ops/auctions', {

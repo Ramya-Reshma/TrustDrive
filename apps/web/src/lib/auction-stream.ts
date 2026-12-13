@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { appForApiPath } from './app-area';
 
 /**
  * Follows an auction stream (Server-Sent Events). The browser reconnects by itself; on every (re)connect the server says
@@ -17,7 +18,9 @@ export function useAuctionStream<E extends { type: string; server_time?: string 
 
   useEffect(() => {
     if (!url || typeof EventSource === 'undefined') return;
-    const es = new EventSource(url, { withCredentials: true });
+    // EventSource cannot send headers, so the session is named in the address.
+    const app = appForApiPath(url);
+    const es = new EventSource(`${url}${url.includes('?') ? '&' : '?'}td_app=${app}`, { withCredentials: true });
     es.onopen = () => setLive(true);
     es.onerror = () => setLive(false);
     es.onmessage = (m) => {

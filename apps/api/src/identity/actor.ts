@@ -1,4 +1,4 @@
-import type { Permission, Role, ScopeType } from '@trust-drive/domain';
+import type { AppId, Permission, Role, ScopeType } from '@trust-drive/domain';
 
 export interface ActorRole {
   assignmentId: string;
@@ -13,6 +13,7 @@ export interface Actor {
   partyId: string | null;
   sessionId: string;
   client: 'web' | 'mobile';
+  app: AppId;
   phoneE164: string;
   name: string | null;
   roles: ActorRole[];

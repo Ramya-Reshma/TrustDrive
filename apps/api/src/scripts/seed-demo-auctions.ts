@@ -88,8 +88,8 @@ async function http<T>(api: string, cookie: string | null, method: string, path:
 async function login(api: string, phone: string) {
   const req = await http<{ data: { challenge_id: string; dev_code?: string } }>(api, null, 'POST', '/auth/otp/request', { phone: phone.slice(-10) });
   if (req.status !== 200 || !req.body.data.dev_code) throw new Error(`OTP request failed (${req.status}). Is the API running with OTP_DEV_ECHO=true?`);
-  const ver = await http(api, null, 'POST', '/auth/otp/verify', { challenge_id: req.body.data.challenge_id, code: req.body.data.dev_code, client: 'web' });
-  const cookie = ver.setCookie.find((c) => c.startsWith('td_session='))?.split(';')[0];
+  const ver = await http(api, null, 'POST', '/auth/otp/verify', { challenge_id: req.body.data.challenge_id, code: req.body.data.dev_code, client: 'web', app: 'admin' });
+  const cookie = ver.setCookie.find((c) => c.startsWith('td_s_admin='))?.split(';')[0];
   if (!cookie) throw new Error('Login failed');
   return cookie;
 }

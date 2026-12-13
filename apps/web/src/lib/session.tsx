@@ -1,8 +1,10 @@
 'use client';
 
 import type { MeView } from '@trust-drive/contracts';
+import { usePathname } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiRequestError } from './api';
+import { appOfPage, currentApp } from './app-area';
 
 interface SessionState {
   me: MeView | null;
@@ -20,9 +22,14 @@ const SessionContext = createContext<SessionState>({
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<MeView | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const pathname = usePathname();
+  const app = appOfPage(pathname, typeof window === 'undefined' ? '' : window.location.search);
+  // Also loading while moving to another area, so a page never acts on the previous area's sign-in.
+  const loading = loadedFor !== app;
 
   const refresh = useCallback(async () => {
+    const forApp = currentApp();
     try {
       const res = await api<{ data: MeView }>('/me');
       setMe(res.data);
@@ -32,7 +39,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setMe(null);
       return null;
     } finally {
-      setLoading(false);
+      setLoadedFor(forApp);
     }
   }, []);
 
@@ -46,7 +53,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, app]);
 
   return <SessionContext.Provider value={{ me, loading, refresh, logout }}>{children}</SessionContext.Provider>;
 }
