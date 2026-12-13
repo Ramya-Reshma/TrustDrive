@@ -299,7 +299,8 @@ export class BiddingService {
   /** A dealer linked to the seller (the seller's own account or phone, or a member of the seller's organisation) cannot bid. */
   private async checkLinked(trx: Trx, auctionId: string, orgId: string) {
     const reason = await this.integrity.blockedReason(trx, auctionId, orgId);
-    if (reason) throw new AppError('DEALER_LINKED_TO_SELLER', 403, `You cannot bid on this car: ${reason}.`);
+    // The reason stays in the ops flags: telling the dealer could reveal who is selling.
+    if (reason) throw new AppError('DEALER_LINKED_TO_SELLER', 403, 'You cannot bid on this car');
   }
 
   /** The sum of leading bids and unpaid awards (other auctions) plus this amount must stay within deposit × multiplier. */

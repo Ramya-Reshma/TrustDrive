@@ -20,6 +20,8 @@ export interface InspectorCandidate {
   jobsThatDay: number;
   /** Time windows of their other assigned jobs. */
   busy: { start: Date; end: Date }[];
+  /** They are selling the vehicle to be inspected (conflict of interest). */
+  isSeller?: boolean;
 }
 
 export interface CandidateVerdict {
@@ -38,6 +40,7 @@ export function pickInspector(candidates: InspectorCandidate[], job: { cityId: s
   const buffer = ASSIGNMENT_POLICY.bufferMinutes * 60_000;
   const verdicts: CandidateVerdict[] = candidates.map((c) => {
     const reasons: string[] = [];
+    if (c.isSeller) reasons.push('Is the seller of this car');
     if (c.cityIds.length > 0 && !c.cityIds.includes(job.cityId)) reasons.push('Works in another city');
     const cap = c.maxJobsPerDay ?? ASSIGNMENT_POLICY.defaultMaxJobsPerDay;
     if (c.jobsThatDay >= cap) reasons.push(`Already has ${c.jobsThatDay} job(s) that day (limit ${cap})`);

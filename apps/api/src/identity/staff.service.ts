@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { DeviceView, StaffDeviceView } from '@trust-drive/contracts';
-import { maskPhone, normalizeIndianMobile, PRIVILEGED_ROLES, ROLES, staffDeviceMachine, type Role } from '@trust-drive/domain';
+import { maskPhone, normalizeIndianMobile, PRIVILEGED_ROLES, ROLES, STAFF_ROLES, staffDeviceMachine, type Role } from '@trust-drive/domain';
 import { sql } from 'kysely';
-import { DB, isUniqueViolation, type Db } from '../db/database';
+import { DB, isUniqueViolation, type Db, type Trx } from '../db/database';
 import { AppError, Errors } from '../common/errors';
 import type { RequestMeta } from '../common/request-context';
 import { AuditService } from '../platform/audit.service';
@@ -32,6 +32,7 @@ export class StaffService {
         .onConflict((oc) => oc.column('phone_e164').doUpdateSet({ name: sql`coalesce(identity.users.name, excluded.name)` }))
         .returning(['id'])
         .executeTakeFirstOrThrow();
+      await this.assertNotDealer(trx, user.id);
       await trx
         .insertInto('identity.parties')
         .values({ type: 'person', user_id: user.id, display_name: input.name })
@@ -56,6 +57,12 @@ export class StaffService {
       });
       return { user_id: user.id };
     });
+  }
+
+  /** Conflict of interest: someone who buys at auction for a dealer cannot also work for Trust Drive. */
+  private async assertNotDealer(trx: Trx, userId: string): Promise<void> {
+    const member = await trx.selectFrom('identity.organisation_members').select('user_id').where('user_id', '=', userId).executeTakeFirst();
+    if (member) throw Errors.validation('This person belongs to a dealer organisation, so they cannot be staff');
   }
 
   async listStaff(actor: Actor) {
@@ -104,6 +111,7 @@ export class StaffService {
     return this.db.transaction().execute(async (trx) => {
       const target = await trx.selectFrom('identity.users').select('id').where('id', '=', userId).executeTakeFirst();
       if (!target) throw Errors.notFound('User');
+      if (STAFF_ROLES.includes(role)) await this.assertNotDealer(trx, userId);
       const roleRow = await trx.selectFrom('identity.roles').select('id').where('code', '=', role).executeTakeFirstOrThrow();
       try {
         const row = await trx

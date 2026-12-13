@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { DealerDocType, DealerView } from '@trust-drive/contracts';
-import { AUCTION_POLICY, dealerIneligibility, dealerMachine, maskPhone, normalizeIndianMobile } from '@trust-drive/domain';
+import { AUCTION_POLICY, dealerIneligibility, dealerMachine, maskPhone, normalizeIndianMobile, STAFF_ROLES } from '@trust-drive/domain';
 import { sql } from 'kysely';
 import { AppError, Errors } from '../common/errors';
 import type { RequestMeta } from '../common/request-context';
@@ -53,7 +53,7 @@ export class DealersService {
     },
     meta: RequestMeta,
   ): Promise<DealerView> {
-    if (actor.isStaff) throw Errors.forbidden('Staff accounts cannot apply as dealers');
+    if (actor.isStaff || (await this.isStaff(this.db, actor.userId))) throw Errors.forbidden('Staff accounts cannot apply as dealers');
     const orgId = await this.db.transaction().execute(async (trx) => {
       if (await this.orgOf(trx, actor.userId)) throw new AppError('INVALID_TRANSITION', 409, 'You already belong to a dealer organisation');
       const slugs = [...new Set([input.city_slug, ...input.operating_city_slugs])];
@@ -202,6 +202,21 @@ export class DealersService {
     return this.view(orgId);
   }
 
+  /** A staff profile or any staff role: either makes the person staff (conflict of interest with dealing). */
+  private async isStaff(db: DbOrTrx, userId: string): Promise<boolean> {
+    const profile = await db.selectFrom('identity.staff_profiles').select('user_id').where('user_id', '=', userId).executeTakeFirst();
+    if (profile) return true;
+    const role = await db
+      .selectFrom('identity.role_assignments as ra')
+      .innerJoin('identity.roles as r', 'r.id', 'ra.role_id')
+      .select('ra.id')
+      .where('ra.user_id', '=', userId)
+      .where('r.code', 'in', [...STAFF_ROLES])
+      .where('ra.revoked_at', 'is', null)
+      .executeTakeFirst();
+    return !!role;
+  }
+
   private async grantDealerRole(trx: Trx, userId: string, orgId: string, grantedBy: string) {
     await sql`
       insert into identity.role_assignments (user_id, role_id, scope_type, scope_id, granted_by)
@@ -226,8 +241,7 @@ export class DealersService {
         .returning('id')
         .executeTakeFirstOrThrow();
       await trx.insertInto('identity.parties').values({ type: 'person', user_id: u.id }).onConflict((oc) => oc.column('user_id').doNothing()).execute();
-      const staff = await trx.selectFrom('identity.staff_profiles').select('user_id').where('user_id', '=', u.id).executeTakeFirst();
-      if (staff) throw Errors.validation('Staff accounts cannot be dealer members');
+      if (await this.isStaff(trx, u.id)) throw Errors.validation('Staff accounts cannot be dealer members');
       try {
         await trx.insertInto('identity.organisation_members').values({ organisation_id: orgId, user_id: u.id, member_role: input.member_role }).execute();
       } catch (err) {

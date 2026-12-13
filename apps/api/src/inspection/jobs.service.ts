@@ -73,7 +73,7 @@ export class JobsService {
     if (end <= start) throw Errors.validation('scheduled_end must be after scheduled_start');
     const c = await this.cases.prepareEvaluation(trx, actor, caseId, body.case_version, { qualifyIfNew: opts.qualifyIfNew, reinspection: opts.reinspection });
     this.authz.require(actor, 'inspection.job.manage', { cityId: c.cityId });
-    if (body.assignee_id) await this.assertInspector(trx, body.assignee_id);
+    if (body.assignee_id) await this.assertInspector(trx, body.assignee_id, c.vehicleId);
     const n = (await sql<{ n: string }>`select platform.next_number('INSP') as n`.execute(trx)).rows[0]!.n;
     const status = body.assignee_id ? 'assigned' : 'unassigned';
     const job = await trx
@@ -141,7 +141,7 @@ export class JobsService {
         if (!unit) throw Errors.notFound('Stock unit');
         this.authz.require(actor, 'inspection.job.manage', { cityId: unit.city_id });
         if (!['received', 'refurbishing', 'ready'].includes(unit.status)) throw Errors.invalidTransition(unit.status, 'certify');
-        if (body.assignee_id) await this.assertInspector(trx, body.assignee_id);
+        if (body.assignee_id) await this.assertInspector(trx, body.assignee_id, unit.vehicle_id);
         const n = (await sql<{ n: string }>`select platform.next_number('INSP') as n`.execute(trx)).rows[0]!.n;
         const status = body.assignee_id ? 'assigned' : 'unassigned';
         const job = await trx
@@ -187,7 +187,7 @@ export class JobsService {
       if (job.status === 'in_progress' && job.lock_device_id) {
         throw new AppError('INVALID_TRANSITION', 409, 'The inspector has started this job. Release the device lease before reassigning.');
       }
-      await this.assertInspector(trx, input.inspector_id);
+      await this.assertInspector(trx, input.inspector_id, job.vehicle_id);
       const r = await this.transitions.apply(trx, {
         machine: inspectionJobMachine,
         table: ['inspection', 'inspection_jobs'],
@@ -302,7 +302,7 @@ export class JobsService {
 
   // ------------------------------------------------------------------ auto-assignment (Phase 7)
   /** Inspectors with their coverage, daily load and busy windows for the job's day (IST). */
-  private async candidatesFor(db: DbOrTrx, job: { id: string; scheduled_start: Date }): Promise<InspectorCandidate[]> {
+  private async candidatesFor(db: DbOrTrx, job: { id: string; vehicle_id: string; scheduled_start: Date }): Promise<InspectorCandidate[]> {
     const ist = 330 * 60_000;
     const dayStart = new Date(Math.floor((job.scheduled_start.getTime() + ist) / 86_400_000) * 86_400_000 - ist);
     const dayEnd = new Date(dayStart.getTime() + 86_400_000);
@@ -340,12 +340,16 @@ export class JobsService {
       c.jobsThatDay++;
       c.busy.push({ start: j.scheduled_start, end: j.scheduled_end });
     }
+    for (const id of await this.sellersOf(db, job.vehicle_id)) {
+      const c = byId.get(id);
+      if (c) c.isSeller = true;
+    }
     return [...byId.values()];
   }
 
   /** Picks the least-loaded inspector who covers the city and is free, then assigns through the normal path. */
   async autoAssign(actor: Actor, jobId: string, meta: RequestMeta): Promise<AutoAssignResult> {
-    const job = await this.db.selectFrom('inspection.inspection_jobs').select(['id', 'job_number', 'status', 'city_id', 'scheduled_start', 'scheduled_end', 'version']).where('id', '=', jobId).executeTakeFirst();
+    const job = await this.db.selectFrom('inspection.inspection_jobs').select(['id', 'job_number', 'status', 'city_id', 'vehicle_id', 'scheduled_start', 'scheduled_end', 'version']).where('id', '=', jobId).executeTakeFirst();
     if (!job) throw Errors.notFound('Inspection job');
     this.authz.require(actor, 'inspection.job.manage', { cityId: job.city_id });
     if (job.status !== 'unassigned') throw Errors.invalidTransition(job.status, 'auto_assign');
@@ -428,7 +432,7 @@ export class JobsService {
     return job;
   }
 
-  private async assertInspector(db: DbOrTrx, userId: string): Promise<void> {
+  private async assertInspector(db: DbOrTrx, userId: string, vehicleId: string): Promise<void> {
     const ok = await db
       .selectFrom('identity.role_assignments as ra')
       .innerJoin('identity.roles as r', 'r.id', 'ra.role_id')
@@ -440,6 +444,18 @@ export class JobsService {
       .where('u.status', '=', 'active')
       .executeTakeFirst();
     if (!ok) throw Errors.validation('Jobs can only be assigned to an active inspector');
+    if ((await this.sellersOf(db, vehicleId)).has(userId)) throw Errors.validation('This inspector is the seller of this car. Choose someone else.');
+  }
+
+  /** People who have offered this vehicle to Trust Drive; none of them may inspect it. */
+  private async sellersOf(db: DbOrTrx, vehicleId: string): Promise<Set<string>> {
+    const rows = await db
+      .selectFrom('acquisition.acquisition_cases as c')
+      .innerJoin('identity.parties as p', 'p.id', 'c.seller_party_id')
+      .select('p.user_id')
+      .where('c.vehicle_id', '=', vehicleId)
+      .execute();
+    return new Set(rows.flatMap((r) => (r.user_id ? [r.user_id] : [])));
   }
 
   private viewQuery(db: DbOrTrx = this.db) {

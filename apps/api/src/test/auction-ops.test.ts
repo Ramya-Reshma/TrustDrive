@@ -140,6 +140,7 @@ describe('back office and integrity (auction v2, steps 12, 15, 16)', () => {
     const refused = await bid(x, sched.id, L(3.1));
     expect(refused.status).toBe(403);
     expect(refused.body.error.code).toBe('DEALER_LINKED_TO_SELLER');
+    expect(refused.body.error.message).toBe('You cannot bid on this car'); // never says why: that could reveal the seller
     await ec.seller.auth(t.http.get(`/v1/me/auctions/${sched.id}`)).expect(200);
 
     // Review: dismiss once; a second review is refused.
