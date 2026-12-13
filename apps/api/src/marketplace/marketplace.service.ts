@@ -1,3 +1,4 @@
+import { policyFor } from '../common/category-policy';
 import { APP_CONFIG, type AppConfig } from '../config/env';
 import { Inject, Injectable } from '@nestjs/common';
 import type { ListingAdminView, OtpRequestResult, SellerListingView, TradeListingView, VehicleHistoryEvent, VehicleHistoryView } from '@trust-drive/contracts';
@@ -668,7 +669,7 @@ export class MarketplaceService {
       if (l.inventory_unit_id) await this.transitions.apply(trx, { machine: inventoryUnitMachine, table: ['inventory', 'inventory_units'], id: l.inventory_unit_id, event: 'release', actorUserId: actor.userId });
       if (input.dealer_at_fault) {
         const [f] = await dealerFacts(trx, [tp.dealer_org_id]);
-        const penalty = Math.min(AUCTION_POLICY.defaultPenaltyPaise, Math.max(0, f!.facts.depositHeldPaise));
+        const penalty = Math.min((await policyFor(trx, l.vehicle_id)).auction.defaultPenaltyPaise, Math.max(0, f!.facts.depositHeldPaise));
         if (penalty > 0) {
           await this.ledger.post(trx, {
             entryType: 'dealer_default_penalty',

@@ -93,6 +93,8 @@ export interface InspectionTemplate {
   shots: TemplateShot[];
   /** Tread depth for the four road tyres; templates without it rate tyres as a checklist item. Default true. */
   tyreReadingsRequired?: boolean;
+  /** Tyre positions that must have a tread reading; comes from the template (cars: the four road wheels). */
+  requiredTyres?: readonly TyrePosition[];
 }
 
 export interface CapturedAnswer {
@@ -180,7 +182,7 @@ export function completenessIssues(t: InspectionTemplate, c: CapturedInspection)
   for (const d of c.damages) {
     if (!d.deleted && !c.media.some((m) => m.damageId === d.id)) issues.push({ code: 'DAMAGE_PHOTO_MISSING', ref: d.id });
   }
-  for (const p of t.tyreReadingsRequired === false ? [] : REQUIRED_TYRES) {
+  for (const p of t.tyreReadingsRequired === false ? [] : (t.requiredTyres ?? REQUIRED_TYRES)) {
     if (!c.tyres.some((ty) => ty.position === p)) issues.push({ code: 'TYRE_MISSING', ref: p });
   }
   return issues;

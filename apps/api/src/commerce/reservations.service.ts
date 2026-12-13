@@ -1,3 +1,4 @@
+import { policyFor } from '../common/category-policy';
 import { captureDepositTopUp } from '../finance/deposit-topups';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { CheckoutView, ReservationView } from '@trust-drive/contracts';
@@ -67,7 +68,7 @@ export class ReservationsService {
             customer_user_id: actor.userId,
             price_snapshot_paise: l.price_paise,
             listing_price_id: l.price_id,
-            deposit_paise: COMMERCE_POLICY.reservationDepositPaise,
+            deposit_paise: (await policyFor(trx, l.vehicle_id)).reservationDepositPaise,
             hold_expires_at: new Date(Date.now() + COMMERCE_POLICY.paymentHoldMinutes * 60_000),
           })
           .returning('id')

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { TemplateView } from '@trust-drive/contracts';
-import type { InspectionTemplate, Severity } from '@trust-drive/domain';
+import type { InspectionTemplate, Severity, TyrePosition } from '@trust-drive/domain';
 import { DB, type Db, type DbOrTrx } from '../db/database';
 import { Errors } from '../common/errors';
 
@@ -49,6 +49,7 @@ export class TemplatesService {
         .execute(),
       this.db.selectFrom('inspection.shot_requirements').selectAll().where('template_id', '=', templateId).orderBy('position').execute(),
     ]);
+    const tyres = await this.db.selectFrom('inspection.template_tyre_positions').select(['position', 'required']).where('template_id', '=', templateId).orderBy('sort').execute();
     const view: TemplateView = {
       id: t.id,
       code: t.code,
@@ -66,6 +67,7 @@ export class TemplatesService {
       })),
       shots: shots.map((s) => ({ code: s.code, label: s.label, required: s.required })),
       tyre_readings_required: t.tyre_readings_required,
+      tyre_positions: tyres.map((p) => ({ position: p.position, required: p.required })),
     };
     const loaded: LoadedTemplate = {
       view,
@@ -87,6 +89,7 @@ export class TemplatesService {
         })),
         shots: view.shots,
         tyreReadingsRequired: t.tyre_readings_required,
+        requiredTyres: tyres.filter((p) => p.required).map((p) => p.position as TyrePosition),
       },
     };
     if (t.status !== 'draft') this.cache.set(templateId, loaded);

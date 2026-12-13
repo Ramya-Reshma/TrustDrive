@@ -257,6 +257,7 @@ export interface MakesTable {
 }
 
 export interface ModelsTable {
+  category_code: Generated<string>;
   id: Generated<string>;
   make_id: string;
   name: string;
@@ -265,6 +266,9 @@ export interface ModelsTable {
 }
 
 export interface VehiclesTable {
+  specs: Generated<unknown>;
+  specs_version: Generated<number>;
+  category_code: Generated<string>;
   id: Generated<string>;
   vin_normalized: string | null;
   registration_normalized: string | null;
@@ -285,6 +289,7 @@ export interface VehiclesTable {
 }
 
 export interface OdometerReadingsTable {
+  unit: Generated<'km' | 'hours'>;
   id: Generated<string>;
   vehicle_id: string;
   km: number;
@@ -332,6 +337,7 @@ export interface ChecklistTemplatesTable {
   version: number;
   status: Generated<'draft' | 'published' | 'retired'>;
   tyre_readings_required: Generated<boolean>;
+  category_code: Generated<string>;
   created_at: Generated<Date>;
 }
 export interface ChecklistSectionsTable {
@@ -684,6 +690,7 @@ export interface ValuationsTable {
   created_at: Generated<Date>;
 }
 export interface RoutingRuleSetsTable {
+  category_code: Generated<string>;
   id: Generated<string>;
   version: number;
   rules: Json;
@@ -903,6 +910,7 @@ export interface VehicleChannelLocksTable {
   released_at: TimestampNullable;
 }
 export interface ListingsTable {
+  category_code: Generated<string>;
   id: Generated<string>;
   listing_number: string;
   vehicle_id: string;
@@ -1106,6 +1114,7 @@ export interface DealerDocumentsTable {
   note: string | null;
 }
 export interface CommissionRulesTable {
+  category_code: Generated<string>;
   id: Generated<string>;
   code: string;
   version: number;
@@ -1629,6 +1638,8 @@ export interface Database {
   'inspection.inspection_answers': InspectionAnswersTable;
   'inspection.damage_marks': DamageMarksTable;
   'inspection.tyre_readings': TyreReadingsTable;
+  'inspection.template_tyre_positions': { template_id: string; position: string; required: boolean; sort: number };
+  'vehicle.categories': { code: string; label_en: string; label_ta: string; usage_unit: 'km' | 'hours'; enabled: boolean };
   'inspection.obd_codes': ObdCodesTable;
   'inspection.inspection_media': InspectionMediaTable;
   'inspection.qc_reviews': QcReviewsTable;

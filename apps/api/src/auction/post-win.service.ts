@@ -1,3 +1,4 @@
+import { policyFor } from '../common/category-policy';
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import type { PostWinView, TopUpOrderView } from '@trust-drive/contracts';
 import { AUCTION_POLICY, claimMachine, commissionFor, postWinMachine, type CommissionRule, type PostWinEvent } from '@trust-drive/domain';
@@ -97,7 +98,9 @@ export class PostWinService implements OnModuleInit {
   async onConfirmed(trx: Trx, resultId: string, actorUserId: string): Promise<void> {
     const pw = await trx.selectFrom('auction.post_win').select(['id', 'status']).where('result_id', '=', resultId).forUpdate().executeTakeFirst();
     if (!pw || pw.status !== 'awarded') return;
-    await this.step(trx, pw.id, 'confirm', actorUserId, { pdi_deadline: sql`now() + ${AUCTION_POLICY.pdiHours}::int * interval '1 hour'` });
+    const car = await trx.selectFrom('auction.auction_results as r').innerJoin('auction.auctions as a', 'a.id', 'r.auction_id').select('a.vehicle_id').where('r.id', '=', resultId).executeTakeFirstOrThrow();
+    const rules = (await policyFor(trx, car.vehicle_id)).auction;
+    await this.step(trx, pw.id, 'confirm', actorUserId, { pdi_deadline: sql`now() + ${rules.pdiHours}::int * interval '1 hour'` });
     await this.outbox.add(trx, { aggregateType: 'auction', aggregateId: pw.id, eventType: 'auction.pdi_scheduled', payload: { post_win_id: pw.id, result_id: resultId } });
   }
 
@@ -121,7 +124,8 @@ export class PostWinService implements OnModuleInit {
 
   /** pdi_done → payment_pending: the payment deadline starts; for our own stock the sale is invoiced now. */
   private async requestPayment(trx: Trx, a: Awaited<ReturnType<AuctionCore['lock']>>, pw: PwRow, r: { id: string; dealer_org_id: string; amount_paise: number }, actorUserId: string | null) {
-    await this.step(trx, pw.id, 'request_payment', actorUserId, { payment_deadline: sql`now() + ${AUCTION_POLICY.paymentHours}::int * interval '1 hour'` });
+    const rules = (await policyFor(trx, a.vehicle_id)).auction;
+    await this.step(trx, pw.id, 'request_payment', actorUserId, { payment_deadline: sql`now() + ${rules.paymentHours}::int * interval '1 hour'` });
     if (!a.case_id) {
       // Trust Drive stock: the dealer owes the price. Dr 1310 dealer receivable / Cr 4100 sales revenue (cost of sale follows at delivery).
       const party = await trx.selectFrom('identity.parties').select('id').where('organisation_id', '=', r.dealer_org_id).executeTakeFirstOrThrow();
@@ -183,7 +187,7 @@ export class PostWinService implements OnModuleInit {
       const set: Record<string, unknown> = { decided_by: actor.userId, decided_at: new Date(), decision_note: input.note };
       if (input.decision === 'reprice') {
         const np = input.new_price_paise!;
-        if (np % AUCTION_POLICY.bidStepPaise !== 0 || np >= Number(pw.final_price_paise) || np <= 0) throw Errors.validation('The new price must be a lower amount in whole thousands of rupees');
+        if (np % (await policyFor(trx, a.vehicle_id)).auction.bidStepPaise !== 0 || np >= Number(pw.final_price_paise) || np <= 0) throw Errors.validation('The new price must be a lower amount in whole thousands of rupees');
         set.new_price_paise = np;
       }
       await this.transitions.apply(trx, { machine: claimMachine, table: ['auction', 'mismatch_claims'], id: claimId, event, actorUserId: actor.userId, set, reason: input.note });

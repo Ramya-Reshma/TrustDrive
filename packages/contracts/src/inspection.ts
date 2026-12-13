@@ -74,6 +74,8 @@ export interface TemplateView {
   shots: { code: string; label: string; required: boolean }[];
   /** False for templates that rate tyres as a checklist item instead of tread depth. */
   tyre_readings_required: boolean;
+  /** The wheels this template has; `required` ones need a tread reading. */
+  tyre_positions: { position: string; required: boolean }[];
 }
 
 // ---------------------------------------------------------------- inspector sync: pull

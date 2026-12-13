@@ -1,3 +1,4 @@
+import { policyFor } from '../common/category-policy';
 import { Inject, Injectable } from '@nestjs/common';
 import type { DealerCounterOfferView, NegotiationEventView, NegotiationView } from '@trust-drive/contracts';
 import { AUCTION_POLICY, auctionMachine, negotiationMachine, type NegotiationEvent } from '@trust-drive/domain';
@@ -51,13 +52,14 @@ export class NegotiationService {
   // ---------------------------------------------------------------- start (called by the close loop)
   /** Top bid below the reserve: open the negotiation inside the closing transaction. */
   async start(trx: Trx, a: AuctionRow, topBidPaise: number): Promise<void> {
+    const rules = (await policyFor(trx, a.vehicle_id)).auction;
     const n = await trx
       .insertInto('auction.negotiations')
-      .values({ auction_id: a.id, top_bid_paise: topBidPaise, reserve_price_paise: Number(a.reserve_price_paise), deadline: sql<Date>`now() + ${AUCTION_POLICY.negotiationHours}::int * interval '1 hour'` })
+      .values({ auction_id: a.id, top_bid_paise: topBidPaise, reserve_price_paise: Number(a.reserve_price_paise), deadline: sql<Date>`now() + ${rules.negotiationHours}::int * interval '1 hour'` })
       .returning('id')
       .executeTakeFirstOrThrow();
     await this.log(trx, n.id, { event: 'negotiation_started', actorType: 'system', amountPaise: topBidPaise, note: 'Top bid is below the reserve' });
-    await this.tasks.create(trx, { type: 'auction_negotiation', entityType: 'auction', entityId: a.id, title: `${a.auction_number}: top bid is below the reserve. Negotiate`, dueInMinutes: AUCTION_POLICY.negotiationHours * 60, priority: 1 });
+    await this.tasks.create(trx, { type: 'auction_negotiation', entityType: 'auction', entityId: a.id, title: `${a.auction_number}: top bid is below the reserve. Negotiate`, dueInMinutes: rules.negotiationHours * 60, priority: 1 });
     await this.outbox.add(trx, { aggregateType: 'auction', aggregateId: a.id, eventType: 'auction.negotiation_started', payload: { auction_id: a.id, case_id: a.case_id } });
   }
 
@@ -116,6 +118,7 @@ export class NegotiationService {
 
   /** The top three dealers by their current bid (one bid per dealer). Staff only: names. */
   private async candidates(db: Db | Trx, auctionId: string) {
+    const car = await db.selectFrom('auction.auctions').select('vehicle_id').where('id', '=', auctionId).executeTakeFirstOrThrow();
     const rows = await db
       .selectFrom('auction.bids as b')
       .innerJoin('identity.organisations as o', 'o.id', 'b.dealer_org_id')
@@ -124,7 +127,7 @@ export class NegotiationService {
       .where('b.status', '=', 'active')
       .orderBy('b.amount_paise', 'desc')
       .orderBy('b.placed_at')
-      .limit(AUCTION_POLICY.negotiationMaxDealers)
+      .limit((await policyFor(db, car.vehicle_id)).auction.negotiationMaxDealers)
       .execute();
     return rows.map((r, i) => ({ rank: i + 1, bidId: r.id, orgId: r.dealer_org_id, dealer: r.trade_name ?? r.legal_name, amount_paise: Number(r.amount_paise) }));
   }
@@ -152,7 +155,7 @@ export class NegotiationService {
       if (a.status !== 'negotiation') throw Errors.invalidTransition(a.status, 'counter');
       const cand = (await this.candidates(trx, auctionId))[input.rank - 1];
       if (!cand) throw Errors.validation('There is no bidder at that rank');
-      if (input.amount_paise % AUCTION_POLICY.bidStepPaise !== 0) throw Errors.validation('The price must be in whole thousands of rupees');
+      if (input.amount_paise % (await policyFor(trx, a.vehicle_id)).auction.bidStepPaise !== 0) throw Errors.validation('The price must be in whole thousands of rupees');
       if (input.amount_paise <= cand.amount_paise) throw Errors.validation('A counter-price must be above the dealer’s bid');
       if (input.amount_paise > Number(n.reserve_price_paise)) throw Errors.validation('A counter-price cannot be above the seller’s target');
       await this.step(trx, n, 'counter', actor.userId, {
@@ -160,7 +163,7 @@ export class NegotiationService {
         offer_bid_id: cand.bidId,
         offer_dealer_org_id: cand.orgId,
         offer_amount_paise: input.amount_paise,
-        offer_deadline: sql`now() + ${AUCTION_POLICY.counterOfferHours}::int * interval '1 hour'`,
+        offer_deadline: sql`now() + ${(await policyFor(trx, a.vehicle_id)).auction.counterOfferHours}::int * interval '1 hour'`,
         proposed_by: actor.userId,
       });
       await this.log(trx, n.id, { event: 'counter_sent', actorType: 'staff', actorUserId: actor.userId, dealerOrgId: cand.orgId, amountPaise: input.amount_paise, note: input.note ?? `Rank ${input.rank}` });
@@ -181,7 +184,7 @@ export class NegotiationService {
       if (!cand) throw Errors.validation('There is no bidder at that rank');
       await this.step(trx, n, 'ask_seller', actor.userId, { offer_rank: input.rank, offer_bid_id: cand.bidId, offer_dealer_org_id: cand.orgId, offer_amount_paise: cand.amount_paise, offer_deadline: null, proposed_by: actor.userId });
       // The seller decides within the usual window, through the usual OTP step.
-      await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id: a.id, event: 'present', actorUserId: actor.userId, set: { decision_deadline: sql`now() + ${AUCTION_POLICY.sellerDecisionHours}::int * interval '1 hour'` } });
+      await this.transitions.apply(trx, { machine: auctionMachine, table: ['auction', 'auctions'], id: a.id, event: 'present', actorUserId: actor.userId, set: { decision_deadline: sql`now() + ${(await policyFor(trx, a.vehicle_id)).auction.sellerDecisionHours}::int * interval '1 hour'` } });
       await this.log(trx, n.id, { event: 'seller_asked', actorType: 'staff', actorUserId: actor.userId, dealerOrgId: cand.orgId, amountPaise: cand.amount_paise, note: input.note ?? `Rank ${input.rank}` });
       await this.outbox.add(trx, { aggregateType: 'auction', aggregateId: a.id, eventType: 'auction.seller_decision_needed', payload: { auction_id: a.id, case_id: a.case_id } });
       await this.audit.record(trx, { actorUserId: actor.userId, action: 'auction.seller_asked', entityType: 'auction', entityId: a.id, after: { rank: input.rank, amount_paise: cand.amount_paise }, meta });

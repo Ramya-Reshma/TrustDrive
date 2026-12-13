@@ -1,3 +1,4 @@
+import { policyFor } from '../common/category-policy';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { AuctionOpsView } from '@trust-drive/contracts';
 import { acquisitionCaseMachine, AUCTION_POLICY, auctionMachine, dealerMachine, inventoryUnitMachine } from '@trust-drive/domain';
@@ -80,30 +81,36 @@ export class AuctionsService {
 
   /** Creates a draft auction inside the caller's transaction (also used by runs and relaunches). */
   async createIn(trx: Trx, actor: Actor, input: CreateAuctionInput, meta: RequestMeta, extra: { runId?: string; previousAuctionId?: string; attemptNumber?: number; endOffsetSeconds?: number } = {}): Promise<string> {
+    // The rules come from the category of the vehicle being sold.
+    const source = input.case_id
+      ? await trx.selectFrom('acquisition.acquisition_cases').select('vehicle_id').where('id', '=', input.case_id).executeTakeFirst()
+      : await trx.selectFrom('inventory.inventory_units').select('vehicle_id').where('id', '=', input.inventory_unit_id!).executeTakeFirst();
+    if (!source) throw Errors.notFound(input.case_id ? 'Case' : 'Stock unit');
+    const rules = (await policyFor(trx, source.vehicle_id)).auction;
     const format = input.format ?? 'sealed';
     const startAt = new Date(input.start_at);
     if (startAt.getTime() < Date.now() - 5 * 60_000) throw Errors.validation('The start time is in the past');
     const minIncrement = input.min_increment_paise ?? 2_000_00;
-    if (input.start_price_paise % AUCTION_POLICY.bidStepPaise !== 0 || minIncrement % AUCTION_POLICY.bidStepPaise !== 0) {
+    if (input.start_price_paise % rules.bidStepPaise !== 0 || minIncrement % rules.bidStepPaise !== 0) {
       throw Errors.validation('Prices must be whole thousands of rupees');
     }
     if (input.reserve_price_paise !== undefined && input.reserve_price_paise < input.start_price_paise) throw Errors.validation('The reserve cannot be below the start price');
     let endAt: Date;
     let hardEndAt: Date | null = null;
     if (format === 'live') {
-      const minutes = input.duration_minutes ?? AUCTION_POLICY.live.defaultDurationMinutes;
-      if (minutes < AUCTION_POLICY.live.minDurationMinutes || minutes > AUCTION_POLICY.live.maxDurationMinutes) {
-        throw Errors.validation(`A live auction runs ${AUCTION_POLICY.live.minDurationMinutes}–${AUCTION_POLICY.live.maxDurationMinutes} minutes`);
+      const minutes = input.duration_minutes ?? rules.live.defaultDurationMinutes;
+      if (minutes < rules.live.minDurationMinutes || minutes > rules.live.maxDurationMinutes) {
+        throw Errors.validation(`A live auction runs ${rules.live.minDurationMinutes}–${rules.live.maxDurationMinutes} minutes`);
       }
       // Cars in a run end a few minutes apart (staggered), each with its own full duration and hard stop.
       endAt = new Date(startAt.getTime() + minutes * 60_000 + (extra.endOffsetSeconds ?? 0) * 1000);
-      hardEndAt = new Date(endAt.getTime() + AUCTION_POLICY.live.hardStopMinutes * 60_000);
+      hardEndAt = new Date(endAt.getTime() + rules.live.hardStopMinutes * 60_000);
     } else {
       if (!input.duration_hours) throw Errors.validation('A sealed auction needs duration_hours');
       endAt = new Date(startAt.getTime() + input.duration_hours * 3_600_000);
     }
     // Bidding is binding until the seller decides: 24 h after the latest possible end.
-    const decisionDeadline = new Date((hardEndAt ?? endAt).getTime() + AUCTION_POLICY.sellerDecisionHours * 3_600_000);
+    const decisionDeadline = new Date((hardEndAt ?? endAt).getTime() + rules.sellerDecisionHours * 3_600_000);
     {
       let src: { vehicleId: string; cityId: string; reportId: string; routeDecisionId: string | null };
       if (input.case_id) {
@@ -146,14 +153,14 @@ export class AuctionsService {
             start_at: startAt,
             end_at: endAt,
             decision_deadline: decisionDeadline,
-            confirm_hours: AUCTION_POLICY.confirmHours,
+            confirm_hours: rules.confirmHours,
             commission_rule_id: rule.id,
             created_by: actor.userId,
             format,
             hard_end_at: hardEndAt,
-            max_extensions: AUCTION_POLICY.live.maxExtensions,
-            extension_seconds: AUCTION_POLICY.live.extensionSeconds,
-            increment_ladder: format === 'live' ? JSON.stringify(input.increment_ladder ?? AUCTION_POLICY.incrementLadder) : null,
+            max_extensions: rules.live.maxExtensions,
+            extension_seconds: rules.live.extensionSeconds,
+            increment_ladder: format === 'live' ? JSON.stringify(input.increment_ladder ?? rules.incrementLadder) : null,
             scope: input.scope ?? 'city',
             run_id: extra.runId ?? null,
             previous_auction_id: extra.previousAuctionId ?? null,
@@ -251,8 +258,9 @@ export class AuctionsService {
       // Live auctions: close the post-win journey, take back a stock sale posted at payment time.
       await this.postWinHook?.closeOnDefault(trx, r.id, actor?.userId ?? null, reason);
 
+      const rules = (await policyFor(trx, a.vehicle_id)).auction;
       const [f] = await dealerFacts(trx, [r.dealer_org_id]);
-      const penalty = Math.min(AUCTION_POLICY.defaultPenaltyPaise, Math.max(0, f!.facts.depositHeldPaise));
+      const penalty = Math.min(rules.defaultPenaltyPaise, Math.max(0, f!.facts.depositHeldPaise));
       if (penalty > 0) {
         await this.ledger.post(trx, {
           entryType: 'dealer_default_penalty',
@@ -299,7 +307,7 @@ export class AuctionsService {
           event: 'winner_defaulted',
           actorUserId: actor?.userId ?? null,
           reason,
-          set: { decision_deadline: new Date(Date.now() + AUCTION_POLICY.sellerDecisionHours * 3_600_000) },
+          set: { decision_deadline: new Date(Date.now() + rules.sellerDecisionHours * 3_600_000) },
         });
       } else {
         await this.core.endWithoutSale(trx, a, 'no_bids', actor?.userId ?? null, 'Winner defaulted and no other bids');
