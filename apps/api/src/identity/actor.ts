@@ -16,6 +16,8 @@ export interface Actor {
   app: AppId;
   phoneE164: string;
   name: string | null;
+  /** The language this person chose, if any. */
+  locale: 'en' | 'ta' | null;
   roles: ActorRole[];
   isStaff: boolean;
   mfa: { required: boolean; enrolled: boolean; verified: boolean };

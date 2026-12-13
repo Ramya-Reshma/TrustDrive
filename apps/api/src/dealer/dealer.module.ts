@@ -100,6 +100,11 @@ export class DealerWalletController {
     return { data: await this.wallet.view(a) };
   }
 
+  @Get('statement')
+  async statement(@CurrentActor() a: Actor) {
+    return { data: await this.wallet.statement(a) };
+  }
+
   @Post('top-up')
   @Idempotent()
   async topUp(@CurrentActor() a: Actor, @Body(zp(topUpBody)) b: z.infer<typeof topUpBody>, @Meta() m: RequestMeta) {

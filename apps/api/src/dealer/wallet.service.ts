@@ -1,5 +1,5 @@
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
-import type { TopUpOrderView, WalletView } from '@trust-drive/contracts';
+import type { TopUpOrderView, WalletStatementView, WalletView } from '@trust-drive/contracts';
 import { AUCTION_POLICY, buyingLimit } from '@trust-drive/domain';
 import { sql } from 'kysely';
 import { PAYMENT_PROVIDER, SimulatedProvider, type PaymentProvider } from '../commerce/payment-provider';
@@ -87,6 +87,59 @@ export class WalletService implements OnModuleInit {
       refund_blocked_reason: blockers.reason,
       topups: topups.map((t) => ({ id: t.id, topup_number: t.topup_number, amount_paise: Number(t.amount_paise), status: t.status, created_at: t.created_at.toISOString() })),
       kam: kam ? { name: kam.name, phone: kam.phone_e164 } : null,
+    };
+  }
+
+  /** Every change to the deposit (ledger account 2400), newest first, with the deposit after each one. */
+  async statement(actor: Actor): Promise<WalletStatementView> {
+    const org = await this.org(actor);
+    const party = await this.db.selectFrom('identity.parties').select('id').where('organisation_id', '=', org).executeTakeFirstOrThrow();
+    const { rows } = await sql<{ id: string; posted_at: Date; entry_type: string; source_type: string; amount_paise: string; balance_paise: string; reference: string | null; car: string | null }>`
+      with moves as (
+        select e.id, e.posted_at, e.entry_number, e.entry_type, e.source_type, e.source_id,
+               sum(l.credit_paise - l.debit_paise) as amount_paise,
+               (array_agg(l.vehicle_id) filter (where l.vehicle_id is not null))[1] as vehicle_id
+          from finance.journal_lines l
+          join finance.journal_entries e on e.id = l.entry_id
+         where l.account_code = '2400' and l.party_id = ${party.id}
+         group by e.id
+      ), running as (
+        select m.*, sum(m.amount_paise) over (order by m.posted_at, m.entry_number) as balance_paise from moves m
+      )
+      select r.id, r.posted_at, r.entry_type, r.source_type, r.amount_paise, r.balance_paise,
+             coalesce(tu.topup_number, dr.receipt_number, rf.refund_number, au.auction_number) as reference,
+             nullif(trim(concat_ws(' ', v.mfg_year::text, mk.name, md.name)), '') as car
+        from running r
+        left join finance.deposit_topups tu on r.source_type = 'deposit_topup' and tu.id = r.source_id
+        left join finance.dealer_receipts dr on dr.journal_entry_id = r.id
+        left join finance.payouts p on r.source_type = 'payout' and p.id = r.source_id
+        left join finance.deposit_refunds rf on rf.id = p.deposit_refund_id
+        left join auction.auction_results ar on r.source_type = 'auction_result' and ar.id = r.source_id
+        left join auction.auctions au on au.id = ar.auction_id
+        left join vehicle.vehicles v on v.id = r.vehicle_id
+        left join vehicle.makes mk on mk.id = v.make_id
+        left join vehicle.models md on md.id = v.model_id
+       order by r.posted_at desc, r.entry_number desc
+       limit 100
+    `.execute(this.db);
+    const kindOf = (r: { entry_type: string; source_type: string }): WalletStatementView['entries'][number]['kind'] => {
+      if (r.entry_type === 'reversal') return 'correction';
+      if (r.entry_type === 'dealer_default_penalty') return 'penalty';
+      if (r.source_type === 'deposit_topup') return 'top_up';
+      if (r.source_type === 'dealer_receipt') return 'bank_transfer';
+      return r.source_type === 'payout' ? 'refund' : 'correction';
+    };
+    return {
+      balance_paise: Number(rows[0]?.balance_paise ?? 0),
+      entries: rows.map((r) => ({
+        id: r.id,
+        at: r.posted_at.toISOString(),
+        kind: kindOf(r),
+        amount_paise: Number(r.amount_paise),
+        balance_paise: Number(r.balance_paise),
+        reference: r.reference,
+        car: r.car,
+      })),
     };
   }
 

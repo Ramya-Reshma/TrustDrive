@@ -27,7 +27,6 @@ export const ERROR_CODES = [
   'WRONG_APP',
   /** This person may not sign in to this application (e.g. Admin is for staff only). */
   'APP_NOT_ALLOWED',
-  'STEP_UP_REQUIRED',
   'FORBIDDEN',
   'NOT_FOUND',
   'VERSION_CONFLICT',
@@ -159,6 +158,8 @@ export interface MeView {
   id: string;
   phone_masked: string;
   name: string | null;
+  /** The language this person chose; null until they choose. */
+  locale: Locale | null;
   is_staff: boolean;
   roles: RoleAssignmentView[];
   permissions: string[];
@@ -169,7 +170,12 @@ export interface MeView {
   can_approve_own_work: boolean;
 }
 
-export const updateMeBody = z.object({ name: z.string().trim().min(1).max(120) }).strict();
+export const LOCALES = ['en', 'ta'] as const;
+export type Locale = (typeof LOCALES)[number];
+export const updateMeBody = z
+  .object({ name: z.string().trim().min(1).max(120).optional(), locale: z.enum(LOCALES).optional() })
+  .strict()
+  .refine((b) => b.name !== undefined || b.locale !== undefined, { message: 'Nothing to change' });
 
 // ---------------------------------------------------------------- staff & devices
 export const createStaffBody = z

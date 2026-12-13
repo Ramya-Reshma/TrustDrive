@@ -36,6 +36,21 @@ export interface WalletView {
   topups: { id: string; topup_number: string; amount_paise: number; status: string; created_at: string }[];
   kam: { name: string | null; phone: string | null } | null;
 }
+/** One change to the security deposit, as the dealer's statement shows it. */
+export interface WalletStatementView {
+  balance_paise: number;
+  entries: {
+    id: string;
+    at: string;
+    kind: 'top_up' | 'bank_transfer' | 'penalty' | 'refund' | 'correction';
+    /** Positive: money added to the deposit. Negative: taken out. */
+    amount_paise: number;
+    /** The deposit after this change. */
+    balance_paise: number;
+    reference: string | null;
+    car: string | null;
+  }[];
+}
 export interface TopUpOrderView {
   topup_id: string;
   provider: 'razorpay' | 'simulated';

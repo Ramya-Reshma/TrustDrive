@@ -110,9 +110,9 @@ export class AuthController {
 
   @Patch('me')
   async updateMe(@CurrentActor() actor: Actor, @Body(zp(updateMeBody)) body: z.infer<typeof updateMeBody>) {
-    await this.db.updateTable('identity.users').set({ name: body.name }).where('id', '=', actor.userId).execute();
-    await this.db.updateTable('identity.parties').set({ display_name: body.name }).where('user_id', '=', actor.userId).execute();
-    return { data: this.toMe({ ...actor, name: body.name }) };
+    await this.db.updateTable('identity.users').set({ name: body.name, locale: body.locale }).where('id', '=', actor.userId).execute();
+    if (body.name !== undefined) await this.db.updateTable('identity.parties').set({ display_name: body.name }).where('user_id', '=', actor.userId).execute();
+    return { data: this.toMe({ ...actor, name: body.name ?? actor.name, locale: body.locale ?? actor.locale }) };
   }
 
   private toMe(actor: Actor): MeView {
@@ -120,6 +120,7 @@ export class AuthController {
       id: actor.userId,
       phone_masked: maskPhone(actor.phoneE164),
       name: actor.name,
+      locale: actor.locale,
       is_staff: actor.isStaff,
       roles: actor.roles.map((r) => ({ id: r.assignmentId, role: r.role, scope_type: r.scopeType, scope_id: r.scopeId })),
       permissions: this.authz.permissions(actor),

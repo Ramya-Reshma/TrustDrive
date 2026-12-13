@@ -69,6 +69,7 @@ export interface UsersTable {
   name: string | null;
   email: string | null;
   status: Generated<'active' | 'suspended' | 'deleted'>;
+  locale: 'en' | 'ta' | null;
   created_at: Generated<Date>;
   last_login_at: TimestampNullable;
   version: Generated<number>;

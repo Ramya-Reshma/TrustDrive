@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AuctionsService } from '../auction/auctions.service';
+import { PostWinService } from '../auction/post-win.service';
 import { ReservationsService } from '../commerce/reservations.service';
 import { PAYMENT_PROVIDER, SimulatedProvider } from '../commerce/payment-provider';
 import { activeDealer, certifiedStockCar, drainOutbox, type ActiveDealer } from './fixtures';
-import { bootApp, loginStaff, migratorQuery, type Session, type TestApp } from './helpers';
+import { bootApp, login, loginStaff, migratorQuery, randomPhone, type Session, type TestApp } from './helpers';
 
 const L = (lakh: number) => Math.round(lakh * 1_00_000_00);
 
@@ -114,6 +116,42 @@ describe('buying power and wallet (auction v2, step 6)', () => {
     await d.session.auth(t.http.post('/v1/dealer/wallet/top-up')).set('Idempotency-Key', randomUUID()).send({ amount_paise: 500 }).expect(422);
   });
 
+  it('statement: every change to the deposit, newest first, with the balance after it; only the dealer’s own', async () => {
+    const d = await activeDealer(t, ops, finance, 'Statement Motors');
+    const other = await activeDealer(t, ops, finance, 'Other Motors');
+    const statement = async (x: ActiveDealer) => (await x.session.auth(t.http.get('/v1/dealer/wallet/statement')).expect(200)).body.data;
+
+    const order = (await d.session.auth(t.http.post('/v1/dealer/wallet/top-up')).set('Idempotency-Key', randomUUID()).send({ amount_paise: 10_000_00 }).expect(201)).body.data;
+    await d.session.auth(t.http.post(`/v1/dealer/wallet/top-up/${order.topup_id}/simulate`)).expect(200);
+
+    // Win a car and miss the inspection deadline: the penalty comes out of the deposit.
+    const a = await liveAuction(L(3));
+    await bid(d, a.id, L(3)).expect(201);
+    await migratorQuery(`update auction.auctions set start_at = now() - interval '1 hour', end_at = now() - interval '1 second' where id = $1`, [a.id]);
+    await t.app.get(AuctionsService).closeDue();
+    await ops.auth(t.http.post(`/v1/ops/auctions/${a.id}/accept`)).expect(200);
+    const [pw] = await migratorQuery<{ id: string; result_id: string }>(`select id, result_id from auction.post_win where dealer_org_id = $1`, [d.orgId]);
+    await d.session.auth(t.http.post(`/v1/dealer/results/${pw!.result_id}/confirm`)).expect(200);
+    await migratorQuery(`update auction.post_win set pdi_deadline = now() - interval '1 minute' where id = $1`, [pw!.id]);
+    await t.app.get(PostWinService).sweep();
+
+    const s = await statement(d);
+    expect(s.balance_paise).toBe(25_000_00);
+    expect(s.entries.map((e: { kind: string; amount_paise: number; balance_paise: number }) => [e.kind, e.amount_paise, e.balance_paise])).toEqual([
+      ['penalty', -10_000_00, 25_000_00],
+      ['top_up', 10_000_00, 35_000_00],
+      ['bank_transfer', 25_000_00, 25_000_00],
+    ]);
+    expect(s.entries[0].car).toBeTruthy();
+    expect(s.entries[1].reference).toMatch(/^TOP/);
+    expect(s.entries[2].reference).toMatch(/^DRC/);
+    expect(s.entries.every((e: { at: string }) => !Number.isNaN(Date.parse(e.at)))).toBe(true);
+
+    expect((await statement(other)).entries).toHaveLength(1);
+    const stranger = await login(t, randomPhone());
+    await stranger.auth(t.http.get('/v1/dealer/wallet/statement')).expect(403);
+  });
+
   it('refund: refused with open bids, then requested → finance approves → payout approved by someone else and paid → deposit is gone', async () => {
     const d = await activeDealer(t, ops, finance, 'Refund Motors');
     const a = await liveAuction(L(3));
@@ -148,6 +186,8 @@ describe('buying power and wallet (auction v2, step 6)', () => {
     const after = await wallet(d);
     expect(after).toMatchObject({ deposit_held_paise: 0, buying_limit_paise: 0 });
     expect(after.refund).toMatchObject({ status: 'paid' });
+    const paidBack = (await d.session.auth(t.http.get('/v1/dealer/wallet/statement')).expect(200)).body.data;
+    expect(paidBack.entries[0]).toMatchObject({ kind: 'refund', amount_paise: -25_000_00, balance_paise: 0, reference: asked.refund.refund_number });
     // Without a deposit the dealer is not even invited to the next auction.
     const a2 = await liveAuction(L(3));
     await bid(d, a2.id, L(3)).expect(404);

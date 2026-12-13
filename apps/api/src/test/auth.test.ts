@@ -74,6 +74,26 @@ describe('auth: phone OTP, sessions, MFA', () => {
     expect(res.body.error.code).toBe('SESSION_EXPIRED');
   });
 
+  it('saves the person’s language and name on their account, together or separately', async () => {
+    const phone = randomPhone();
+    const s = await login(t, phone);
+    const me = async () => (await s.auth(t.http.get('/v1/me')).expect(200)).body.data;
+    expect((await me()).locale).toBeNull();
+
+    const saved = await s.auth(t.http.patch('/v1/me')).send({ locale: 'ta' }).expect(200);
+    expect(saved.body.data.locale).toBe('ta');
+    await s.auth(t.http.patch('/v1/me')).send({ name: 'Murugan' }).expect(200);
+    expect(await me()).toMatchObject({ name: 'Murugan', locale: 'ta' });
+
+    // The choice follows the person to their next sign-in.
+    const again = await login(t, phone);
+    expect((await again.auth(t.http.get('/v1/me')).expect(200)).body.data.locale).toBe('ta');
+
+    await s.auth(t.http.patch('/v1/me')).send({ locale: 'fr' }).expect(422);
+    await s.auth(t.http.patch('/v1/me')).send({}).expect(422);
+    expect((await me()).locale).toBe('ta');
+  });
+
   it('requires a session on protected routes', async () => {
     const res = await t.http.get('/v1/me').expect(401);
     expect(res.body.error.code).toBe('UNAUTHENTICATED');
