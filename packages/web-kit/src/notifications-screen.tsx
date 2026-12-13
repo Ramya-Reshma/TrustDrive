@@ -43,7 +43,7 @@ export function NotificationsScreen() {
 
   return (
     <div className="mx-auto max-w-md space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">{t.title}</h1>
         {box.unread > 0 && (
           <Button variant="secondary" onClick={() => markRead({ all: true })}>

@@ -32,8 +32,8 @@ export function InvoiceScreen() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <div className="flex items-center justify-between print:hidden">
-        <button onClick={() => router.back()} className="min-h-11 text-sm text-brand-600">
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <button onClick={() => router.back()} className="min-h-11 whitespace-nowrap text-sm text-brand-600">
           ← {text.back}
         </button>
         <Button variant="secondary" onClick={() => window.print()}>
@@ -42,12 +42,13 @@ export function InvoiceScreen() {
       </div>
 
       <article className="space-y-5 rounded-2xl border border-line bg-white p-5 print:border-0 print:p-0">
-        <header className="flex items-start justify-between gap-4">
+        <header className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <Logo className="h-10" />
             <p className="mt-1 text-xs text-muted">{t.company}</p>
           </div>
-          <div className="text-right">
+          {/* Drops under the logo when a long heading does not fit beside it (Tamil on a narrow phone). */}
+          <div className="ml-auto text-right">
             <p className="text-lg font-bold">{t.heading}</p>
             <p className="font-mono text-sm">{inv.invoice_number}</p>
             <div className="mt-1">
@@ -100,21 +101,21 @@ export function InvoiceScreen() {
                   </p>
                 )}
               </td>
-              <td className="py-2 text-right tabular-nums">{formatINR(inv.amount_paise)}</td>
+              <td className="whitespace-nowrap py-2 pl-2 text-right tabular-nums">{formatINR(inv.amount_paise)}</td>
             </tr>
             {inv.payments.map((p, i) => (
               <tr key={i} className="text-muted">
                 <td className="py-1">
                   {t.paymentReceived(day(p.at))} <span className="font-mono">{p.reference}</span>
                 </td>
-                <td className="py-1 text-right tabular-nums">−{formatINR(p.amount_paise)}</td>
+                <td className="whitespace-nowrap py-1 pl-2 text-right tabular-nums">−{formatINR(p.amount_paise)}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr className="border-t border-line font-semibold">
               <td className="py-2">{t.balanceDue}</td>
-              <td className="py-2 text-right tabular-nums">{formatINR(inv.balance_paise)}</td>
+              <td className="whitespace-nowrap py-2 pl-2 text-right tabular-nums">{formatINR(inv.balance_paise)}</td>
             </tr>
           </tfoot>
         </table>
