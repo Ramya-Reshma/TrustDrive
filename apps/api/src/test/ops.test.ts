@@ -74,7 +74,10 @@ describe('launch readiness: metrics, health, headers, limits, production config'
       RAZORPAYX_WEBHOOK_SECRET: 'whsec2',
       RAZORPAYX_ACCOUNT_NUMBER: '2323230099089860',
       BANK_ACCOUNT_KEY: Buffer.alloc(32, 2).toString('base64'),
-      WEB_ORIGIN: 'https://trustdrive.example',
+      WEB_ORIGINS: 'https://trustdrive.example,https://partners.trustdrive.example,https://admin.trustdrive.example',
+      TRUSTDRIVE_URL: 'https://trustdrive.example',
+      PARTNERS_URL: 'https://partners.trustdrive.example',
+      ADMIN_URL: 'https://admin.trustdrive.example',
       PUBLIC_API_BASE_URL: 'https://api.trustdrive.example',
       OTP_HMAC_SECRET: 'x'.repeat(40),
       STORAGE_SIGNING_SECRET: 'y'.repeat(40),
@@ -83,7 +86,12 @@ describe('launch readiness: metrics, health, headers, limits, production config'
     expect(readConfig(base as NodeJS.ProcessEnv)).toMatchObject({ isProduction: true, LOG_FORMAT: 'json', otpDevEcho: false });
     expect(() => readConfig({ ...base, METRICS_TOKEN: undefined } as unknown as NodeJS.ProcessEnv)).toThrow(/METRICS_TOKEN is required/);
     expect(() => readConfig({ ...base, OTP_HMAC_SECRET: 'short-secret-16ch' } as NodeJS.ProcessEnv)).toThrow(/OTP_HMAC_SECRET/);
-    expect(() => readConfig({ ...base, WEB_ORIGIN: 'http://trustdrive.example' } as NodeJS.ProcessEnv)).toThrow(/WEB_ORIGIN must be https/);
+    expect(readConfig(base as NodeJS.ProcessEnv).webOrigins).toEqual(['https://trustdrive.example', 'https://partners.trustdrive.example', 'https://admin.trustdrive.example']);
+    expect(() => readConfig({ ...base, WEB_ORIGINS: 'https://trustdrive.example,http://partners.trustdrive.example' } as NodeJS.ProcessEnv)).toThrow(/WEB_ORIGINS must be https/);
+    expect(() => readConfig({ ...base, WEB_ORIGINS: 'https://trustdrive.example/path' } as NodeJS.ProcessEnv)).toThrow(/scheme and host only/);
+    expect(() => readConfig({ ...base, PARTNERS_URL: 'http://partners.trustdrive.example' } as NodeJS.ProcessEnv)).toThrow(/PARTNERS_URL must be https/);
+    // The old single setting is still read when the list is absent.
+    expect(readConfig({ ...base, WEB_ORIGINS: undefined, WEB_ORIGIN: 'https://old.trustdrive.example' } as unknown as NodeJS.ProcessEnv).webOrigins).toEqual(['https://old.trustdrive.example']);
     expect(() => readConfig({ ...base, OTP_DEV_ECHO: 'true' } as NodeJS.ProcessEnv)).toThrow(/OTP_DEV_ECHO/);
     // Payouts: no simulated provider, a bank-account key of its own, RazorpayX fully configured.
     expect(() => readConfig({ ...base, PAYOUT_PROVIDER: 'simulated' } as NodeJS.ProcessEnv)).toThrow(/PAYOUT_PROVIDER=simulated/);

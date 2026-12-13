@@ -14,7 +14,14 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().default(4000),
   DATABASE_URL: z.string().url(),
-  WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
+  /** Deprecated single website address; read only when WEB_ORIGINS is not set. */
+  WEB_ORIGIN: z.string().url().optional(),
+  /** Every website that may call the API from a browser (CORS), comma-separated: TrustDrive, Partners, Admin. */
+  WEB_ORIGINS: z.string().optional(),
+  /** Each application's public address, for links in messages and redirects between the sites. */
+  TRUSTDRIVE_URL: z.string().url().default('http://localhost:3000'),
+  PARTNERS_URL: z.string().url().default('http://localhost:3001'),
+  ADMIN_URL: z.string().url().default('http://localhost:3002'),
   PUBLIC_API_BASE_URL: z.string().url().default('http://localhost:4000'),
   OTP_HMAC_SECRET: z.string().min(16),
   MFA_ENCRYPTION_KEY: z.string().refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64'),
@@ -83,7 +90,7 @@ const schema = z.object({
   S3_BUCKET_PUBLIC: z.string().default('td-public'),
 });
 
-export type AppConfig = z.infer<typeof schema> & { otpDevEcho: boolean; isProduction: boolean; apiDocsEnabled: boolean; singleOperator: boolean; tradeMarketplace: boolean; authMfaDisabled: boolean };
+export type AppConfig = z.infer<typeof schema> & { otpDevEcho: boolean; isProduction: boolean; webOrigins: string[]; apiDocsEnabled: boolean; singleOperator: boolean; tradeMarketplace: boolean; authMfaDisabled: boolean };
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = schema.safeParse(env);
@@ -93,6 +100,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
   const cfg = parsed.data;
   const isProduction = cfg.NODE_ENV === 'production';
+  const webOrigins = parseOrigins(cfg.WEB_ORIGINS ?? cfg.WEB_ORIGIN ?? [cfg.TRUSTDRIVE_URL, cfg.PARTNERS_URL, cfg.ADMIN_URL].join(','));
   if (isProduction && cfg.AUTH_MFA_DISABLED === 'true') throw new Error('AUTH_MFA_DISABLED=true is not allowed in production');
   if (isProduction && cfg.STORAGE_DRIVER === 'local') throw new Error('STORAGE_DRIVER=local is not allowed in production');
   if (isProduction && cfg.SMS_DRIVER === 'console') throw new Error('SMS_DRIVER=console is not allowed in production');
@@ -104,7 +112,8 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     if (cfg.OTP_HMAC_SECRET.length < 32) problems.push('OTP_HMAC_SECRET must be at least 32 characters');
     if (cfg.STORAGE_SIGNING_SECRET.length < 32) problems.push('STORAGE_SIGNING_SECRET must be at least 32 characters');
     if (!cfg.METRICS_TOKEN) problems.push('METRICS_TOKEN is required');
-    if (!cfg.WEB_ORIGIN.startsWith('https://')) problems.push('WEB_ORIGIN must be https');
+    for (const o of webOrigins) if (!o.startsWith('https://')) problems.push(`WEB_ORIGINS must be https (${o})`);
+    for (const k of ['TRUSTDRIVE_URL', 'PARTNERS_URL', 'ADMIN_URL'] as const) if (!cfg[k].startsWith('https://')) problems.push(`${k} must be https`);
     if (!cfg.PUBLIC_API_BASE_URL.startsWith('https://')) problems.push('PUBLIC_API_BASE_URL must be https');
     if (cfg.OTP_DEV_ECHO) problems.push('OTP_DEV_ECHO must be off');
     if (!cfg.BANK_ACCOUNT_KEY) problems.push('BANK_ACCOUNT_KEY is required');
@@ -118,7 +127,15 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error('RAZORPAYX_KEY_ID, RAZORPAYX_KEY_SECRET, RAZORPAYX_WEBHOOK_SECRET and RAZORPAYX_ACCOUNT_NUMBER are required for PAYOUT_PROVIDER=razorpayx');
   }
   const apiDocsEnabled = cfg.API_DOCS_ENABLED ? cfg.API_DOCS_ENABLED === 'true' : cfg.NODE_ENV === 'development';
-  return { ...cfg, LOG_FORMAT: cfg.LOG_FORMAT ?? (isProduction ? 'json' : 'pretty'), otpDevEcho: !isProduction && cfg.OTP_DEV_ECHO === true, isProduction, apiDocsEnabled, singleOperator: cfg.SINGLE_OPERATOR_MODE === 'true', tradeMarketplace: cfg.TRADE_MARKETPLACE_ENABLED === 'true', authMfaDisabled: cfg.AUTH_MFA_DISABLED === 'true' };
+  return { ...cfg, LOG_FORMAT: cfg.LOG_FORMAT ?? (isProduction ? 'json' : 'pretty'), otpDevEcho: !isProduction && cfg.OTP_DEV_ECHO === true, isProduction, webOrigins, apiDocsEnabled, singleOperator: cfg.SINGLE_OPERATOR_MODE === 'true', tradeMarketplace: cfg.TRADE_MARKETPLACE_ENABLED === 'true', authMfaDisabled: cfg.AUTH_MFA_DISABLED === 'true' };
+}
+
+/** Comma-separated origins → unique, trimmed list without trailing slashes; each must be a URL. */
+export function parseOrigins(raw: string): string[] {
+  const list = [...new Set(raw.split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean))];
+  for (const o of list) if (!/^https?:\/\/[^/]+$/.test(o)) throw new Error(`Invalid configuration: WEB_ORIGINS entry "${o}" must be a scheme and host only`);
+  if (!list.length) throw new Error('Invalid configuration: WEB_ORIGINS is empty');
+  return list;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');

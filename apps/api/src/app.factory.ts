@@ -37,7 +37,7 @@ export async function createApp(options: { logger?: false } = {}): Promise<INest
     if (cfg.isProduction) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     next();
   });
-  app.enableCors({ origin: cfg.WEB_ORIGIN, credentials: true });
+  app.enableCors({ origin: cfg.webOrigins, credentials: true });
   if (cfg.apiDocsEnabled) setupApiDocs(app);
   app.setGlobalPrefix('v1', {
     exclude: [
