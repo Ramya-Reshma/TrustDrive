@@ -29,6 +29,16 @@ export default function HomePage() {
         </Link>
       </section>
 
+      <Link href="/partners" className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 hover:border-brand-500">
+        <span>
+          <span className="block font-semibold">Are you a car dealer?</span>
+          <span className="block text-sm text-muted">Join Trust Partners and buy inspected cars from owners.</span>
+        </span>
+        <svg viewBox="0 0 20 20" className="h-5 w-5 shrink-0 text-brand-600" fill="currentColor" aria-hidden>
+          <path d="M7 4l8 6-8 6z" />
+        </svg>
+      </Link>
+
       <section>
         <h2 className="mb-3 text-lg font-semibold">How selling works</h2>
         <ol className="space-y-3">

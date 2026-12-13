@@ -32,3 +32,75 @@ body {
 .safe-bottom {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
+
+/*
+ * Trust Partners dealer page (/partners). Tamil uses Noto Sans Tamil (loaded on that route only, as --font-tamil)
+ * with taller lines: Tamil letters carry marks above and below. These rules sit outside Tailwind's layers on purpose,
+ * so they win over the text-* utilities' own line heights.
+ */
+.font-tamil,
+.partners[lang="ta"] {
+  font-family: var(--font-tamil), "Noto Sans Tamil", "Nirmala UI", "Tamil Sangam MN", var(--font-sans);
+}
+.partners[lang="ta"] :is(p, li, dd, summary) {
+  line-height: 1.75;
+}
+.partners[lang="ta"] :is(h1, h2, h3) {
+  line-height: 1.4;
+}
+
+/* The one moment of motion on the page: the hero car draws itself once, then the green tick lands. */
+.td-draw [data-draw] {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: td-draw 1.5s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.td-draw [data-draw="late"] {
+  animation-delay: 0.45s;
+}
+.td-draw .td-tick {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: td-tick 0.4s ease-out 1.6s forwards;
+}
+@keyframes td-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes td-tick {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Answers open with a short fade, so it is clear what appeared. */
+.td-faq[open] > .td-faq-answer {
+  animation: td-faq-in 0.2s ease-out;
+}
+@keyframes td-faq-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .td-draw [data-draw] {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .td-draw .td-tick {
+    animation: none;
+    opacity: 1;
+  }
+  .td-faq[open] > .td-faq-answer {
+    animation: none;
+  }
+}

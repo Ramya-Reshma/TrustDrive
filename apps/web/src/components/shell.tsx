@@ -333,6 +333,11 @@ export function Shell({ children }: { children: ReactNode }) {
                 {t.label}
               </Link>
             ))}
+            {!me?.is_staff && (
+              <Link href="/partners" className={`rounded-lg px-3 py-2 hover:bg-canvas ${pathname === '/partners' ? 'font-semibold text-brand-700' : 'text-muted'}`}>
+                For dealers
+              </Link>
+            )}
             {showOpsLink && (
               <Link href={staffHome} className="rounded-lg px-3 py-2 font-medium text-brand-600 hover:bg-brand-50">
                 {staffLabel}
