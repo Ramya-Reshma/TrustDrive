@@ -3,6 +3,7 @@ packages:
   - "apps/api"
   - "apps/web"
   - "apps/admin-web"
+  - "apps/partners-web"
 # apps/inspector (Expo) is installed separately: React Native's Metro bundler and
 # the Next.js app pin different React versions, so it is kept out of the shared install.
 

@@ -1,0 +1,97 @@
+@import "tailwindcss";
+@import "../../../../packages/web-kit/src/theme.css";
+
+/* Dealers read on small phones, often outdoors: a slightly larger base size for everything. */
+html {
+  font-size: 106.25%;
+}
+body {
+  overflow-wrap: break-word;
+}
+
+@layer base {
+  :where(a, button, summary, input, select, textarea):focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * Tamil uses Noto Sans Tamil (--font-tamil) with taller lines: its letters carry marks above and below. These rules
+ * sit outside Tailwind's layers on purpose, so they win over the text-* utilities' own line heights.
+ */
+.font-tamil,
+html[lang="ta-IN"] body {
+  font-family: var(--font-tamil), "Noto Sans Tamil", "Nirmala UI", "Tamil Sangam MN", var(--font-sans);
+}
+html[lang="ta-IN"] :is(p, li, dd, dt, summary, label) {
+  line-height: 1.7;
+}
+html[lang="ta-IN"] :is(h1, h2, h3) {
+  line-height: 1.45;
+}
+/* Tamil button labels often run to two lines; give them room inside the button. */
+html[lang="ta-IN"] :is(button, a, label)[class*="min-h-1"] {
+  padding-block: 0.375rem;
+  line-height: 1.5;
+}
+/* Tamil words run long; a slightly smaller page title keeps them whole on a narrow phone. */
+html[lang="ta-IN"] h1.text-2xl {
+  font-size: 1.3125rem;
+}
+
+/* The one moment of motion on the landing page: the hero car draws itself once, then the green tick lands. */
+.td-draw [data-draw] {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: td-draw 1.5s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.td-draw [data-draw="late"] {
+  animation-delay: 0.45s;
+}
+.td-draw .td-tick {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: td-tick 0.4s ease-out 1.6s forwards;
+}
+@keyframes td-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes td-tick {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Answers open with a short fade, so it is clear what appeared. */
+.td-faq[open] > .td-faq-answer {
+  animation: td-faq-in 0.2s ease-out;
+}
+@keyframes td-faq-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .td-draw [data-draw] {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .td-draw .td-tick {
+    animation: none;
+    opacity: 1;
+  }
+  .td-faq[open] > .td-faq-answer {
+    animation: none;
+  }
+}

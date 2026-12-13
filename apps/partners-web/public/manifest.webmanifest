@@ -1,0 +1,9 @@
+{
+  "name": "Trust Drive Partners",
+  "short_name": "Partners",
+  "start_url": "/home",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1f9d3a",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
