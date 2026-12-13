@@ -102,7 +102,7 @@ export const dealerFeedQuery = z
     price_min: z.coerce.number().int().optional(),
     price_max: z.coerce.number().int().optional(),
     city: z.string().max(60).optional(),
-    min_score: z.coerce.number().min(0).max(5).optional(),
+    min_score: z.coerce.number().min(0).max(10).optional(),
     sort: z.enum(['ending_soonest', 'newest', 'price_low', 'price_high']).default('ending_soonest'),
   })
   .strict();

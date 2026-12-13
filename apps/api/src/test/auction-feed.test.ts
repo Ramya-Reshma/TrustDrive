@@ -64,6 +64,8 @@ describe('discovery, alerts and notifications (auction v2, step 11)', () => {
     expect((await feed(x, `tab=live&year_from=${live.vehicle.mfg_year + 1}`)).map((c) => c.id)).not.toContain(live.id);
     expect((await feed(x, 'tab=live&fuel=NoSuchFuel')).map((c) => c.id)).toEqual([]);
     expect((await feed(x, 'tab=live&min_score=5')).length).toBeLessThanOrEqual(liveTab.length);
+    // Report scores are out of 10, so the filter goes up to 10.
+    expect((await feed(x, 'tab=live&min_score=9.9')).length).toBeLessThanOrEqual(liveTab.length);
     // Price filter on a live auction uses the current bid; on a sealed one only the start price (₹2.5 L), never the hidden ₹6.5 L.
     const low = (await feed(y, 'tab=live&price_max=300000')).map((c) => c.id);
     expect(low).toContain(sealed.id);
