@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build:packages": "pnpm --filter @trust-drive/domain --filter @trust-drive/contracts run build",
-    "build": "pnpm run build:packages && pnpm --filter @trust-drive/api --filter @trust-drive/web run build",
+    "build": "pnpm run build:packages && pnpm --filter @trust-drive/api --filter @trust-drive/web --filter @trust-drive/admin-web run build",
     "typecheck": "pnpm run build:packages && pnpm -r --filter=!@trust-drive/inspector run typecheck",
     "test": "pnpm run build:packages && pnpm -r --filter=!@trust-drive/inspector run test",
     "db:start": "node tools/db/start.mjs",
@@ -19,6 +19,7 @@
     "dev:api": "pnpm --filter @trust-drive/api run dev",
     "dev:worker": "pnpm --filter @trust-drive/api run dev:worker",
     "dev:web": "pnpm --filter @trust-drive/web run dev",
+    "dev:admin": "pnpm --filter @trust-drive/admin-web run dev",
     "db:verify": "node tools/db/verify.mjs",
     "db:schema-doc": "node tools/db/schema-doc.mjs",
     "db:backup": "node tools/db/backup.mjs",

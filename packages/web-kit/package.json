@@ -8,16 +8,24 @@
     "./auction-bits": "./src/auction-bits.tsx",
     "./auction-stream": "./src/auction-stream.ts",
     "./bank-account": "./src/bank-account.tsx",
+    "./bell": "./src/bell.tsx",
     "./features": "./src/features.ts",
+    "./invoice-screen": "./src/invoice-screen.tsx",
     "./invoices": "./src/invoices.tsx",
+    "./login-screen": "./src/login-screen.tsx",
     "./logo": "./src/logo.tsx",
+    "./mfa-screen": "./src/mfa-screen.tsx",
     "./my-bank-account": "./src/my-bank-account.tsx",
+    "./notifications-screen": "./src/notifications-screen.tsx",
     "./photo-grid": "./src/photo-grid.tsx",
+    "./registration-check": "./src/registration-check.tsx",
     "./rto": "./src/rto.tsx",
     "./session": "./src/session.tsx",
     "./time": "./src/time.ts",
     "./ui": "./src/ui.tsx",
-    "./upload": "./src/upload.ts"
+    "./upload": "./src/upload.ts",
+    "./theme.css": "./src/theme.css",
+    "./integrity-panel": "./src/integrity-panel.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

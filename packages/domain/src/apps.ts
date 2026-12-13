@@ -29,7 +29,7 @@ export const APP_ROUTE_RULES: readonly { prefix: string; apps: readonly AppId[] 
   // Shared by every application: the person, their inbox, invoices, bank account and transfer papers.
   { prefix: 'me/notifications', apps: ANY },
   { prefix: 'me/notification-preferences', apps: ANY },
-  { prefix: 'me/invoices', apps: ['trustdrive', 'partners'] },
+  { prefix: 'me/invoices', apps: ['trustdrive', 'partners', 'admin'] }, // staff open a party's invoice from Admin
   { prefix: 'me/bank-account', apps: ['trustdrive', 'partners'] },
   { prefix: 'me/rto-transfers', apps: ['trustdrive', 'partners'] },
   { prefix: 'me', apps: ['trustdrive'] }, // buyer and seller routes (exact `me` is handled below)
