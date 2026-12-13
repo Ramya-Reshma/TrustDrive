@@ -101,7 +101,12 @@ describe('discovery, alerts and notifications (auction v2, step 11)', () => {
     expect(w.map((c) => c.id)).toContain(a.id);
     expect(w.find((c) => c.id === a.id)!.watching).toBe(true);
     expect((await feed(y, 'tab=watching')).map((c) => c.id)).not.toContain(a.id);
+    // The car's own page says it too, or the star there never fills in.
+    const own = async (d: typeof x) => (await d.session.auth(t.http.get(`/v1/dealer/auctions/${a.id}`)).expect(200)).body.data.watching;
+    expect(await own(x)).toBe(true);
+    expect(await own(y)).toBe(false);
     await x.session.auth(t.http.delete(`/v1/dealer/auctions/${a.id}/watch`)).expect(200);
+    expect(await own(x)).toBe(false);
     expect((await feed(x, 'tab=watching')).map((c) => c.id)).not.toContain(a.id);
     await x.session.auth(t.http.post(`/v1/dealer/auctions/${randomUUID()}/watch`)).expect(404);
   });

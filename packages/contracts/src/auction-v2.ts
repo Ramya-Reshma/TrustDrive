@@ -355,8 +355,12 @@ export interface DealerVehicleInfoView {
   } | null;
   /** Service records are not captured by TrustDrive yet. */
   service_history: { known: false; note: string };
-  /** The vehicle timeline: inspections, odometer readings, earlier auction attempts, ownership changes. */
-  history: { at: string; kind: 'inspection' | 'odometer' | 'auction' | 'ownership' | 'registration'; title: string; detail: string | null }[];
+  /**
+   * The vehicle timeline: inspections, odometer readings, earlier auction attempts, ownership changes.
+   * `value` is the number a line is about (score, km, attempt, change number with 0 for the first owner, owner number),
+   * so a site can write the line in the reader's language; `title` and `detail` are the English wording.
+   */
+  history: { at: string; kind: 'inspection' | 'odometer' | 'auction' | 'ownership' | 'registration'; title: string; detail: string | null; value: number | null }[];
 }
 
 // ---------------------------------------------------------------- back office

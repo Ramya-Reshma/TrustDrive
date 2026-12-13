@@ -78,6 +78,7 @@ export const ERROR_CODES = [
   'NEGOTIATION_CLOSED',
   'APPROVAL_REQUIRED',
   'DEPOSIT_LOCKED',
+  'GSTIN_TAKEN',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

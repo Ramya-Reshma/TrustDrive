@@ -139,6 +139,21 @@ describe('dealers & sealed-bid auctions (Phase 5)', () => {
     expect((await buyer.auth(t.http.get('/v1/me/dealer')).expect(200)).body.data.organisation_id).toBe(d.orgId);
   });
 
+  it('a GSTIN that is already registered is refused with its own code, so a site can say so in the dealer’s language', async () => {
+    const first = await applyDealer('Taken Gstin');
+    const gstin = (await first.session.auth(t.http.get('/v1/me/dealer')).expect(200)).body.data.gstin as string;
+    const session = await login(t, randomPhone());
+    const documents = [];
+    for (const doc_type of ['gstin_certificate', 'pan_card', 'cancelled_cheque']) {
+      documents.push({ doc_type, media_id: await uploadFile(t, session, 'dealer_document', 'application/pdf') });
+    }
+    const res = await session
+      .auth(t.http.post('/v1/dealers/applications'))
+      .send({ legal_name: 'Second Motors Pvt Ltd', gstin, city_slug: 'bengaluru', address: '7 Hosur Road, Bengaluru 560068', operating_city_slugs: ['bengaluru'], documents })
+      .expect(422);
+    expect(res.body.error.code).toBe('GSTIN_TAKEN');
+  });
+
   it('Route 2 end to end: sealed bids, no peeking, late bids refused, seller accepts with OTP, dealer confirms, commission posted', async () => {
     const a1 = await activeDealer('Alpha');
     const b1 = await activeDealer('Bravo');

@@ -51,11 +51,11 @@ export class VehicleInfoService {
 
     const rec = lookup?.record as { ownerSerial?: number | null; insuranceValidUntil?: string | null; pucValidUntil?: string | null; fitnessValidUntil?: string | null; status?: string | null; hypothecated?: boolean } | undefined;
     const history: DealerVehicleInfoView['history'] = [];
-    for (const r of reports) history.push({ at: r.generated_at.toISOString(), kind: 'inspection', title: `Inspected: score ${Number(r.overall_score).toFixed(1)}/10`, detail: r.version > 1 ? `Report version ${r.version}` : null });
-    for (const r of readings) history.push({ at: r.recorded_at.toISOString(), kind: 'odometer', title: `Odometer ${r.km.toLocaleString('en-IN')} km`, detail: r.source.replace(/_/g, ' ') });
-    for (const x of attempts) history.push({ at: x.start_at.toISOString(), kind: 'auction', title: `Earlier auction (attempt ${x.attempt_number}) ended without a sale`, detail: null });
-    ownerships.forEach((o, i) => history.push({ at: new Date(o.since).toISOString(), kind: 'ownership', title: i === 0 ? 'Owner on record' : `Ownership change ${i}`, detail: null }));
-    if (lookup) history.push({ at: lookup.created_at.toISOString(), kind: 'registration', title: 'Registration checked', detail: rec?.ownerSerial ? `Owner number ${rec.ownerSerial}` : null });
+    for (const r of reports) history.push({ at: r.generated_at.toISOString(), kind: 'inspection', title: `Inspected: score ${Number(r.overall_score).toFixed(1)}/10`, detail: r.version > 1 ? `Report version ${r.version}` : null, value: Number(r.overall_score) });
+    for (const r of readings) history.push({ at: r.recorded_at.toISOString(), kind: 'odometer', title: `Odometer ${r.km.toLocaleString('en-IN')} km`, detail: r.source.replace(/_/g, ' '), value: r.km });
+    for (const x of attempts) history.push({ at: x.start_at.toISOString(), kind: 'auction', title: `Earlier auction (attempt ${x.attempt_number}) ended without a sale`, detail: null, value: x.attempt_number });
+    ownerships.forEach((o, i) => history.push({ at: new Date(o.since).toISOString(), kind: 'ownership', title: i === 0 ? 'Owner on record' : `Ownership change ${i}`, detail: null, value: i }));
+    if (lookup) history.push({ at: lookup.created_at.toISOString(), kind: 'registration', title: 'Registration checked', detail: rec?.ownerSerial ? `Owner number ${rec.ownerSerial}` : null, value: rec?.ownerSerial ?? null });
     history.sort((x, y) => x.at.localeCompare(y.at));
 
     return {

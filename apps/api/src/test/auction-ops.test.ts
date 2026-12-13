@@ -182,6 +182,10 @@ describe('back office and integrity (auction v2, steps 12, 15, 16)', () => {
     expect(['clear', 'pending']).toContain(info.challan.status);
     expect(info.service_history.known).toBe(false);
     expect(info.history.some((h: { kind: string }) => h.kind === 'inspection')).toBe(true);
+    // Each line carries the number it is about, so a site can write it in the dealer's language.
+    expect(info.history.find((h: { kind: string }) => h.kind === 'inspection').value).toBe(info.report.overall_score);
+    expect(info.history.every((h: { value: unknown }) => h.value === null || typeof h.value === 'number')).toBe(true);
+    expect(info.history.find((h: { kind: string }) => h.kind === 'ownership')?.value ?? 0).toBe(0);
     expect(JSON.stringify(info)).not.toMatch(/owner_?name|ownerNameMasked/i);
     const stranger = await activeDealer(t, ops, finance, 'Not Invited');
     await migratorQuery(`delete from auction.auction_invitations where auction_id = $1 and dealer_org_id = $2`, [a.id, stranger.orgId]);

@@ -45,12 +45,11 @@ export class DealerAuctionsService {
   async dealerList(actor: Actor, query?: FeedQuery): Promise<DealerAuctionView[]> {
     const { orgId, ids } = await this.feed.feedIds(actor, query ?? { tab: 'live', sort: 'ending_soonest' });
     const watching = new Set(await this.feed.watching(actor));
-    const views = await Promise.all(ids.map((id) => this.dealerView(actor, id, orgId, { photoLimit: 1 })));
-    return views.map((v) => ({ ...v, watching: watching.has(v.id) }));
+    return Promise.all(ids.map((id) => this.dealerView(actor, id, orgId, { photoLimit: 1, watching })));
   }
 
   /** Only this dealer's own bid and whether it is currently the highest: never other dealers' amounts or names. */
-  async dealerView(actor: Actor, id: string, orgId?: string, opts: { photoLimit?: number } = {}): Promise<DealerAuctionView> {
+  async dealerView(actor: Actor, id: string, orgId?: string, opts: { photoLimit?: number; watching?: Set<string> } = {}): Promise<DealerAuctionView> {
     const org = orgId ?? (await this.dealerOrg(actor));
     const a = await this.db
       .selectFrom('auction.auctions as a')
@@ -88,12 +87,16 @@ export class DealerAuctionsService {
       .where('a.id', '=', id)
       .executeTakeFirst();
     if (!a) throw Errors.notFound('Auction');
-    const [facts, mine, result, km, photos] = await Promise.all([
+    const [facts, mine, result, km, photos, watching] = await Promise.all([
       this.core.facts(this.db, id),
       this.core.mine(this.db, id, org),
       this.db.selectFrom('auction.auction_results').selectAll().where('auction_id', '=', id).where('dealer_org_id', '=', org).where('status', '<>', 'defaulted').executeTakeFirst(),
       this.vehicles.latestKm(this.db, a.vehicle_id),
       this.dealerPhotos(a.inspection_id, opts.photoLimit),
+      // Every reply about one car says whether it is saved: the page replaces what it shows with the reply to a bid.
+      opts.watching
+        ? opts.watching.has(id)
+        : this.db.selectFrom('auction.watchlist').select('auction_id').where('dealer_org_id', '=', org).where('auction_id', '=', id).executeTakeFirst().then(Boolean),
     ]);
     // The one place that decides what this dealer may see (packages/domain dealerViewOfAuction).
     const state = dealerViewOfAuction(facts, { dealerId: org, myBidPaise: mine.myBidPaise, myMaxPaise: mine.myMaxPaise });
@@ -135,6 +138,7 @@ export class DealerAuctionsService {
       min_next_bid_paise: state.min_next_bid_paise,
       counter_offer: counter && counter.offer_deadline ? { counter_paise: Number(counter.offer_amount_paise), deadline: counter.offer_deadline.toISOString() } : null,
       photos,
+      watching,
       report: { overall_score: Number(a.overall_score), sections: p.sections ?? [], red_flags: p.red_flags ?? [] },
       award: result
         ? {

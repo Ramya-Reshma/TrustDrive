@@ -77,7 +77,7 @@ export class DealersService {
           .returning('id')
           .executeTakeFirstOrThrow();
       } catch (err) {
-        if (isUniqueViolation(err)) throw Errors.validation('A dealer with this GSTIN is already registered');
+        if (isUniqueViolation(err)) throw new AppError('GSTIN_TAKEN', 422, 'A dealer with this GSTIN is already registered');
         throw err;
       }
       await trx.insertInto('identity.parties').values({ type: 'organisation', organisation_id: org.id, display_name: input.trade_name ?? input.legal_name }).execute();
