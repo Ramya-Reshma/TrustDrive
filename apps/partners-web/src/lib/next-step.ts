@@ -5,6 +5,8 @@ export interface Situation {
   /** Won cars that are not finished. */
   purchases: PostWinView[];
   myBids: DealerAuctionView[];
+  /** Cars the dealer has won. */
+  wins: DealerAuctionView[];
   invoices: InvoiceView[];
   depositHeld: number;
   depositRequired: number;
@@ -14,6 +16,7 @@ export interface Situation {
 
 export type NextStep =
   | { kind: 'confirm' | 'check' | 'pay'; purchase: PostWinView; deadline: string }
+  | { kind: 'confirm_win'; auction: DealerAuctionView; deadline: string }
   | { kind: 'offer'; auction: DealerAuctionView }
   | { kind: 'applied' | 'rejected' | 'suspended' }
   | { kind: 'overdue'; invoice: InvoiceView }
@@ -31,7 +34,12 @@ function purchaseAction(p: PostWinView): Extract<NextStep, { purchase: PostWinVi
 
 /** The home screen shows one thing to do. Time limits that cost money come first. */
 export function nextStep(s: Situation): NextStep {
-  const actions = s.purchases.map(purchaseAction).filter((a) => a !== null);
+  const toConfirm = s.wins.flatMap((a) =>
+    a.award && !a.award.tracked && !a.award.confirmed && Date.parse(a.award.confirm_deadline) > s.now
+      ? [{ kind: 'confirm_win' as const, auction: a, deadline: a.award.confirm_deadline }]
+      : [],
+  );
+  const actions = [...s.purchases.map(purchaseAction).filter((a) => a !== null), ...toConfirm];
   actions.sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline));
   if (actions[0]) return actions[0];
   const offered = s.myBids.find((a) => a.counter_offer && Date.parse(a.counter_offer.deadline) > s.now);

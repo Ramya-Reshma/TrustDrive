@@ -24,6 +24,9 @@ export function NextStepCard({ step, reason, now }: { step: NextStep; reason: st
     case 'pay':
       view = { tone: 'urgent', title: h[step.kind].title, body: `${step.purchase.title}, ${formatINR(step.purchase.price_paise)}`, deadline: step.deadline, button: h[step.kind].button, href: `/won/${step.purchase.result_id}` };
       break;
+    case 'confirm_win':
+      view = { tone: 'urgent', title: h.confirm.title, body: `${step.auction.title}, ${formatINR(step.auction.award!.amount_paise)}`, deadline: step.deadline, button: h.confirm.button, href: `/auctions/${step.auction.id}` };
+      break;
     case 'offer':
       view = { tone: 'urgent', title: h.offer.title, body: `${step.auction.title}, ${formatINR(step.auction.counter_offer!.counter_paise)}`, deadline: step.auction.counter_offer!.deadline, button: h.offer.button, href: `/auctions/${step.auction.id}` };
       break;

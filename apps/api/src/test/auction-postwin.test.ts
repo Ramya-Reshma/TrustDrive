@@ -65,6 +65,8 @@ describe('post-win journey (auction v2, step 9)', () => {
 
     // Another dealer cannot see or act on it.
     await y.session.auth(t.http.get(`/v1/dealer/results/${w.resultId}`)).expect(404);
+    const mine = (await x.session.auth(t.http.get('/v1/dealer/auctions?tab=won')).expect(200)).body.data;
+    expect(mine.find((a: { award: { result_id: string } | null }) => a.award?.result_id === w.resultId)?.award).toMatchObject({ tracked: true });
     await y.session.auth(t.http.post(`/v1/dealer/results/${w.resultId}/confirm`)).expect(404);
     // The PDI comes after the confirmation.
     await x.session.auth(t.http.post(`/v1/dealer/results/${w.resultId}/pdi`)).set('Idempotency-Key', randomUUID()).send({ passed: true }).expect(409);

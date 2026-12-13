@@ -207,6 +207,9 @@ describe('dealers & sealed-bid auctions (Phase 5)', () => {
     // Completion needs the dealer's confirmation first.
     await ops.auth(t.http.post(`/v1/ops/auctions/${auction.id}/complete`)).send({ version: opsView.version, handover_km: 42200, payment_reference: 'UTRSELLER001' }).expect(409);
     await b1.session.auth(t.http.post(`/v1/dealer/auctions/${auction.id}/confirm`)).expect(404);
+    // A sealed win has no step-by-step purchase page: the view says so, and the dealer confirms on the car itself.
+    const before = (await a1.session.auth(t.http.get(`/v1/dealer/auctions/${auction.id}`)).expect(200)).body.data;
+    expect(before.award).toMatchObject({ tracked: false, confirmed: false });
     const conf = await a1.session.auth(t.http.post(`/v1/dealer/auctions/${auction.id}/confirm`)).expect(200);
     expect(conf.body.data.award).toMatchObject({ amount_paise: L(3.6), buyer_premium_paise: 800000, confirmed: true });
     const done = await ops.auth(t.http.post(`/v1/ops/auctions/${auction.id}/complete`)).send({ version: opsView.version, handover_km: 42200, payment_reference: 'UTRSELLER001' }).expect(200);

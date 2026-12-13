@@ -98,6 +98,10 @@ export class DealerAuctionsService {
         ? opts.watching.has(id)
         : this.db.selectFrom('auction.watchlist').select('auction_id').where('dealer_org_id', '=', org).where('auction_id', '=', id).executeTakeFirst().then(Boolean),
     ]);
+    // Only live auctions open a purchase record with its own steps; other wins are confirmed on the car itself.
+    const tracked = result
+      ? !!(await this.db.selectFrom('auction.post_win').select('id').where('result_id', '=', result.id).executeTakeFirst())
+      : false;
     // The one place that decides what this dealer may see (packages/domain dealerViewOfAuction).
     const state = dealerViewOfAuction(facts, { dealerId: org, myBidPaise: mine.myBidPaise, myMaxPaise: mine.myMaxPaise });
     const myBid = mine.myBidPaise;
@@ -147,6 +151,7 @@ export class DealerAuctionsService {
             buyer_premium_paise: Number(result.buyer_premium_paise),
             confirm_deadline: result.confirm_deadline.toISOString(),
             confirmed: !!result.dealer_confirmed_at,
+            tracked,
             pickup: pickup ? `${pickup.name}${pickup.address ? `, ${pickup.address}` : ''}` : 'Seller location (our team will share details after confirmation)',
           }
         : null,

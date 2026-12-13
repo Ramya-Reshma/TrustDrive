@@ -1,7 +1,7 @@
 'use client';
 
 import type { DealerAuctionEvent, DealerAuctionView, DealerVehicleInfoView } from '@trust-drive/contracts';
-import { formatINR } from '@trust-drive/domain';
+import { AUCTION_POLICY, formatINR } from '@trust-drive/domain';
 import { api } from '@trust-drive/web-kit/api';
 import { useAuctionStream } from '@trust-drive/web-kit/auction-stream';
 import { Alert, Button, Card, Field, Input } from '@trust-drive/web-kit/ui';
@@ -212,9 +212,24 @@ export default function AuctionPage() {
             {s.won.title(formatINR(a.award.amount_paise))}
           </h2>
           <p>{s.won.fee(formatINR(a.award.buyer_premium_paise))}</p>
-          <Link href={`/won/${a.award.result_id}`} className="flex min-h-12 items-center justify-center rounded-xl bg-brand-600 px-4 text-center font-bold text-white hover:bg-brand-700">
-            {a.award.confirmed ? s.won.track : s.won.confirm}
-          </Link>
+          {a.award.tracked ? (
+            <Link href={`/won/${a.award.result_id}`} className="flex min-h-12 items-center justify-center rounded-xl bg-brand-600 px-4 text-center font-bold text-white hover:bg-brand-700">
+              {a.award.confirmed ? s.won.track : s.won.confirm}
+            </Link>
+          ) : a.award.confirmed ? (
+            <>
+              <p className="font-semibold text-emerald-900">{s.won.confirmed}</p>
+              <p className="text-sm">{a.award.pickup}</p>
+            </>
+          ) : (
+            <>
+              <p className="font-semibold text-amber-900">{s.won.confirmBy(dateTime(a.award.confirm_deadline, t))}</p>
+              <p className="text-sm">{t.won.confirm.body(formatINR(AUCTION_POLICY.defaultPenaltyPaise))}</p>
+              <Button className="min-h-12 w-full" disabled={busy} onClick={() => act(() => api(`/dealer/auctions/${id}/confirm`, { method: 'POST' }))}>
+                {s.won.confirmHere}
+              </Button>
+            </>
+          )}
         </section>
       ) : a.format === 'live' ? (
         <Card className="space-y-3">

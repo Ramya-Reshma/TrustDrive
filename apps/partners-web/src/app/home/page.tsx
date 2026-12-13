@@ -21,12 +21,13 @@ interface Activity {
   live: DealerAuctionView[];
   upcoming: number;
   myBids: DealerAuctionView[];
+  wins: DealerAuctionView[];
   wallet: WalletView | null;
   purchases: PostWinView[];
   invoices: InvoiceView[];
   trade: TradeListingView[];
 }
-const NOTHING: Activity = { live: [], upcoming: 0, myBids: [], wallet: null, purchases: [], invoices: [], trade: [] };
+const NOTHING: Activity = { live: [], upcoming: 0, myBids: [], wins: [], wallet: null, purchases: [], invoices: [], trade: [] };
 const FINISHED = ['completed', 'defaulted', 'cancelled'];
 
 /** A list that could not be read shows as empty; the page still works. */
@@ -52,10 +53,11 @@ export default function Home() {
       setFailed(null);
       if (!d) return;
       const active = d.status === 'active';
-      const [live, upcoming, myBids, wallet, purchases, invoices, trade] = await Promise.all([
+      const [live, upcoming, myBids, wins, wallet, purchases, invoices, trade] = await Promise.all([
         active ? list<DealerAuctionView>('/dealer/auctions?tab=live') : [],
         active ? list<DealerAuctionView>('/dealer/auctions?tab=upcoming') : [],
         active ? list<DealerAuctionView>('/dealer/auctions?tab=my_bids') : [],
+        active ? list<DealerAuctionView>('/dealer/auctions?tab=won') : [],
         active
           ? api<{ data: WalletView }>('/dealer/wallet')
               .then((r) => r.data)
@@ -65,7 +67,7 @@ export default function Home() {
         list<InvoiceView>('/me/invoices'),
         active && features.trade_marketplace ? list<TradeListingView>('/dealer/trade') : [],
       ]);
-      setActivity({ live, upcoming: upcoming.length, myBids, wallet, purchases: purchases.filter((p) => !FINISHED.includes(p.status)), invoices, trade });
+      setActivity({ live, upcoming: upcoming.length, myBids, wins, wallet, purchases: purchases.filter((p) => !FINISHED.includes(p.status)), invoices, trade });
     } catch (err) {
       setFailed(err);
     }
@@ -110,10 +112,13 @@ export default function Home() {
 
   const active = dealer.status === 'active';
   const data = activity ?? NOTHING;
+  // Won and confirmed, with no purchase page: the team is arranging it.
+  const confirmed = data.wins.filter((a) => a.status === 'awarded' && a.award?.confirmed && !a.award.tracked);
   const step = nextStep({
     status: dealer.status,
     purchases: data.purchases,
     myBids: data.myBids,
+    wins: data.wins,
     invoices: data.invoices,
     depositHeld: dealer.deposit_held_paise,
     depositRequired: dealer.deposit_required_paise,
@@ -148,10 +153,21 @@ export default function Home() {
         </>
       )}
 
-      {data.purchases.length > 0 && (
+      {(data.purchases.length > 0 || confirmed.length > 0) && (
         <section className="space-y-2">
           <h2 className="text-lg font-bold">{t.home.cars}</h2>
           <ul className="space-y-2">
+            {confirmed.map((a) => (
+              <li key={a.id}>
+                <Link href={`/auctions/${a.id}`} className="block">
+                  <Card className="hover:border-brand-500">
+                    <p className="font-bold">{a.title}</p>
+                    <p className="text-sm text-muted">{formatINR(a.award!.amount_paise)}</p>
+                    <p className="text-sm font-semibold text-brand-700">{t.auction.won.confirmed}</p>
+                  </Card>
+                </Link>
+              </li>
+            ))}
             {data.purchases.map((p) => (
               <li key={p.id}>
                 <Link href={`/won/${p.result_id}`} className="block">

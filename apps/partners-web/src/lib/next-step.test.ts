@@ -7,7 +7,7 @@ const car = (status: string, deadline: string, id = status) =>
   ({ id, result_id: id, status, confirm_deadline: deadline, pdi_deadline: deadline, payment_deadline: deadline }) as PostWinView;
 const offer = (deadline: string) => ({ id: 'a1', counter_offer: { counter_paise: 1, deadline } }) as DealerAuctionView;
 const invoice = (overdue: boolean, status = 'issued') => ({ id: 'i1', overdue, status }) as InvoiceView;
-const base: Situation = { status: 'active', purchases: [], myBids: [], invoices: [], depositHeld: 100, depositRequired: 100, live: 3, now: NOW };
+const base: Situation = { status: 'active', purchases: [], myBids: [], wins: [], invoices: [], depositHeld: 100, depositRequired: 100, live: 3, now: NOW };
 
 describe('what the dealer should do next', () => {
   it('is bidding when nothing else is waiting', () => {
@@ -25,6 +25,17 @@ describe('what the dealer should do next', () => {
   it('does not ask for action on a car that is waiting for Trust Drive', () => {
     const waiting = [car('mismatch_claimed', '2026-12-14T10:00:00Z'), car('paid', '2026-12-14T10:00:00Z')];
     expect(nextStep({ ...base, purchases: waiting })).toMatchObject({ kind: 'ready' });
+  });
+
+  it('asks to confirm a win that has no purchase page, before its time runs out', () => {
+    const win = (over: object) => ({ id: 'a3', award: { tracked: false, confirmed: false, confirm_deadline: '2026-12-14T09:00:00Z', ...over } }) as DealerAuctionView;
+    const open = win({});
+    expect(nextStep({ ...base, wins: [open], depositHeld: 0 })).toEqual({ kind: 'confirm_win', auction: open, deadline: '2026-12-14T09:00:00Z' });
+    expect(nextStep({ ...base, wins: [win({ confirmed: true })] })).toMatchObject({ kind: 'ready' });
+    expect(nextStep({ ...base, wins: [win({ tracked: true })] })).toMatchObject({ kind: 'ready' });
+    expect(nextStep({ ...base, wins: [win({ confirm_deadline: '2026-12-13T09:00:00Z' })] })).toMatchObject({ kind: 'ready' });
+    const sooner = car('payment_pending', '2026-12-13T12:00:00Z');
+    expect(nextStep({ ...base, wins: [open], purchases: [sooner] })).toMatchObject({ kind: 'pay' });
   });
 
   it('then an open price offer, ignoring one whose time has passed', () => {
