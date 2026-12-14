@@ -467,6 +467,30 @@ export interface ObdCodesTable {
   description: string | null;
   status: Generated<'stored' | 'pending' | 'permanent'>;
 }
+/** media.photo_masks (migration 0035): one row per original photo and masking version. */
+export interface PhotoMasksTable {
+  id: Generated<string>;
+  original_media_id: string;
+  version: number;
+  status: Generated<'pending' | 'processing' | 'processed' | 'manual_review' | 'failed' | 'public_approved' | 'superseded'>;
+  source: 'model' | 'manual';
+  masked_media_id: string | null;
+  model_version: string | null;
+  outcome: 'masked' | 'masked_review' | 'review' | 'failed' | null;
+  review_reasons: Generated<string[]>;
+  detection: unknown | null;
+  regions: unknown | null;
+  attempts: Generated<number>;
+  last_error_code: string | null;
+  next_attempt_at: Date | null;
+  decided_by: string | null;
+  decided_at: Date | null;
+  decision_note: string | null;
+  created_by: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+  row_version: Generated<number>;
+}
 export interface InspectionMediaTable {
   id: Generated<string>;
   inspection_id: string;
@@ -953,6 +977,8 @@ export interface ListingMediaTable {
   public_key: string;
   label: string | null;
   position: number;
+  /** Set when the published file is an approved masked copy (plate masking); plate-showing shots need it. */
+  mask_id: Generated<string | null>;
 }
 export interface WishlistsTable {
   user_id: string;
@@ -1629,6 +1655,7 @@ export interface Database {
   'inspection.tyre_readings': TyreReadingsTable;
   'inspection.obd_codes': ObdCodesTable;
   'inspection.inspection_media': InspectionMediaTable;
+  'media.photo_masks': PhotoMasksTable;
   'inspection.qc_reviews': QcReviewsTable;
   'inspection.qc_findings': QcFindingsTable;
   'inspection.inspection_reports': InspectionReportsTable;

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { SubmissionApproveBody } from '@trust-drive/contracts';
-import { listingMachine, listingSlug, listingSubmissionMachine, NON_PUBLIC_SHOTS, publicTextProblems, sellerPhotoLabel, VERIFIED_PUBLIC_PHOTOS_MIN } from '@trust-drive/domain';
+import { listingMachine, listingSlug, listingSubmissionMachine, needsPlateMask, publicTextProblems, sellerPhotoLabel, VERIFIED_PUBLIC_PHOTOS_MIN } from '@trust-drive/domain';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import sharp from 'sharp';
@@ -12,14 +12,16 @@ import { AuthzService } from '../identity/authz.service';
 import { JobsService } from '../inspection/jobs.service';
 import { ListingsService } from '../listing/listings.service';
 import { STORAGE, type Storage } from '../media/storage';
+import { approvedMasks, outsiderFile } from '../plate-masking/approved';
 import { AuditService } from '../platform/audit.service';
 import { OutboxService } from '../platform/outbox.service';
 import { TransitionService } from '../platform/transition.service';
 import { inspectorPhotoLabel } from './report-view';
 import { ReviewService } from './review.service';
 
-type PublicPhoto = { listing_id: string; source_media_id: string; public_key: string; label: string; position: number };
-type Choice = { media_id: string; object_key: string; bucket: 'private' | 'public'; mime: string; label: string };
+type PublicPhoto = { listing_id: string; source_media_id: string; public_key: string; label: string; position: number; mask_id: string | null };
+/** media_id: the original (seller or inspector photo); file_*: what is published (the approved masked copy for plate-showing views). */
+type Choice = { media_id: string; object_key: string; bucket: 'private' | 'public'; mime: string; label: string; file_id: string; mask_id: string | null };
 
 /**
  * The admin's final decision on a verified listing (ADR 0016, phase 5). Approval publishes the car straight away from
@@ -229,7 +231,8 @@ export class FinalApprovalService {
 
   /**
    * The photos buyers will see, in the admin's order: the seller's current originals and the inspector's own photos of
-   * this inspection. Document, plate and key shots are never offered.
+   * this inspection. Document, plate and key shots are never offered; front, rear and corner views only as their approved
+   * masked copy (plate masking), never the original.
    */
   private async choose(db: DbOrTrx, s: { id: string }, inspectionId: string, ids: string[]): Promise<Choice[]> {
     if (new Set(ids).size !== ids.length) throw Errors.validation('Each photo can be chosen once');
@@ -260,13 +263,19 @@ export class FinalApprovalService {
     ]);
     const labels = new Map(items.map((i) => [i.code, i.label]));
     const pool = new Map<string, Choice>();
-    for (const p of seller) pool.set(p.media_id, { media_id: p.media_id, object_key: p.object_key, bucket: p.bucket, mime: p.mime, label: sellerPhotoLabel(p.slot) });
-    for (const p of inspector) {
-      if (p.shot_code && NON_PUBLIC_SHOTS.includes(p.shot_code)) continue;
-      pool.set(p.media_id, { media_id: p.media_id, object_key: p.object_key, bucket: p.bucket, mime: p.mime, label: inspectorPhotoLabel(p, labels) });
-    }
+    // Front, rear and corner views show the plate: only their approved masked copy can be published.
+    const heldBack = new Set<string>();
+    const approved = await approvedMasks(db, [...seller.filter((p) => needsPlateMask(p.slot)), ...inspector.filter((p) => needsPlateMask(p.shot_code))].map((p) => p.media_id));
+    const add = (p: { media_id: string; object_key: string; bucket: 'private' | 'public'; mime: string }, shot: string | null, label: string) => {
+      const f = outsiderFile(p, shot, approved);
+      if (!f) heldBack.add(p.media_id);
+      else pool.set(p.media_id, { media_id: p.media_id, object_key: f.object_key, bucket: f.bucket, mime: f.mime, label, file_id: f.file_id, mask_id: f.mask_id });
+    };
+    for (const p of seller) add(p, p.slot, sellerPhotoLabel(p.slot));
+    for (const p of inspector) add(p, p.shot_code, inspectorPhotoLabel(p, labels));
     return ids.map((mid) => {
       const c = pool.get(mid);
+      if (!c && heldBack.has(mid)) throw Errors.validation('Front, rear and corner views can be published only once their masked copy is approved (Plate masking); documents, plates and keys never');
       if (!c) throw Errors.validation('Choose photos from this car’s submission or its inspection');
       return c;
     });
@@ -285,9 +294,9 @@ export class FinalApprovalService {
       const { body, ext, mime } = await stripMetadata(original, c.mime).catch(() => {
         throw new AppError('LISTING_NOT_ELIGIBLE', 409, `Photo “${c.label}” is not a readable image; leave it out`);
       });
-      const key = `l/${listingId}/${c.media_id}.${ext}`;
+      const key = `l/${listingId}/${c.file_id}.${ext}`;
       await this.storage.put('public', key, body, mime);
-      out.push({ listing_id: listingId, source_media_id: c.media_id, public_key: key, label: c.label, position: i });
+      out.push({ listing_id: listingId, source_media_id: c.media_id, public_key: key, label: c.label, position: i, mask_id: c.mask_id });
     }
     return out;
   }

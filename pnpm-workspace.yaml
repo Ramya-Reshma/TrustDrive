@@ -16,6 +16,8 @@ allowBuilds:
   unrs-resolver: true
   # Install-time telemetry pulled in by swagger-ui-dist (@nestjs/swagger): not needed, never run.
   '@scarf/scarf': false
+  # CPU binaries ship inside the package; its install script only fetches optional CUDA files (plate masking, ADR 0018).
+  onnxruntime-node: false
 
 # Security overrides for transitive dependencies (docs/adr/0008-launch-readiness.md).
 overrides:

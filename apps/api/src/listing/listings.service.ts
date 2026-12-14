@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { PUBLIC_CARD_KEYS, PUBLIC_DETAIL_KEYS, type ListingAdminView, type ListingCard, type ListingDetail, type listingSearchQuery } from '@trust-drive/contracts';
-import { inventoryUnitMachine, listingMachine, listingSlug, MARKETPLACE_POLICY, NON_PUBLIC_SHOTS } from '@trust-drive/domain';
+import { inventoryUnitMachine, listingMachine, needsPlateMask, listingSlug, MARKETPLACE_POLICY } from '@trust-drive/domain';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import type { z } from 'zod';
@@ -14,7 +14,8 @@ import { OpsTaskService } from '../ops/ops.module';
 import { AuditService } from '../platform/audit.service';
 import { OutboxService } from '../platform/outbox.service';
 import { TransitionService } from '../platform/transition.service';
-import { assertNoIdentifiers, pickKeys, verifiedPublicReport } from './public-view';
+import { approvedMasks, outsiderFile } from '../plate-masking/approved';
+import { assertNoIdentifiers, outsiderVisibleListingMedia, pickKeys, verifiedPublicReport } from './public-view';
 import { RegistrationService } from '../vehicle/registration.service';
 import { RtoTransfersService } from '../vehicle/rto.service';
 
@@ -201,20 +202,25 @@ export class ListingsService {
     };
   }
 
-  /** Inspection photos that may go public: uploaded, and not documents/plates/keys. */
+  /**
+   * Inspection photos that may go public: uploaded, never documents/plates/keys. Front, rear and corner views only
+   * with an approved masked copy, which is what gets published (`file_*`); `media_id` stays the original's id.
+   */
   private async candidatePhotos(db: DbOrTrx, inspectionId: string) {
     const rows = await db
       .selectFrom('inspection.inspection_media as im')
       .innerJoin('media.media_objects as m', 'm.id', 'im.media_id')
-      .select(['im.media_id', 'im.shot_code', 'im.item_code', 'm.object_key', 'm.mime'])
+      .select(['im.media_id', 'im.shot_code', 'im.item_code', 'm.object_key', 'm.mime', 'm.bucket'])
       .where('im.inspection_id', '=', inspectionId)
       .where('m.status', 'in', ['uploaded', 'processed'])
       .where('m.mime', 'like', 'image/%')
       .orderBy('im.captured_at')
       .execute();
-    return rows
-      .filter((r) => !r.shot_code || !NON_PUBLIC_SHOTS.includes(r.shot_code))
-      .map((r) => ({ media_id: r.media_id, object_key: r.object_key, mime: r.mime, label: (r.shot_code ?? r.item_code ?? 'photo').replace(/_/g, ' ') }));
+    const approved = await approvedMasks(db, rows.filter((r) => needsPlateMask(r.shot_code)).map((r) => r.media_id));
+    return rows.flatMap((r) => {
+      const f = outsiderFile(r, r.shot_code, approved);
+      return f ? [{ media_id: r.media_id, object_key: f.object_key, mime: f.mime, file_id: f.file_id, mask_id: f.mask_id, label: (r.shot_code ?? r.item_code ?? 'photo').replace(/_/g, ' ') }] : [];
+    });
   }
 
   async publish(actor: Actor, id: string, input: { version: number; photo_media_ids: string[]; plates_checked: true }, meta: RequestMeta) {
@@ -235,7 +241,7 @@ export class ListingsService {
     if (new Set(input.photo_media_ids).size !== input.photo_media_ids.length) throw Errors.validation('Each photo can be chosen once');
     const candidates = await this.candidatePhotos(this.db, l.inspection_id);
     const chosen = input.photo_media_ids.map((mid) => candidates.find((c) => c.media_id === mid));
-    if (chosen.some((c) => !c)) throw Errors.validation('Choose photos from this car’s inspection (documents, plates and keys are never published)');
+    if (chosen.some((c) => !c)) throw Errors.validation('Choose photos from this car’s inspection (documents, plates and keys are never published; front, rear and corner views only once their masked copy is approved)');
 
     const rtoBlock = await this.rto.listingBlocker(this.db, l.vehicle_id);
     if (rtoBlock) throw new AppError('LISTING_BLOCKED_RTO', 409, rtoBlock);
@@ -243,12 +249,13 @@ export class ListingsService {
     if (regBlock) throw new AppError('REGISTRATION_BLOCKED', 409, regBlock);
 
     // Copy to the public bucket first (idempotent). If the transaction below fails, the copies are unreferenced.
-    const published: { listing_id: string; source_media_id: string; public_key: string; label: string; position: number }[] = [];
+    // Plate-showing views publish their approved masked copy (file_id), never the original.
+    const published: { listing_id: string; source_media_id: string; public_key: string; label: string; position: number; mask_id: string | null }[] = [];
     for (const [i, c] of chosen.entries()) {
       const ext = c!.mime === 'image/png' ? 'png' : c!.mime === 'image/webp' ? 'webp' : 'jpg';
-      const key = `l/${id}/${c!.media_id}.${ext}`;
+      const key = `l/${id}/${c!.file_id}.${ext}`;
       await this.storage.copy({ bucket: 'private', key: c!.object_key }, { bucket: 'public', key });
-      published.push({ listing_id: id, source_media_id: c!.media_id, public_key: key, label: c!.label, position: i });
+      published.push({ listing_id: id, source_media_id: c!.media_id, public_key: key, label: c!.label, position: i, mask_id: c!.mask_id });
     }
 
     await this.db.transaction().execute(async (trx) => {
@@ -410,7 +417,7 @@ export class ListingsService {
         'r.generated_at',
         currentPriceSql.as('price'),
         sql<number | null>`(select o.km from vehicle.vehicle_odometer_readings o where o.vehicle_id = l.vehicle_id order by o.recorded_at desc limit 1)`.as('km'),
-        sql<string | null>`(select lm.public_key from listing.listing_media lm where lm.listing_id = l.id order by lm.position limit 1)`.as('cover_key'),
+        sql<string | null>`(select lm.public_key from listing.listing_media lm where lm.listing_id = l.id and ${outsiderVisibleListingMedia('lm')} order by lm.position limit 1)`.as('cover_key'),
       ])
       .where('l.status', 'in', ['published', 'reserved'])
       .where('l.audience', '=', 'public');
@@ -472,7 +479,7 @@ export class ListingsService {
     const r = await this.publicBase(this.db).where('l.slug', '=', slug).executeTakeFirst();
     if (!r) throw Errors.notFound('Car');
     const [photos, wish] = await Promise.all([
-      this.db.selectFrom('listing.listing_media').select(['public_key', 'label']).where('listing_id', '=', r.id).orderBy('position').execute(),
+      this.db.selectFrom('listing.listing_media as lm').select(['lm.public_key', 'lm.label']).where('lm.listing_id', '=', r.id).where(outsiderVisibleListingMedia('lm')).orderBy('lm.position').execute(),
       actor ? this.db.selectFrom('listing.wishlists').select('listing_id').where('user_id', '=', actor.userId).where('listing_id', '=', r.id).executeTakeFirst() : undefined,
     ]);
     const p = r.public_payload as {

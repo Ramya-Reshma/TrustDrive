@@ -53,6 +53,7 @@ const sideGroups: { title: string; links: { href: string; label: string; perm: P
       { href: '/ops/team', label: 'Team', perm: 'identity.staff.manage' },
       { href: '/ops/devices', label: 'Phones', perm: 'identity.device.manage' },
       { href: '/ops/integrity', label: 'Integrity', perm: 'inspection.job.manage' },
+      { href: '/ops/plate-masks', label: 'Plate masking', perm: 'media.plate_mask.review' },
     ],
   },
   {

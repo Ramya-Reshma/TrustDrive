@@ -12,6 +12,9 @@ coverage/
 dev-users.local.md
 .data/
 .storage/
+# Plate detection model weights: downloaded by `plate:download-model`, never committed.
+models/
+*.onnx
 .expo/
 apps/inspector/android/
 apps/inspector/ios/

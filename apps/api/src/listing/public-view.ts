@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { VerifiedPublicReport } from '@trust-drive/contracts';
-import { conditionLabel, type Severity } from '@trust-drive/domain';
+import { conditionLabel, PLATE_VISIBLE_SHOTS, type Severity } from '@trust-drive/domain';
+import { sql, type SqlBool } from 'kysely';
 import { AppError } from '../common/errors';
 import type { DbOrTrx } from '../db/database';
 
@@ -8,6 +9,21 @@ import type { DbOrTrx } from '../db/database';
  * What buyers may see (ADR 0016, phase 6). Public responses are built from explicit key lists, and a verified
  * listing's page is checked against the car's own registration and TrustDrive id before it leaves the API.
  */
+
+/**
+ * SQL condition on a `listing.listing_media` row (alias `alias`) for everything buyers read: a plate-showing view
+ * (front, rear, corners, from the inspection or the seller's own photos) is shown only when the row carries a masked
+ * copy that is STILL approved. Rows published before plate masking (no mask), and copies later rejected or replaced,
+ * are hidden at once.
+ */
+export function outsiderVisibleListingMedia(alias: string) {
+  const src = sql.ref(`${alias}.source_media_id`);
+  const mask = sql.ref(`${alias}.mask_id`);
+  const shots = [...PLATE_VISIBLE_SHOTS];
+  return sql<SqlBool>`((not exists (select 1 from inspection.inspection_media pv_im where pv_im.media_id = ${src} and pv_im.shot_code = any(${shots}::text[]))
+    and not exists (select 1 from acquisition.submission_photos pv_sp where pv_sp.media_id = ${src} and pv_sp.slot = any(${shots}::text[])))
+    or exists (select 1 from media.photo_masks pv_pm where pv_pm.id = ${mask} and pv_pm.original_media_id = ${src} and pv_pm.status = 'public_approved'))`;
+}
 
 /** Keeps only the listed keys, in that order; anything added to the source object later never leaks. */
 export function pickKeys<T extends object, K extends readonly string[]>(source: T, keys: K): { [P in K[number]]: unknown } {

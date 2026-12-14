@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { drainOutbox, makeInspector, submitVerifiedListing, uploadFile, verifiedReadyForDecision, type Inspector, type VerifiedSubmission } from './fixtures';
+import { drainOutbox, makeInspector, publishable, submitVerifiedListing, uploadFile, verifiedReadyForDecision, type Inspector, type VerifiedSubmission } from './fixtures';
 import { bootApp, login, loginStaff, migratorQuery, randomPhone, type Session, type TestApp } from './helpers';
 
 const UNIQUE_PRICE = 612_345_00;
@@ -39,7 +39,7 @@ describe('TrustDrive verified listings: notifications and access control (phase 
     return (
       await admin
         .auth(t.http.post(`/v1/ops/verified/${s.id}/approve`))
-        .send({ version: v.version, photo_media_ids: v.photos.slice(0, 5).map((p: { media_id: string }) => p.media_id), public_remarks: 'Well kept.', plates_checked: true })
+        .send({ version: v.version, photo_media_ids: publishable(v.photos).slice(0, 5), public_remarks: 'Well kept.', plates_checked: true })
         .expect(200)
     ).body.data;
   }
@@ -143,7 +143,7 @@ describe('TrustDrive verified listings: notifications and access control (phase 
       ['reject', call('post', `/v1/ops/verified/${s.id}/reject`, { version: v.version, reason: 'Not for us, sorry' })],
       ['final price', call('put', `/v1/ops/verified/${s.id}/final-price`, { version: v.version, final_price_paise: 1_00, remark: 'Cheap' })],
       ['assign', call('post', `/v1/ops/verified/${s.id}/assign-inspector`, { version: v.version, inspector_id: other.session.userId, scheduled_start: tomorrow(), address: 'Somewhere 12' })],
-      ['approve', call('post', `/v1/ops/verified/${s.id}/approve`, { version: v.version, photo_media_ids: v.photos.slice(0, 4).map((p: { media_id: string }) => p.media_id), plates_checked: true })],
+      ['approve', call('post', `/v1/ops/verified/${s.id}/approve`, { version: v.version, photo_media_ids: publishable(v.photos).slice(0, 4), plates_checked: true })],
       ['reinspection', call('post', `/v1/ops/verified/${s.id}/request-reinspection`, { version: v.version, inspector_id: other.session.userId, scheduled_start: tomorrow(), address: 'Somewhere 12', reason: 'Look again' })],
       ['unpublish', call('post', `/v1/ops/verified/${s.id}/unpublish`, { version: v.version, reason: 'Take it down' })],
       ['publish', call('post', `/v1/ops/verified/${s.id}/publish`, { version: v.version })],

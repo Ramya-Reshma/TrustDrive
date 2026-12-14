@@ -5,7 +5,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pdfStrings } from '../listing/report-pdf.service';
-import { drainOutbox, makeInspector, sellerPhotos, submitVerifiedListing, TEST_EXIF_MARKER, uploadFile, verifiedReadyForDecision, type Inspector } from './fixtures';
+import { drainOutbox, makeInspector, publishable, sellerPhotos, submitVerifiedListing, TEST_EXIF_MARKER, uploadFile, verifiedReadyForDecision, type Inspector } from './fixtures';
 import { bootApp, login, loginStaff, migratorQuery, randomPhone, randomRegistration, type Session, type TestApp } from './helpers';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- superagent's parser types its response loosely
@@ -186,7 +186,7 @@ describe('TrustDrive verified listings: the mandatory end-to-end scenario (phase
     const approved = (
       await admin
         .auth(t.http.post(`/v1/ops/verified/${id}/approve`))
-        .send({ version: v.version, photo_media_ids: [...photos.slice(2, 10).map((p) => p.media_id), extra1], public_remarks: 'Clean diesel, one owner, full service history.', highlights: ['Single owner', 'Diesel'], plates_checked: true })
+        .send({ version: v.version, photo_media_ids: [...publishable(photos).slice(0, 8), extra1], public_remarks: 'Clean diesel, one owner, full service history.', highlights: ['Single owner', 'Diesel'], plates_checked: true })
         .expect(200)
     ).body.data;
     expect(approved.status).toBe('published');
@@ -248,7 +248,7 @@ describe('TrustDrive verified listings: the mandatory end-to-end scenario (phase
     expect((await sub(rejected.id)).status).toBe('rejected');
     // A rejected car can't be approved or published afterwards.
     const r = await sub(rejected.id);
-    await admin.auth(t.http.post(`/v1/ops/verified/${rejected.id}/approve`)).send({ version: r.version, photo_media_ids: r.photos.slice(0, 4).map((p: { media_id: string }) => p.media_id), plates_checked: true }).expect(409);
+    await admin.auth(t.http.post(`/v1/ops/verified/${rejected.id}/approve`)).send({ version: r.version, photo_media_ids: publishable(r.photos).slice(0, 4), plates_checked: true }).expect(409);
     await admin.auth(t.http.post(`/v1/ops/verified/${rejected.id}/publish`)).send({ version: r.version }).expect(409);
   });
 
@@ -289,7 +289,7 @@ describe('TrustDrive verified listings: the mandatory end-to-end scenario (phase
   it('only an admin approves or publishes, through the verified-listing route only', async () => {
     const s = await verifiedReadyForDecision(t, { admin, qc, inspector });
     const v = await sub(s.id);
-    const body = { version: v.version, photo_media_ids: v.photos.slice(0, 4).map((p: { media_id: string }) => p.media_id), plates_checked: true };
+    const body = { version: v.version, photo_media_ids: publishable(v.photos).slice(0, 4), plates_checked: true };
     const buyer = await login(t, randomPhone());
     for (const who of [buyer, s.seller, inspector.session, qc]) {
       await who.auth(t.http.post(`/v1/ops/verified/${s.id}/approve`)).send(body).expect(403);
@@ -308,7 +308,7 @@ describe('TrustDrive verified listings: the mandatory end-to-end scenario (phase
     const s = await verifiedReadyForDecision(t, { admin, qc, inspector });
     const v = await sub(s.id);
     const live = (
-      await admin.auth(t.http.post(`/v1/ops/verified/${s.id}/approve`)).send({ version: v.version, photo_media_ids: v.photos.slice(0, 4).map((p: { media_id: string }) => p.media_id), plates_checked: true }).expect(200)
+      await admin.auth(t.http.post(`/v1/ops/verified/${s.id}/approve`)).send({ version: v.version, photo_media_ids: publishable(v.photos).slice(0, 4), plates_checked: true }).expect(200)
     ).body.data.listing;
     await drainOutbox(t);
     const page = (await t.http.get(`/v1/cars/${live.slug}`).expect(200)).body.data;
