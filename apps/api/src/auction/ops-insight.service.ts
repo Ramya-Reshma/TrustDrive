@@ -188,7 +188,7 @@ export class OpsInsightService {
     return {
       organisation_id: orgId,
       deposit_held_paise: f.facts.depositHeldPaise,
-      buying_limit_paise: buyingLimit(f.facts.depositHeldPaise, f.multiplier),
+      buying_limit_paise: buyingLimit(f.facts.depositHeldPaise, f.multiplier, f.trialLimitPaise),
       multiplier: f.multiplier ?? AUCTION_POLICY.buyingLimitMultiplier,
       strikes: prof.strikes,
       auctions_bid: Number(bid.n),

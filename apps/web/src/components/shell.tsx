@@ -221,6 +221,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [pathname]);
 
+  // The dealer sign-up page (Trust Drive Partners) is a full-page landing of its own.
+  if (pathname.startsWith('/partners')) return <>{children}</>;
+
   if (adminMode) {
     const perms = me?.permissions ?? [];
     return (

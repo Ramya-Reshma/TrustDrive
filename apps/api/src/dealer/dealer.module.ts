@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { addDealerMemberBody, confirmTopUpBody, DEALER_DOC_TYPES, dealerApplicationBody, dealerDecisionBody, dealerReceiptBody, decideRefundBody, refundRequestBody, topUpBody, verifyDealerDocBody } from '@trust-drive/contracts';
+import { addDealerMemberBody, confirmTopUpBody, DEALER_VERIFIABLE_DOC_TYPES, dealerApplicationBody, dealerDecisionBody, dealerReceiptBody, decideRefundBody, refundRequestBody, topUpBody, verifyDealerDocBody } from '@trust-drive/contracts';
 import { z } from 'zod';
 import { Errors } from '../common/errors';
 import { CurrentActor, Meta, RequirePermission, type RequestMeta } from '../common/request-context';
@@ -8,7 +8,11 @@ import type { Actor } from '../identity/actor';
 import { AuthzService } from '../identity/authz.service';
 import { CommerceModule } from '../commerce/commerce.module';
 import { Idempotent } from '../platform/idempotency.interceptor';
+import { APP_CONFIG, type AppConfig } from '../config/env';
 import { DealersService } from './dealers.service';
+import { DealerOnboardingController } from './onboarding/onboarding.controller';
+import { DealerOnboardingService } from './onboarding/onboarding.service';
+import { createEsignProvider, ESIGN_PROVIDER } from './onboarding/esign';
 import { WalletService } from './wallet.service';
 
 const EVENTS = ['activate', 'reject', 'suspend', 'reinstate'] as const;
@@ -65,7 +69,7 @@ export class OpsDealersController {
     @Body(zp(verifyDealerDocBody)) b: z.infer<typeof verifyDealerDocBody>,
     @Meta() m: RequestMeta,
   ) {
-    if (!(DEALER_DOC_TYPES as readonly string[]).includes(docType)) throw Errors.notFound('Document');
+    if (!(DEALER_VERIFIABLE_DOC_TYPES as readonly string[]).includes(docType)) throw Errors.notFound('Document');
     return { data: await this.dealers.verifyDocument(a, id, docType, b, m) };
   }
 
@@ -148,8 +152,13 @@ export class OpsDepositRefundsController {
 
 @Module({
   imports: [CommerceModule],
-  controllers: [DealerSelfController, OpsDealersController, DealerWalletController, OpsDepositRefundsController],
-  providers: [DealersService, WalletService],
-  exports: [DealersService, WalletService],
+  controllers: [DealerSelfController, OpsDealersController, DealerWalletController, OpsDepositRefundsController, DealerOnboardingController],
+  providers: [
+    DealersService,
+    WalletService,
+    DealerOnboardingService,
+    { provide: ESIGN_PROVIDER, inject: [APP_CONFIG], useFactory: (cfg: AppConfig) => createEsignProvider(cfg.ESIGN_PROVIDER) },
+  ],
+  exports: [DealersService, WalletService, DealerOnboardingService],
 })
 export class DealerModule {}

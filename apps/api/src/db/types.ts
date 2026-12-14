@@ -1118,6 +1118,42 @@ export interface DealerProfilesTable {
   version: Generated<number>;
   kam_user_id: string | null;
   buying_limit_multiplier: number | null;
+  trial_ends_at: TimestampNullable;
+}
+export interface DealerOnboardingTable {
+  organisation_id: string;
+  first_name: string;
+  last_name: string;
+  business_done_at: TimestampNullable;
+  shop_lat: number | null;
+  shop_lng: number | null;
+  shop_accuracy_m: number | null;
+  photos_done_at: TimestampNullable;
+  kyc_done_at: TimestampNullable;
+  deposit_deferred_at: TimestampNullable;
+  documents_done_at: TimestampNullable;
+  agreement_version: string | null;
+  esign_provider: string | null;
+  esign_txn_id: string | null;
+  esign_aadhaar_last4: string | null;
+  agreement_signed_at: TimestampNullable;
+  submitted_at: TimestampNullable;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+export interface DealerEsignRequestsTable {
+  id: Generated<string>;
+  organisation_id: string;
+  provider: string;
+  provider_txn_id: string;
+  agreement_version: string;
+  aadhaar_last4: string;
+  status: Generated<'otp_sent' | 'signed' | 'failed' | 'expired'>;
+  attempts: Generated<number>;
+  expires_at: Date;
+  created_by: string;
+  created_at: Generated<Date>;
+  completed_at: TimestampNullable;
 }
 export interface DealerDocumentsTable {
   organisation_id: string;
@@ -1593,6 +1629,8 @@ export interface Database {
   'identity.organisation_members': OrganisationMembersTable;
   'identity.dealer_profiles': DealerProfilesTable;
   'identity.dealer_documents': DealerDocumentsTable;
+  'identity.dealer_onboarding': DealerOnboardingTable;
+  'identity.dealer_esign_requests': DealerEsignRequestsTable;
   'finance.commission_rules': CommissionRulesTable;
   'finance.commission_postings': CommissionPostingsTable;
   'finance.dealer_receipts': DealerReceiptsTable;

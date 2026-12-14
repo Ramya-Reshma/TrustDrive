@@ -18,6 +18,8 @@ models/
 .expo/
 apps/inspector/android/
 apps/inspector/ios/
+apps/dealer/android/
+apps/dealer/ios/
 npm-debug.log*
 pnpm-debug.log*
 .DS_Store

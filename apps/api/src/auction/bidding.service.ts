@@ -306,7 +306,7 @@ export class BiddingService {
   private async checkBuyingPower(trx: Trx, orgId: string, auctionId: string, amountPaise: number) {
     const [f] = await this.factsOnce(trx, orgId);
     const exposure = (await dealerExposures(trx, [orgId], auctionId)).get(orgId) ?? 0;
-    const power = buyingPowerCheck({ depositHeldPaise: f!.facts.depositHeldPaise, multiplier: f!.multiplier, otherExposurePaise: exposure, amountPaise });
+    const power = buyingPowerCheck({ depositHeldPaise: f!.facts.depositHeldPaise, multiplier: f!.multiplier, floorPaise: f!.trialLimitPaise, otherExposurePaise: exposure, amountPaise });
     if (!power.ok) {
       throw new AppError('BUYING_LIMIT_EXCEEDED', 422, `${power.message}. Your buying limit is ₹${(power.limitPaise / 100).toLocaleString('en-IN')}; ₹${(power.availablePaise / 100).toLocaleString('en-IN')} is available for this car.`, {
         limit_paise: power.limitPaise,
@@ -318,7 +318,7 @@ export class BiddingService {
   /** Per dealer: what they can still commit on this auction. */
   private async capsFor(trx: Trx, orgIds: string[], auctionId: string): Promise<Map<string, number>> {
     const [facts, exposures] = await Promise.all([dealerFacts(trx, orgIds), dealerExposures(trx, orgIds, auctionId)]);
-    return new Map(facts.map((f) => [f.orgId, buyingPowerCheck({ depositHeldPaise: f.facts.depositHeldPaise, multiplier: f.multiplier, otherExposurePaise: exposures.get(f.orgId) ?? 0, amountPaise: 0 }).availablePaise]));
+    return new Map(facts.map((f) => [f.orgId, buyingPowerCheck({ depositHeldPaise: f.facts.depositHeldPaise, multiplier: f.multiplier, floorPaise: f.trialLimitPaise, otherExposurePaise: exposures.get(f.orgId) ?? 0, amountPaise: 0 }).availablePaise]));
   }
 
   /** Per-dealer bid rate limit, from the database clock: a runaway client cannot flood an auction. */

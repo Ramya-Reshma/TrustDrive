@@ -183,19 +183,22 @@ export interface BuyingPowerInput {
   depositHeldPaise: number;
   /** Dealer override, else AUCTION_POLICY.buyingLimitMultiplier. */
   multiplier?: number | null;
+  /** Free trial: the limit is at least this (DEALER_TRIAL_POLICY.buyingLimitPaise while the trial runs). */
+  floorPaise?: number;
   /** Sum of this dealer's leading bids on other auctions + awarded-but-unpaid cars. */
   otherExposurePaise: number;
   /** The amount this dealer would be committed to on this auction. */
   amountPaise: number;
 }
 
-export function buyingLimit(depositHeldPaise: number, multiplier?: number | null): number {
-  return Math.max(0, depositHeldPaise) * (multiplier ?? AUCTION_POLICY.buyingLimitMultiplier);
+/** `floorPaise`: a minimum limit, e.g. the free-trial limit for dealers still onboarding. */
+export function buyingLimit(depositHeldPaise: number, multiplier?: number | null, floorPaise = 0): number {
+  return Math.max(floorPaise, Math.max(0, depositHeldPaise) * (multiplier ?? AUCTION_POLICY.buyingLimitMultiplier));
 }
 
 /** The sum of leading bids and unpaid awards must stay within deposit × multiplier. */
 export function buyingPowerCheck(b: BuyingPowerInput): { ok: boolean; limitPaise: number; availablePaise: number; message: string | null } {
-  const limit = buyingLimit(b.depositHeldPaise, b.multiplier);
+  const limit = buyingLimit(b.depositHeldPaise, b.multiplier, b.floorPaise ?? 0);
   const available = Math.max(0, limit - b.otherExposurePaise);
   const ok = b.amountPaise <= available;
   return { ok, limitPaise: limit, availablePaise: available, message: ok ? null : 'Top up your deposit to bid more' };
