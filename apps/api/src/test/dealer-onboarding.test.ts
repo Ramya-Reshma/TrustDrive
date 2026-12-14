@@ -1,3 +1,4 @@
+import { createEsignProvider } from '../dealer/onboarding/esign';
 import { randomUUID } from 'node:crypto';
 import { DEALER_TRIAL_POLICY } from '@trust-drive/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -218,5 +219,13 @@ describe('free trial: a dealer still onboarding bids on a live auction within th
     const over = await bid(DEALER_TRIAL_POLICY.buyingLimitPaise + 1_00_000_00);
     expect(over.status).toBe(422);
     expect(over.body.error.message).toMatch(/deposit|limit/i);
+  });
+});
+
+describe('eSign provider "none" (production before a provider is contracted)', () => {
+  it('refuses to start signing with a clear 503', async () => {
+    const p = createEsignProvider('none');
+    await expect(p.start({ aadhaarOrVid: '999911112222', signerName: 'X', documentSha256: 'a'.repeat(64) })).rejects.toMatchObject({ status: 503, code: 'UPSTREAM_UNAVAILABLE' });
+    expect(await p.verify({ txnId: 'x', otp: '123456' })).toEqual({ ok: false });
   });
 });

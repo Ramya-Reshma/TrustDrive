@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { AppError } from '../../common/errors';
 
 /**
  * Aadhaar eSign of the dealer agreement, behind a provider interface (like SMS and payments).
@@ -38,11 +39,26 @@ export class SimulatedEsignProvider implements EsignProvider {
   }
 }
 
+/** No provider contracted yet: the API runs, but signing the agreement is refused with a clear message. */
+export class UnavailableEsignProvider implements EsignProvider {
+  readonly name = 'none';
+
+  async start(): Promise<EsignStart> {
+    throw new AppError('UPSTREAM_UNAVAILABLE', 503, 'Aadhaar eSign is not available yet. Our partner team will contact you to sign the agreement.');
+  }
+
+  async verify(): Promise<{ ok: boolean }> {
+    return { ok: false };
+  }
+}
+
 export const ESIGN_PROVIDER = Symbol('ESIGN_PROVIDER');
 
-export function createEsignProvider(name: 'simulated'): EsignProvider {
+export function createEsignProvider(name: 'simulated' | 'none'): EsignProvider {
   switch (name) {
     case 'simulated':
       return new SimulatedEsignProvider();
+    case 'none':
+      return new UnavailableEsignProvider();
   }
 }

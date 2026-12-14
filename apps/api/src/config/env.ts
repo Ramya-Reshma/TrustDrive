@@ -36,7 +36,8 @@ const schema = z.object({
   /** Security deposit a new dealer pays to bid (paise). ₹10,000 by default. */
   DEALER_DEPOSIT_PAISE: z.coerce.number().int().min(0).max(10_00_000_00).default(10_000_00),
   /** Aadhaar eSign of the dealer agreement. simulated: local test signing, OTP 123456 (refused in production). */
-  ESIGN_PROVIDER: z.enum(['simulated']).default('simulated'),
+  /** 'none': no eSign provider yet (production until one is contracted); dealers cannot sign. */
+  ESIGN_PROVIDER: z.enum(['simulated', 'none']).default('simulated'),
   /** Where the web sign-up page points dealers to get the Trust Drive Partners app (QR code). */
   DEALER_APP_URL: z.string().url().default('https://expo.dev/@trustdrive/partners'),
   /** simulated: a fake register for development; none: lookups off until a licensed provider is chosen (decision D8). */
