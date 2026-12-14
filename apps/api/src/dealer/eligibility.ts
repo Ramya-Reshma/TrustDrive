@@ -1,4 +1,4 @@
-import { dealerIneligibility, type DealerFacts } from '@trust-drive/domain';
+import { DEALER_TRIAL_POLICY, dealerIneligibility, dealerTrialActive, type DealerFacts } from '@trust-drive/domain';
 import { sql } from 'kysely';
 import type { DbOrTrx } from '../db/database';
 
@@ -16,6 +16,7 @@ export async function dealerFacts(db: DbOrTrx, orgIds?: string[]) {
       'd.deposit_required_paise',
       'd.operating_city_ids',
       'd.buying_limit_multiplier',
+      'd.trial_ends_at',
       'p.id as party_id',
       sql<number>`coalesce((select sum(l.credit_paise - l.debit_paise) from finance.journal_lines l where l.party_id = p.id and l.account_code = '2400'), 0)::bigint`.as('deposit_held'),
       sql<number>`coalesce((select sum(l.debit_paise - l.credit_paise) from finance.journal_lines l where l.party_id = p.id and l.account_code = '1310'), 0)::bigint`.as('owed'),
@@ -35,8 +36,11 @@ export async function dealerFacts(db: DbOrTrx, orgIds?: string[]) {
       operatingCityIds: r.operating_city_ids,
       openAwards: Number(r.open_awards),
       overdueInvoices: Number(r.overdue_invoices),
+      trialEndsAt: r.trial_ends_at,
     };
-    return { orgId: r.organisation_id, partyId: r.party_id, owedPaise: Number(r.owed), multiplier: r.buying_limit_multiplier, facts };
+    // Free trial: a small buying limit without a deposit (DEALER_TRIAL_POLICY).
+    const trialLimitPaise = dealerTrialActive(facts) ? DEALER_TRIAL_POLICY.buyingLimitPaise : 0;
+    return { orgId: r.organisation_id, partyId: r.party_id, owedPaise: Number(r.owed), multiplier: r.buying_limit_multiplier, trialLimitPaise, facts };
   });
 }
 

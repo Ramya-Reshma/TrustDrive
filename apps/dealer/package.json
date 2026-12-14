@@ -1,0 +1,28 @@
+{
+  "name": "@trust-drive/partners",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "expo": "~58.1.0",
+    "expo-camera": "~58.0.14",
+    "expo-crypto": "~58.0.9",
+    "expo-file-system": "~58.0.15",
+    "expo-image-picker": "~58.0.10",
+    "expo-location": "~58.0.23",
+    "expo-secure-store": "~58.0.3",
+    "expo-status-bar": "~58.0.5",
+    "react": "19.3.0",
+    "react-native": "0.88.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~5.9.3"
+  }
+}

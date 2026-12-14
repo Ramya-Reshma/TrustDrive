@@ -19,6 +19,7 @@ import { MarketplaceModule } from './marketplace/marketplace.module';
 import { ReportsModule } from './reports/reports.module';
 import { SystemModule } from './platform/system.module';
 import { MediaModule } from './media/media.module';
+import { PlateMaskModule } from './plate-masking/plate-mask.module';
 import { NotifyModule } from './notify/notify.module';
 import { NotificationCenterModule } from './notify/center.module';
 import { OpsModule } from './ops/ops.module';
@@ -52,6 +53,7 @@ export class HealthController {
     NotifyModule,
     NotificationCenterModule,
     MediaModule,
+    PlateMaskModule,
     OpsModule,
     FinanceModule,
     CatalogModule,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { auctionMachine, bidRejection, commissionFor, dealerIneligibility, evaluateRoutes, findTransition, minimumBid, rankBids, type CommissionRule, type RoutingRules } from './index';
+import { auctionMachine, bidRejection, buyingLimit, commissionFor, DEALER_TRIAL_POLICY, dealerIneligibility, dealerMachine, dealerTrialActive, evaluateRoutes, findTransition, minimumBid, rankBids, type CommissionRule, type RoutingRules } from './index';
 
 const premium: CommissionRule = {
   id: 'r1',
@@ -69,6 +69,38 @@ describe('dealer eligibility', () => {
     expect(dealerIneligibility({ ...ok, depositHeldPaise: 1000000 }, 'blr')).toHaveLength(1);
     expect(dealerIneligibility({ ...ok, status: 'suspended', operatingCityIds: ['hyd'] }, 'blr')).toHaveLength(2);
     expect(dealerIneligibility({ ...ok, openAwards: 3 }, 'blr')).toHaveLength(1);
+  });
+});
+
+describe('dealer onboarding and free trial', () => {
+  const now = new Date('2026-12-14T10:00:00Z');
+  const later = new Date('2026-12-16T10:00:00Z');
+  const trial = { status: 'onboarding', depositHeldPaise: 0, depositRequiredPaise: 10_000_00, operatingCityIds: ['blr'], openAwards: 0, trialEndsAt: later, now };
+
+  it('onboarding → applied by the dealer (submit); ops activate or reject', () => {
+    expect(findTransition(dealerMachine, 'onboarding', 'submit')?.to).toBe('applied');
+    expect(findTransition(dealerMachine, 'onboarding', 'activate')).toBeUndefined();
+    expect(findTransition(dealerMachine, 'onboarding', 'reject')?.permission).toBe('dealer.manage');
+    expect(findTransition(dealerMachine, 'applied', 'activate')?.to).toBe('active');
+  });
+
+  it('a running trial needs no deposit, keeps the city rule and allows one unfinished win', () => {
+    expect(dealerTrialActive(trial)).toBe(true);
+    expect(dealerTrialActive({ ...trial, status: 'applied' })).toBe(true);
+    expect(dealerTrialActive({ ...trial, status: 'active' })).toBe(false);
+    expect(dealerIneligibility(trial, 'blr')).toEqual([]);
+    expect(dealerIneligibility(trial, 'hyd')).toEqual(['Does not operate in this city']);
+    expect(dealerIneligibility({ ...trial, openAwards: DEALER_TRIAL_POLICY.maxOpenAwards }, 'blr')).toHaveLength(1);
+  });
+
+  it('after the trial (or before it starts) bidding needs onboarding, review and the deposit', () => {
+    expect(dealerIneligibility({ ...trial, trialEndsAt: now }, 'blr')).toEqual(['Free trial ended: complete onboarding in the Trust Drive Partners app', 'Security deposit below the required amount']);
+    expect(dealerIneligibility({ ...trial, trialEndsAt: null }, 'blr')[0]).toMatch(/start your free trial/);
+  });
+
+  it('the trial limit is a floor on the buying limit', () => {
+    expect(buyingLimit(0, null, DEALER_TRIAL_POLICY.buyingLimitPaise)).toBe(DEALER_TRIAL_POLICY.buyingLimitPaise);
+    expect(buyingLimit(10_000_00, 40, 0)).toBe(4_00_000_00);
   });
 });
 

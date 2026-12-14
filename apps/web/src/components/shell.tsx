@@ -53,6 +53,7 @@ const sideGroups: { title: string; links: { href: string; label: string; perm: P
       { href: '/ops/team', label: 'Team', perm: 'identity.staff.manage' },
       { href: '/ops/devices', label: 'Phones', perm: 'identity.device.manage' },
       { href: '/ops/integrity', label: 'Integrity', perm: 'inspection.job.manage' },
+      { href: '/ops/plate-masks', label: 'Plate masking', perm: 'media.plate_mask.review' },
     ],
   },
   {
@@ -219,6 +220,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const undecided = loading && (pathname === '/account' || pathname.startsWith('/notifications'));
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [pathname]);
+
+  // The dealer sign-up page (Trust Drive Partners) is a full-page landing of its own.
+  if (pathname.startsWith('/partners')) return <>{children}</>;
 
   if (adminMode) {
     const perms = me?.permissions ?? [];

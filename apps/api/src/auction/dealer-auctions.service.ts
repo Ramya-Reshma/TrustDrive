@@ -1,12 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { DealerAuctionView } from '@trust-drive/contracts';
-import { dealerViewOfAuction, NON_PUBLIC_SHOTS } from '@trust-drive/domain';
+import { dealerViewOfAuction, needsPlateMask } from '@trust-drive/domain';
 import { sql } from 'kysely';
 import { AppError, Errors } from '../common/errors';
 import type { RequestMeta } from '../common/request-context';
 import { DB, type Db } from '../db/database';
 import type { Actor } from '../identity/actor';
 import { AuthzService } from '../identity/authz.service';
+import { approvedMasks, outsiderFile } from '../plate-masking/approved';
 import { STORAGE, type Storage } from '../media/storage';
 import { OpsTaskService } from '../ops/ops.module';
 import { AuditService } from '../platform/audit.service';
@@ -150,20 +151,24 @@ export class DealerAuctionsService {
     };
   }
 
-  /** Inspection photos via short-lived signed URLs (documents, plates and keys excluded). */
+  /** Inspection photos via short-lived signed URLs: documents, plates and keys never; front, rear and corners only as their approved masked copy. */
   private async dealerPhotos(inspectionId: string, limit = 30) {
     const rows = await this.db
       .selectFrom('inspection.inspection_media as im')
       .innerJoin('media.media_objects as m', 'm.id', 'im.media_id')
-      .select(['m.bucket', 'm.object_key', 'im.shot_code', 'im.item_code'])
+      .select(['im.media_id', 'm.bucket', 'm.object_key', 'm.mime', 'im.shot_code', 'im.item_code'])
       .where('im.inspection_id', '=', inspectionId)
       .where('m.status', 'in', ['uploaded', 'processed'])
       .where('m.mime', 'like', 'image/%')
       .orderBy('im.captured_at')
       .limit(Math.max(limit, 1) * 3)
       .execute();
-    const visible = rows.filter((r) => !r.shot_code || !NON_PUBLIC_SHOTS.includes(r.shot_code));
-    return Promise.all(visible.slice(0, limit).map(async (r) => ({ url: await this.storage.presignDownload(r.bucket, r.object_key, 15 * 60), label: (r.shot_code ?? r.item_code ?? 'photo').replace(/_/g, ' ') })));
+    const approved = await approvedMasks(this.db, rows.filter((r) => needsPlateMask(r.shot_code)).map((r) => r.media_id));
+    const visible = rows.flatMap((r) => {
+      const f = outsiderFile(r, r.shot_code, approved);
+      return f ? [{ ...f, label: (r.shot_code ?? r.item_code ?? 'photo').replace(/_/g, ' ') }] : [];
+    });
+    return Promise.all(visible.slice(0, limit).map(async (r) => ({ url: await this.storage.presignDownload(r.bucket, r.object_key, 15 * 60), label: r.label })));
   }
 
   async placeBid(actor: Actor, id: string, amountPaise: number, idempotencyKey: string | undefined, meta: RequestMeta): Promise<DealerAuctionView> {

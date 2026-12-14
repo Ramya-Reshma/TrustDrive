@@ -149,3 +149,20 @@ export function listingSlug(parts: { year: number | null; make: string | null; m
 
 /** Shots never published (identity documents and plates). Other angles still need plates checked. */
 export const NON_PUBLIC_SHOTS: readonly string[] = ['vin_plate', 'reg_plate', 'keys'];
+
+/**
+ * Exterior views that show a number plate: front, rear and the four 45° corners. Buyers and dealers only ever see an
+ * approved masked copy of these (plate masking, docs/plate-masking/); without one the photo is not shown to them.
+ * Sellers (their own photos) and staff always see the original.
+ */
+export const PLATE_VISIBLE_SHOTS: readonly string[] = ['front', 'front_left', 'front_right', 'rear', 'rear_left', 'rear_right'];
+
+/** True when the ORIGINAL of a photo of this shot (inspector shot code or seller slot) may be shown to buyers or dealers. */
+export function isOutsiderVisibleShot(code: string | null | undefined): boolean {
+  return !code || (!NON_PUBLIC_SHOTS.includes(code) && !PLATE_VISIBLE_SHOTS.includes(code));
+}
+
+/** True for a shot buyers and dealers may see only as an approved masked copy. */
+export function needsPlateMask(code: string | null | undefined): boolean {
+  return !!code && PLATE_VISIBLE_SHOTS.includes(code);
+}

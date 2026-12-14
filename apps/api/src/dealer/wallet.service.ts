@@ -59,7 +59,7 @@ export class WalletService implements OnModuleInit {
     const [[f], exposure] = await Promise.all([dealerFacts(this.db, [orgId]), dealerExposures(this.db, [orgId], null)]);
     if (!f) throw Errors.notFound('Dealer');
     const multiplier = f.multiplier ?? AUCTION_POLICY.buyingLimitMultiplier;
-    const limit = buyingLimit(f.facts.depositHeldPaise, f.multiplier);
+    const limit = buyingLimit(f.facts.depositHeldPaise, f.multiplier, f.trialLimitPaise);
     const used = exposure.get(orgId) ?? 0;
     const [blockers, refund, topups, kam, profile] = await Promise.all([
       this.refundBlockers(this.db, orgId, f.partyId),

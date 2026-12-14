@@ -33,6 +33,13 @@ const schema = z.object({
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  /** Security deposit a new dealer pays to bid (paise). ₹10,000 by default. */
+  DEALER_DEPOSIT_PAISE: z.coerce.number().int().min(0).max(10_00_000_00).default(10_000_00),
+  /** Aadhaar eSign of the dealer agreement. simulated: local test signing, OTP 123456 (refused in production). */
+  /** 'none': no eSign provider yet (production until one is contracted); dealers cannot sign. */
+  ESIGN_PROVIDER: z.enum(['simulated', 'none']).default('simulated'),
+  /** Where the web sign-up page points dealers to get the Trust Drive Partners app (QR code). */
+  DEALER_APP_URL: z.string().url().default('https://expo.dev/@trustdrive/partners'),
   /** simulated: a fake register for development; none: lookups off until a licensed provider is chosen (decision D8). */
   REGISTRATION_LOOKUP_PROVIDER: z.enum(['simulated', 'none']).default('simulated'),
   /** simulated: local test payouts (refused in production). razorpayx: RazorpayX Payouts API (test or live keys). */
@@ -98,6 +105,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (isProduction && cfg.SMS_DRIVER === 'console') throw new Error('SMS_DRIVER=console is not allowed in production');
   if (isProduction && cfg.PAYMENT_PROVIDER === 'simulated') throw new Error('PAYMENT_PROVIDER=simulated is not allowed in production');
   if (isProduction && cfg.REGISTRATION_LOOKUP_PROVIDER === 'simulated') throw new Error('REGISTRATION_LOOKUP_PROVIDER=simulated is not allowed in production');
+  if (isProduction && cfg.ESIGN_PROVIDER === 'simulated') throw new Error('ESIGN_PROVIDER=simulated is not allowed in production');
   if (isProduction && cfg.PAYOUT_PROVIDER === 'simulated') throw new Error('PAYOUT_PROVIDER=simulated is not allowed in production');
   if (isProduction) {
     const problems: string[] = [];

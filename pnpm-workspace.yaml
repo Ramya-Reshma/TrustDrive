@@ -2,7 +2,7 @@ packages:
   - "packages/*"
   - "apps/api"
   - "apps/web"
-# apps/inspector (Expo) is installed separately: React Native's Metro bundler and
+# apps/inspector and apps/dealer (Expo) are installed separately: React Native's Metro bundler and
 # the Next.js app pin different React versions, so it is kept out of the shared install.
 
 # Only these dependencies may run install scripts (native binaries / compilers).
@@ -16,6 +16,8 @@ allowBuilds:
   unrs-resolver: true
   # Install-time telemetry pulled in by swagger-ui-dist (@nestjs/swagger): not needed, never run.
   '@scarf/scarf': false
+  # CPU binaries ship inside the package; its install script only fetches optional CUDA files (plate masking, ADR 0018).
+  onnxruntime-node: false
 
 # Security overrides for transitive dependencies (docs/adr/0008-launch-readiness.md).
 overrides:

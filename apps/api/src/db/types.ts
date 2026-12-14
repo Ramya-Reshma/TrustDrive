@@ -467,6 +467,30 @@ export interface ObdCodesTable {
   description: string | null;
   status: Generated<'stored' | 'pending' | 'permanent'>;
 }
+/** media.photo_masks (migration 0035): one row per original photo and masking version. */
+export interface PhotoMasksTable {
+  id: Generated<string>;
+  original_media_id: string;
+  version: number;
+  status: Generated<'pending' | 'processing' | 'processed' | 'manual_review' | 'failed' | 'public_approved' | 'superseded'>;
+  source: 'model' | 'manual';
+  masked_media_id: string | null;
+  model_version: string | null;
+  outcome: 'masked' | 'masked_review' | 'review' | 'failed' | null;
+  review_reasons: Generated<string[]>;
+  detection: unknown | null;
+  regions: unknown | null;
+  attempts: Generated<number>;
+  last_error_code: string | null;
+  next_attempt_at: Date | null;
+  decided_by: string | null;
+  decided_at: Date | null;
+  decision_note: string | null;
+  created_by: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+  row_version: Generated<number>;
+}
 export interface InspectionMediaTable {
   id: Generated<string>;
   inspection_id: string;
@@ -953,6 +977,8 @@ export interface ListingMediaTable {
   public_key: string;
   label: string | null;
   position: number;
+  /** Set when the published file is an approved masked copy (plate masking); plate-showing shots need it. */
+  mask_id: Generated<string | null>;
 }
 export interface WishlistsTable {
   user_id: string;
@@ -1092,6 +1118,42 @@ export interface DealerProfilesTable {
   version: Generated<number>;
   kam_user_id: string | null;
   buying_limit_multiplier: number | null;
+  trial_ends_at: TimestampNullable;
+}
+export interface DealerOnboardingTable {
+  organisation_id: string;
+  first_name: string;
+  last_name: string;
+  business_done_at: TimestampNullable;
+  shop_lat: number | null;
+  shop_lng: number | null;
+  shop_accuracy_m: number | null;
+  photos_done_at: TimestampNullable;
+  kyc_done_at: TimestampNullable;
+  deposit_deferred_at: TimestampNullable;
+  documents_done_at: TimestampNullable;
+  agreement_version: string | null;
+  esign_provider: string | null;
+  esign_txn_id: string | null;
+  esign_aadhaar_last4: string | null;
+  agreement_signed_at: TimestampNullable;
+  submitted_at: TimestampNullable;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+export interface DealerEsignRequestsTable {
+  id: Generated<string>;
+  organisation_id: string;
+  provider: string;
+  provider_txn_id: string;
+  agreement_version: string;
+  aadhaar_last4: string;
+  status: Generated<'otp_sent' | 'signed' | 'failed' | 'expired'>;
+  attempts: Generated<number>;
+  expires_at: Date;
+  created_by: string;
+  created_at: Generated<Date>;
+  completed_at: TimestampNullable;
 }
 export interface DealerDocumentsTable {
   organisation_id: string;
@@ -1567,6 +1629,8 @@ export interface Database {
   'identity.organisation_members': OrganisationMembersTable;
   'identity.dealer_profiles': DealerProfilesTable;
   'identity.dealer_documents': DealerDocumentsTable;
+  'identity.dealer_onboarding': DealerOnboardingTable;
+  'identity.dealer_esign_requests': DealerEsignRequestsTable;
   'finance.commission_rules': CommissionRulesTable;
   'finance.commission_postings': CommissionPostingsTable;
   'finance.dealer_receipts': DealerReceiptsTable;
@@ -1629,6 +1693,7 @@ export interface Database {
   'inspection.tyre_readings': TyreReadingsTable;
   'inspection.obd_codes': ObdCodesTable;
   'inspection.inspection_media': InspectionMediaTable;
+  'media.photo_masks': PhotoMasksTable;
   'inspection.qc_reviews': QcReviewsTable;
   'inspection.qc_findings': QcFindingsTable;
   'inspection.inspection_reports': InspectionReportsTable;

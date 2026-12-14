@@ -304,3 +304,9 @@ export async function verifiedReadyForDecision(
     .expect(200);
   return s;
 }
+
+/** Photos an admin may publish today: front, rear and corner views need an approved masked copy first. */
+export function publishable<T extends { slot?: string | null; shot_code?: string | null; media_id: string }>(photos: T[]): string[] {
+  const held = ['front', 'front_left', 'front_right', 'rear', 'rear_left', 'rear_right', 'vin_plate', 'reg_plate', 'keys'];
+  return photos.filter((p) => !held.includes((p.slot ?? p.shot_code ?? '') as string)).map((p) => p.media_id);
+}

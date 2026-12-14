@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "Trust Drive Partners",
+    "slug": "trust-drive-partners",
+    "scheme": "trustdrivepartners",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.trustdrive.partners",
+      "permissions": ["CAMERA", "ACCESS_FINE_LOCATION"]
+    },
+    "ios": {
+      "bundleIdentifier": "com.trustdrive.partners",
+      "supportsTablet": false
+    },
+    "plugins": [
+      "expo-secure-store",
+      ["expo-camera", { "cameraPermission": "Trust Drive Partners uses the camera for your selfie, your shop photo and your KYC documents." }],
+      ["expo-image-picker", { "photosPermission": "Trust Drive Partners lets you choose photos of your KYC and business documents." }],
+      ["expo-location", { "locationWhenInUsePermission": "Trust Drive Partners records where your place-of-business photo is taken to verify your shop." }]
+    ]
+  }
+}
