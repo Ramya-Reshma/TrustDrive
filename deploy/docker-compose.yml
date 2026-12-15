@@ -1,6 +1,8 @@
-# Staging-like stack: PostgreSQL, one-shot migration, API, worker, web.
+# Staging-like stack: PostgreSQL, one-shot migration, API, worker, Partners site (3001) and Admin site (3002).
 #   cp deploy/.env.staging.example deploy/.env.staging   # fill in secrets
 #   docker compose -f deploy/docker-compose.yml --env-file deploy/.env.staging up --build
+# The customer site (3000) launches later; add `--profile customer` to run it too.
+# Put a load balancer or proxy with https in front: the browsers and the phone app need https addresses.
 # Production uses a managed PostgreSQL with point-in-time recovery instead of the db service (docs/runbook.md).
 
 name: trust-drive
@@ -45,12 +47,40 @@ services:
       migrate: { condition: service_completed_successfully }
     restart: unless-stopped
 
-  web:
+  partners:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+      args: &site-args
+        APP: partners-web
+        API_INTERNAL_URL: http://api:4000
+        TRUSTDRIVE_URL: ${TRUSTDRIVE_URL:?set TRUSTDRIVE_URL}
+        PARTNERS_URL: ${PARTNERS_URL:?set PARTNERS_URL}
+        ADMIN_URL: ${ADMIN_URL:?set ADMIN_URL}
+        NEXT_PUBLIC_MEDIA_ORIGIN: ${NEXT_PUBLIC_MEDIA_ORIGIN:?set NEXT_PUBLIC_MEDIA_ORIGIN}
+    depends_on: [api]
+    ports: ["3001:3000"]
+    restart: unless-stopped
+
+  admin:
     build:
       context: ..
       dockerfile: deploy/web.Dockerfile
       args:
-        API_INTERNAL_URL: http://api:4000
+        <<: *site-args
+        APP: admin-web
+    depends_on: [api]
+    ports: ["3002:3000"]
+    restart: unless-stopped
+
+  web:
+    profiles: [customer]
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+      args:
+        <<: *site-args
+        APP: web
     depends_on: [api]
     ports: ["3000:3000"]
     restart: unless-stopped

@@ -187,7 +187,7 @@ function FilterSheet({ open, onClose, filters, setFilters, sort, setSort }: { op
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.canvas, paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={[styles.row, { justifyContent: 'space-between' }]}>
-            <Text style={styles.title}>{a.filterTitle}</Text>
+            <Text style={[styles.title, { flex: 1 }]}>{a.filterTitle}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={a.close} onPress={onClose} style={{ minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ fontSize: 24 }}>✕</Text>
             </Pressable>

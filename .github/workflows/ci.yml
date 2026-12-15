@@ -44,15 +44,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build:packages
       - name: Typecheck
-        run: pnpm --filter @trust-drive/api --filter @trust-drive/web --filter @trust-drive/domain --filter @trust-drive/contracts run typecheck
+        run: pnpm run typecheck
       - name: Unit and integration tests
         run: |
-          pnpm --filter @trust-drive/domain run test
+          pnpm --filter @trust-drive/domain --filter @trust-drive/partners-kit --filter @trust-drive/partners-web run test
           pnpm --filter @trust-drive/api run test
       - name: Build
         run: |
           pnpm --filter @trust-drive/api run build
-          pnpm --filter @trust-drive/web run build
+          pnpm --filter @trust-drive/partners-web --filter @trust-drive/admin-web --filter @trust-drive/web run build
       # Backup → restore into a scratch database → integrity checks and row counts (docs/runbook.md).
       - name: Install PostgreSQL 16 client tools
         # From the PostgreSQL project's apt repository: the runner image's own sources may not carry version 16.
@@ -86,6 +86,27 @@ jobs:
       - name: Bundle for Android (catches Metro / import errors)
         run: npx expo export --platform android --output-dir /tmp/expo-export
 
+  # The dealer app bundles the domain rules and the Partners words from the workspace, and its types need the contracts.
+  dealer-app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/dealer/package-lock.json
+      - run: pnpm install --frozen-lockfile
+      - run: npm ci
+        working-directory: apps/dealer
+      - name: Typecheck
+        run: npx tsc --noEmit
+        working-directory: apps/dealer
+      - name: Bundle for Android (catches Metro / import errors)
+        run: npx expo export --platform android --output-dir /tmp/expo-export
+        working-directory: apps/dealer
+
   # Production images build from a clean checkout (catches missing files, workspace and standalone issues).
   docker-images:
     runs-on: ubuntu-latest
@@ -93,11 +114,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build API / worker image
         run: docker build -f deploy/api.Dockerfile -t trust-drive-api:ci .
-      - name: Build web image
-        run: docker build -f deploy/web.Dockerfile --build-arg API_INTERNAL_URL=http://api:4000 -t trust-drive-web:ci .
-      - name: Smoke test the API image (migrations present, runs as non-root)
+      - name: Smoke test the API image (migrations present, runs as non-root, every package and the plate model load)
         run: |
-          docker run --rm trust-drive-api:ci sh -c 'ls apps/api/dist/db/migrations/*.sql | wc -l && id -un'
+          docker run --rm trust-drive-api:ci sh -c 'ls apps/api/dist/db/migrations/*.sql | wc -l && id -un && ls -l models/plate'
+          docker run --rm trust-drive-api:ci node -e "require('/app/apps/api/dist/app.module.js'); require('/app/apps/api/node_modules/onnxruntime-node')"
+      - name: Build and start each website
+        run: |
+          for app in partners-web admin-web web; do
+            docker build -f deploy/web.Dockerfile --build-arg APP=$app -t trust-drive-$app:ci .
+            docker run -d --name $app -p 3000:3000 trust-drive-$app:ci
+            curl -fsS --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:3000/
+            docker rm -f $app
+          done
 
   # Known vulnerabilities in production dependencies; fails only on critical advisories.
   dependency-audit:

@@ -134,7 +134,7 @@ export default function AlertsPage() {
             <Input inputMode="numeric" value={form.budget} onChange={digits('budget')} />
           </Field>
         </div>
-        <Button className="min-h-12 w-full" disabled={busy} onClick={add}>
+        <Button className="min-h-12 w-full" disabled={busy || !Object.values(form).some(Boolean)} onClick={add}>
           {a.save}
         </Button>
         {failed !== null && <Alert>{error(failed)}</Alert>}

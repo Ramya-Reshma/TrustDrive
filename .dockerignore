@@ -9,5 +9,8 @@
 deploy/.env.staging
 .storage
 apps/inspector
+apps/dealer
+e2e
+models
 **/*.log
 coverage

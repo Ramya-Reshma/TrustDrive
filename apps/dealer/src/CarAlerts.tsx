@@ -105,7 +105,7 @@ export function CarAlerts() {
         {number('year_to', a.yearTo)}
         {number('max_km', a.maxKm)}
         {number('budget', a.budget)}
-        <Button label={a.save} disabled={busy} onPress={() => void add()} />
+        <Button label={a.save} disabled={busy || !Object.values(form).some(Boolean)} onPress={() => void add()} />
         {failed !== null && <Banner tone="error">{error(failed)}</Banner>}
       </Card>
       <Text style={styles.h2}>{a.mine}</Text>

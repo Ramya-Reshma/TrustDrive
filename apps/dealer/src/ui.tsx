@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLang } from './i18n';
@@ -94,18 +94,21 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
   );
 }
 
+/** The label of the field around an input, so a screen reader says it on the input itself. */
+const FieldLabel = createContext<string | undefined>(undefined);
+
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string | null; children: ReactNode }) {
   return (
     <View style={{ gap: 6 }}>
       <Text style={{ fontSize: 15, fontWeight: '600', color: colors.ink }}>{label}</Text>
-      {children}
+      <FieldLabel.Provider value={label}>{children}</FieldLabel.Provider>
       {error ? <Text style={{ color: colors.red, fontSize: 14 }}>{error}</Text> : hint ? <Text style={styles.muted}>{hint}</Text> : null}
     </View>
   );
 }
 
 export function Input({ style, ...props }: TextInputProps) {
-  return <TextInput placeholderTextColor="#8a929c" {...props} style={[styles.input, props.multiline ? { minHeight: 90, textAlignVertical: 'top' } : null, style]} />;
+  return <TextInput accessibilityLabel={useContext(FieldLabel)} placeholderTextColor="#6b7480" {...props} style={[styles.input, props.multiline ? { minHeight: 90, textAlignVertical: 'top' } : null, style]} />;
 }
 
 export interface Option {
@@ -118,13 +121,14 @@ export function Select({ value, options, onChange, placeholder, disabled }: { va
   const insets = useSafeAreaInsets();
   const { t } = useLang();
   const chosen = options.find((o) => o.value === value);
+  const label = useContext(FieldLabel);
   const pick = (v: string) => {
     onChange(v);
     setOpen(false);
   };
   return (
     <>
-      <Pressable accessibilityRole="button" disabled={disabled} onPress={() => setOpen(true)} style={[styles.input, { flexDirection: 'row', alignItems: 'center', opacity: disabled ? 0.5 : 1 }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={[label, chosen?.text ?? placeholder].filter(Boolean).join(': ')} accessibilityState={{ disabled: !!disabled, expanded: open }} disabled={disabled} onPress={() => setOpen(true)} style={[styles.input, { flexDirection: 'row', alignItems: 'center', opacity: disabled ? 0.5 : 1 }]}>
         <Text style={{ flex: 1, fontSize: 17, color: chosen ? colors.ink : colors.muted }}>{chosen?.text ?? placeholder}</Text>
         <Text style={{ color: colors.muted }}>▾</Text>
       </Pressable>
