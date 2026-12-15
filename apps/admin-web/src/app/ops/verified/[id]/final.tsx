@@ -5,7 +5,7 @@
  * seller's photos beside the inspector's, the approve-and-publish form and the live listing.
  */
 import type { AdminSubmissionView, SubmissionReportView } from '@trust-drive/contracts';
-import { formatINR } from '@trust-drive/domain';
+import { formatINR, isOutsiderVisibleShot, needsPlateMask } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { Alert, Button, Card, Field, Input } from '@trust-drive/web-kit/ui';
@@ -175,15 +175,20 @@ export function PhotoCompare({ s, r }: { s: AdminSubmissionView; r: SubmissionRe
 /** Approve and publish: the photos buyers see, the remarks, highlights and the plate check. */
 export function FinalDecision({ s, onApprove }: { s: AdminSubmissionView; onApprove: (b: Record<string, unknown>) => Promise<boolean> }) {
   const r = s.report;
+  // Front, rear and corner views show the plate: buyers get their masked copy once it is approved under Plate masking
+  // (the API refuses them before that, and never publishes the original). Documents, plates and keys are never offered.
+  const offered = (shot: string | null | undefined) => isOutsiderVisibleShot(shot) || needsPlateMask(shot);
+  const sellerAllowed = useMemo(() => s.photos.filter((p) => isOutsiderVisibleShot(p.slot)), [s.photos]);
   const pool = useMemo(
     () => [
-      ...s.photos.map((p) => ({ media_id: p.media_id, label: p.label, who: 'Seller' })),
-      ...(r?.photos ?? []).map((p) => ({ media_id: p.media_id, label: p.label, who: 'Inspector' })),
+      ...s.photos.filter((p) => offered(p.slot)).map((p) => ({ media_id: p.media_id, label: p.label, who: 'Seller', masked: needsPlateMask(p.slot) })),
+      ...(r?.photos ?? []).filter((p) => offered(p.shot_code)).map((p) => ({ media_id: p.media_id, label: p.label, who: 'Inspector', masked: needsPlateMask(p.shot_code) })),
     ],
     [s.photos, r?.photos],
   );
+  const heldBack = pool.filter((p) => p.masked).length;
   const urls = useSignedUrls(pool.map((p) => p.media_id));
-  const [chosen, setChosen] = useState<string[]>(() => s.photos.map((p) => p.media_id));
+  const [chosen, setChosen] = useState<string[]>(() => sellerAllowed.map((p) => p.media_id));
   const [remarks, setRemarks] = useState(r?.public_remarks ?? '');
   const [highlights, setHighlights] = useState('');
   const [plates, setPlates] = useState(false);
@@ -224,6 +229,11 @@ export function FinalDecision({ s, onApprove }: { s: AdminSubmissionView; onAppr
           Photos for buyers ({chosen.length} chosen)
         </p>
         <p className="text-xs text-muted">The order you tap is the order buyers see; the first is the cover. Leave out any photo where the number plate is readable.</p>
+        {heldBack > 0 && (
+          <p className="text-xs text-muted">
+            Photos marked “masked” show the plate: buyers get the masked copy, and only after it is approved under <a href="/ops/plate-masks" className="underline">Plate masking</a>.
+          </p>
+        )}
         <ul className="grid grid-cols-3 gap-2">
           {pool.map((p) => {
             const idx = chosen.indexOf(p.media_id);
@@ -243,14 +253,15 @@ export function FinalDecision({ s, onApprove }: { s: AdminSubmissionView; onAppr
                 <p className="truncate text-[11px]">
                   <span className="text-muted">{p.who === 'Inspector' ? 'Insp. · ' : ''}</span>
                   {p.label}
+                  {p.masked && <span className="text-muted"> · masked</span>}
                 </p>
               </li>
             );
           })}
         </ul>
         <div className="flex gap-3 text-xs font-semibold text-brand-600">
-          <button type="button" onClick={() => setChosen(s.photos.map((p) => p.media_id))}>
-            Seller’s 20
+          <button type="button" onClick={() => setChosen(sellerAllowed.map((p) => p.media_id))}>
+            All seller photos
           </button>
           <button type="button" onClick={() => setChosen([])}>
             Clear

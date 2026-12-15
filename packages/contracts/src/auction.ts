@@ -8,6 +8,8 @@ const isoTime = z.string().datetime({ offset: true });
 
 export const DEALER_DOC_TYPES = ['gstin_certificate', 'pan_card', 'trade_licence', 'cancelled_cheque'] as const;
 export type DealerDocType = (typeof DEALER_DOC_TYPES)[number];
+/** Every document ops can verify: the web application's four, plus the app onboarding's KYC photos. */
+export const DEALER_VERIFIABLE_DOC_TYPES = [...DEALER_DOC_TYPES, 'aadhaar_front', 'aadhaar_back', 'owner_selfie', 'shop_photo'] as const;
 
 // ---------------------------------------------------------------- dealer application (self-service)
 export const dealerApplicationBody = z
@@ -46,6 +48,15 @@ export interface DealerView {
   eligible_reasons: string[];
   documents: { doc_type: string; media_id: string; status: string }[];
   members: { user_id: string; phone_masked: string; name: string | null; member_role: string }[];
+  /** Dealers who joined through the Trust Drive Partners app: where the shop photo was taken, eSign and trial. */
+  onboarding: {
+    shop_location: { lat: number; lng: number; accuracy_m: number | null } | null;
+    agreement_signed_at: string | null;
+    agreement_version: string | null;
+    esign_aadhaar_last4: string | null;
+    submitted_at: string | null;
+    trial_ends_at: string | null;
+  } | null;
   created_at: string;
   version: number;
 }

@@ -13,6 +13,7 @@ import { OpsTaskService } from '../ops/ops.module';
 import { AuditService } from '../platform/audit.service';
 import { TransitionService } from '../platform/transition.service';
 import { dealerFacts } from './eligibility';
+import { grantDealerRole as grantRole, ONBOARDING_KYC_DOCS } from './onboarding/onboarding.service';
 
 /** KYC documents that must be verified before a dealer is activated (trade licence is optional). */
 const REQUIRED_DOCS: DealerDocType[] = ['gstin_certificate', 'pan_card', 'cancelled_cheque'];
@@ -121,7 +122,7 @@ export class DealersService {
       .where('o.id', '=', orgId)
       .executeTakeFirst();
     if (!o) throw Errors.notFound('Dealer');
-    const [facts, docs, members, cities] = await Promise.all([
+    const [facts, docs, members, cities, ob, trial] = await Promise.all([
       dealerFacts(this.db, [orgId]),
       this.db.selectFrom('identity.dealer_documents').select(['doc_type', 'media_id', 'status']).where('organisation_id', '=', orgId).execute(),
       this.db
@@ -132,6 +133,8 @@ export class DealersService {
         .orderBy('m.added_at')
         .execute(),
       this.db.selectFrom('vehicle.cities').select(['id', 'name']).where('id', 'in', o.operating_city_ids).execute(),
+      this.db.selectFrom('identity.dealer_onboarding').selectAll().where('organisation_id', '=', orgId).executeTakeFirst(),
+      this.db.selectFrom('identity.dealer_profiles').select('trial_ends_at').where('organisation_id', '=', orgId).executeTakeFirstOrThrow(),
     ]);
     const f = facts[0]!;
     return {
@@ -150,6 +153,16 @@ export class DealersService {
       eligible_reasons: dealerIneligibility(f.facts, f.facts.operatingCityIds[0] ?? o.city_id),
       documents: docs.map((d) => ({ doc_type: d.doc_type, media_id: d.media_id, status: d.status })),
       members: members.map((m) => ({ user_id: m.user_id, phone_masked: maskPhone(m.phone_e164), name: m.name, member_role: m.member_role })),
+      onboarding: ob
+        ? {
+            shop_location: ob.shop_lat != null && ob.shop_lng != null ? { lat: ob.shop_lat, lng: ob.shop_lng, accuracy_m: ob.shop_accuracy_m } : null,
+            agreement_signed_at: ob.agreement_signed_at?.toISOString() ?? null,
+            agreement_version: ob.agreement_version,
+            esign_aadhaar_last4: ob.esign_aadhaar_last4,
+            submitted_at: ob.submitted_at?.toISOString() ?? null,
+            trial_ends_at: trial.trial_ends_at?.toISOString() ?? null,
+          }
+        : null,
       created_at: o.created_at.toISOString(),
       version: o.version,
     };
@@ -179,7 +192,11 @@ export class DealersService {
     await this.db.transaction().execute(async (trx) => {
       if (event === 'activate') {
         const docs = await trx.selectFrom('identity.dealer_documents').select(['doc_type', 'status']).where('organisation_id', '=', orgId).execute();
-        const missing = REQUIRED_DOCS.filter((t) => docs.find((d) => d.doc_type === t)?.status !== 'verified');
+        // Dealers who joined through the app also need their selfie, shop photo and Aadhaar checked, and the signed agreement.
+        const viaApp = await trx.selectFrom('identity.dealer_onboarding').select('agreement_signed_at').where('organisation_id', '=', orgId).executeTakeFirst();
+        if (viaApp && !viaApp.agreement_signed_at) throw Errors.validation('The dealer has not signed the agreement yet');
+        const required: string[] = viaApp ? [...REQUIRED_DOCS, ...ONBOARDING_KYC_DOCS] : REQUIRED_DOCS;
+        const missing = required.filter((t) => docs.find((d) => d.doc_type === t)?.status !== 'verified');
         if (missing.length) throw Errors.validation(`Verify these documents first: ${missing.map((m) => m.replace(/_/g, ' ')).join(', ')}`);
       }
       await this.transitions.apply(trx, {
@@ -218,12 +235,7 @@ export class DealersService {
   }
 
   private async grantDealerRole(trx: Trx, userId: string, orgId: string, grantedBy: string) {
-    await sql`
-      insert into identity.role_assignments (user_id, role_id, scope_type, scope_id, granted_by)
-      select ${userId}, r.id, 'organisation', ${orgId}, ${grantedBy} from identity.roles r
-      where r.code = 'dealer_member'
-        and not exists (select 1 from identity.role_assignments ra
-                        where ra.user_id = ${userId} and ra.role_id = r.id and ra.scope_id = ${orgId} and ra.revoked_at is null)`.execute(trx);
+    await grantRole(trx, userId, orgId, grantedBy);
   }
 
   /** The organisation's owner (or staff) adds a buyer/owner who can bid for the organisation. */
@@ -249,7 +261,7 @@ export class DealersService {
         throw err;
       }
       const d = await trx.selectFrom('identity.dealer_profiles').select('status').where('organisation_id', '=', orgId).executeTakeFirstOrThrow();
-      if (d.status === 'active') await this.grantDealerRole(trx, u.id, orgId, actor.userId);
+      if (d.status === 'active' || d.status === 'onboarding') await this.grantDealerRole(trx, u.id, orgId, actor.userId);
       await this.audit.record(trx, { actorUserId: actor.userId, action: 'dealer.member_added', entityType: 'dealer', entityId: orgId, after: { user_id: u.id, member_role: input.member_role }, meta });
     });
     return this.view(orgId);

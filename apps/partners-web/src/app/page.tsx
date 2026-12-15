@@ -1,334 +1,383 @@
 'use client';
 
-import type { DealerView } from '@trust-drive/contracts';
-import { AUCTION_POLICY } from '@trust-drive/domain';
-import { api } from '@trust-drive/web-kit/api';
-import { useSession } from '@trust-drive/web-kit/session';
+import type { DealerOnboardingView, OtpRequestResult } from '@trust-drive/contracts';
+import { formatINR } from '@trust-drive/domain';
+import QRCode from 'qrcode';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
-import { CallLink } from '@/components/call-link';
-import { ClockIcon, TickIcon } from '@/components/icons';
-import { Milestone } from '@/components/milestone';
-import { useLang } from '@/i18n';
-import { placeName } from '@/i18n/format';
-import { HELP_PHONE } from '@/lib/help';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Alert, Button, Field, Input, Select } from '@trust-drive/web-kit/ui';
+import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { useSession } from '@trust-drive/web-kit/session';
 
-const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600';
-// brand-600, not 500: white text on it passes WCAG AA contrast.
-const joinClass = `inline-flex min-h-12 items-center justify-center rounded-xl bg-brand-600 px-5 py-2 text-center text-[1.0625rem] font-semibold text-white hover:bg-brand-700 ${focusRing}`;
+interface City {
+  slug: string;
+  name: string;
+  state: string;
+}
 
-/** The public page that explains to a dealer what joining means, before any sign-in. */
-export default function Landing() {
+const REMEMBER_KEY = 'td_partner_phone';
+
+function rememberedPhone(): string {
+  try {
+    return localStorage.getItem(REMEMBER_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function remember(phone: string, on: boolean) {
+  try {
+    if (on) localStorage.setItem(REMEMBER_KEY, phone);
+    else localStorage.removeItem(REMEMBER_KEY);
+  } catch {
+    // Private browsing: nothing is remembered.
+  }
+}
+
+/** Where a signed-in partner goes: active dealers to the portal, everyone else to onboarding. */
+function partnerHome(view: DealerOnboardingView): string {
+  return view.status === 'active' ? '/home' : '/partners/onboarding';
+}
+
+/**
+ * Trust Drive Partners on the web. Every visit starts with a choice: sign in (existing partner) or sign up
+ * (mobile, name, state and city, phone OTP, then "Verification complete" with the app QR code and a
+ * button to continue onboarding on the web). The mobile number is remembered on this device, and a
+ * signed-in partner can continue without a new OTP.
+ */
+export default function PartnersPage() {
   const router = useRouter();
-  const { me } = useSession();
-  const { lang, t } = useLang();
-  const w = t.landing;
-  const tamil = lang === 'ta';
+  const { me, loading, refresh, logout } = useSession();
+  const [tab, setTab] = useState<'signin' | 'signup'>('signup');
+  const [cities, setCities] = useState<City[]>([]);
+  const [appUrl, setAppUrl] = useState<string | null>(null);
+  const [phone, setPhone] = useState('');
+  const [keep, setKeep] = useState(true);
+  const [first, setFirst] = useState('');
+  const [last, setLast] = useState('');
+  const [state, setState] = useState('');
+  const [city, setCity] = useState('');
+  const [challenge, setChallenge] = useState<OtpRequestResult | null>(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<DealerOnboardingView | null>(null);
 
-  // Signed-in people go to their own home; "How Trust Partners works" opens this page with ?about.
-  const [isDealer, setIsDealer] = useState(false);
   useEffect(() => {
-    if (!me) return;
-    if (!new URLSearchParams(window.location.search).has('about')) {
-      router.replace('/home');
-      return;
+    void api<{ data: City[] }>('/public/cities').then((r) => setCities(r.data)).catch(() => undefined);
+    void api<{ data: { url: string } }>('/public/dealer-app').then((r) => setAppUrl(r.data.url)).catch(() => undefined);
+    const saved = rememberedPhone();
+    if (saved) {
+      setPhone(saved);
+      setTab('signin');
     }
-    api<{ data: DealerView | null }>('/me/dealer')
-      .then((r) => setIsDealer(!!r.data))
-      .catch(() => undefined);
-  }, [me, router]);
-  const joinHref = !me ? '/login?next=/apply' : isDealer ? '/home' : '/apply';
-  const joinLabel = isDealer ? w.hero.open : w.hero.join;
-
-  const [cities, setCities] = useState<{ slug: string; name: string }[]>([]);
-  useEffect(() => {
-    api<{ data: { slug: string; name: string }[] }>('/public/cities')
-      .then((r) => setCities(r.data))
-      .catch(() => undefined);
   }, []);
-  const cityList = cities.map((c) => placeName(c.name, t)).join(', ');
+  useEffect(() => {
+    if (me && !me.is_staff) setTab('signin');
+  }, [me]);
 
-  const h2 = `font-bold text-ink ${tamil ? 'text-[1.375rem]' : 'text-[1.625rem] leading-tight'}`;
-  const why = [
-    { id: 'report', ...w.why.report },
-    { id: 'key', ...w.why.key },
-    { id: 'phone', ...w.why.phone },
-    { id: 'papers', ...w.why.papers },
-  ];
-  const steps = [w.steps.signIn, w.steps.form, w.steps.deposit, w.steps.bid];
-  const papers = [
-    { name: t.apply.docs.gstin_certificate, note: null, required: true },
-    { name: t.apply.docs.pan_card, note: null, required: true },
-    { name: t.apply.docs.cancelled_cheque, note: w.papers.chequeNote, required: true },
-    { name: t.apply.docs.trade_licence, note: w.papers.onlyIfYouHave, required: false },
-  ];
-  const money = [w.money.deposit, w.money.limit, w.money.fee];
-  const win = [
-    { ...w.win.confirm, hours: AUCTION_POLICY.confirmHours },
-    { ...w.win.check, hours: AUCTION_POLICY.pdiHours },
-    { ...w.win.pay, hours: AUCTION_POLICY.paymentHours },
-    { ...w.win.take, hours: null },
-  ];
-  const rules = [w.rules.finish, w.rules.strikes, w.rules.invoices];
-  const questions = [w.faq.deposit, w.faq.gst, w.faq.newCars, w.faq.seeFirst, w.faq.approval];
+  const states = useMemo(() => [...new Set(cities.map((c) => c.state))].sort(), [cities]);
+  const stateCities = cities.filter((c) => c.state === state);
+  const nameOk = /^[\p{L} .'-]{1,60}$/u;
+  const digits = phone.replace(/\D/g, '');
+  const phoneOk = digits.length >= 10;
+  const signupOk = phoneOk && nameOk.test(first.trim()) && nameOk.test(last.trim()) && !!city;
+
+  function switchTab(t: 'signin' | 'signup') {
+    setTab(t);
+    setChallenge(null);
+    setError(null);
+  }
+
+  /** Signed in already (cookie): open the partner's page without a new OTP. */
+  async function continueSignedIn() {
+    setBusy(true);
+    setError(null);
+    try {
+      const v = (await api<{ data: DealerOnboardingView | null }>('/dealer/onboarding')).data;
+      if (!v) {
+        setError('This number is not registered as a partner yet. Sign up below.');
+        setTab('signup');
+        return;
+      }
+      router.push(partnerHome(v));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function useAnotherNumber() {
+    await logout();
+    remember('', false);
+    setPhone('');
+    setChallenge(null);
+  }
+
+  async function requestOtp(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api<{ data: OtpRequestResult }>('/auth/otp/request', { method: 'POST', json: { phone } });
+      setChallenge(res.data);
+      setCode('');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verify(e: FormEvent) {
+    e.preventDefault();
+    if (!challenge) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/auth/otp/verify', { method: 'POST', json: { challenge_id: challenge.challenge_id, code, client: 'web', app: 'partners' } });
+      const who = await refresh();
+      if (who?.is_staff) throw new Error('This is a staff account. Staff sign in at the main Trust Drive sign-in page.');
+      remember(digits.slice(-10), keep);
+      if (tab === 'signup') {
+        const res = await api<{ data: { onboarding: DealerOnboardingView; app_url: string } }>('/dealers/signup', {
+          method: 'POST',
+          json: { first_name: first.trim(), last_name: last.trim(), city_slug: city },
+        });
+        setAppUrl(res.data.app_url);
+        setDone(res.data.onboarding);
+        return;
+      }
+      const v = (await api<{ data: DealerOnboardingView | null }>('/dealer/onboarding')).data;
+      if (!v) {
+        setChallenge(null);
+        setTab('signup');
+        setError('This number is not registered as a partner yet. Add your details to sign up.');
+        return;
+      }
+      router.push(partnerHome(v));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const phoneField = (
+    <>
+      <Field label="Mobile number">
+        <Input inputMode="tel" autoComplete="tel-national" placeholder="Enter your mobile number" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+      </Field>
+      <label className="flex items-center gap-2 text-sm text-muted">
+        <input type="checkbox" className="h-4 w-4" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+        Remember my number on this device
+      </label>
+    </>
+  );
 
   return (
-    <div className="text-[1.0625rem] leading-relaxed">
-      <p className="pb-3 font-semibold text-muted">{w.forDealers}</p>
+    <div className="min-h-dvh bg-brand-900 text-white">
+      <div className="relative overflow-hidden">
+        {/* Decorative shapes */}
+        <div aria-hidden className="pointer-events-none absolute -left-24 top-40 h-[420px] w-[420px] rotate-12 rounded-[64px] bg-brand-700/60" />
+        <div aria-hidden className="pointer-events-none absolute left-1/3 -top-24 h-[360px] w-[260px] -rotate-[24deg] rounded-[48px] bg-brand-600/40" />
 
-      {/* The inspected car comes first; on a phone the drawing sits above the words. */}
-      <section aria-labelledby="hero-title" className="overflow-hidden rounded-3xl bg-brand-50">
-        <div className="grid grid-cols-1 items-center gap-2 p-5 md:grid-cols-[1.1fr_1fr] md:gap-8 md:p-10">
-          <div className="min-w-0">
-            <h1 id="hero-title" className={`break-words font-extrabold text-ink ${tamil ? 'text-[length:clamp(1.125rem,calc((100vw-4.5rem)/12.5),1.625rem)] md:text-[2.125rem]' : 'text-[2rem] leading-[1.1] md:text-[2.75rem]'}`}>
-              {w.hero.title}
-            </h1>
-            <p className="mt-3 max-w-md text-[1.125rem] text-ink/80">{w.hero.lead}</p>
-            <div className="mt-6 flex flex-col items-start gap-3">
-              <Link href={joinHref} className={joinClass}>
-                {joinLabel}
-              </Link>
-              {!isDealer && <p className="text-[0.9375rem] text-muted">{w.hero.free}</p>}
-              <CallLink label={w.hero.call} />
-            </div>
-          </div>
-          <figure className="order-first md:order-last">
-            <CarDrawing label={w.hero.picture} />
-            <figcaption className="mt-1 flex justify-center">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-[0.9375rem] font-semibold text-brand-700">
-                <TickIcon />
-                {w.hero.checked}
-              </span>
-            </figcaption>
-          </figure>
-        </div>
-      </section>
-
-      <section aria-labelledby="why-title" className="mt-12 md:mt-16">
-        <h2 id="why-title" className={h2}>
-          {w.why.title}
-        </h2>
-        <ul className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-x-10 md:gap-y-8">
-          {why.map((item) => (
-            <li key={item.id} className="flex gap-4">
-              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700" aria-hidden>
-                {WHY_ICONS[item.id]}
-              </span>
-              <div className="min-w-0">
-                <h3 className="font-bold">{item.title}</h3>
-                <p className="mt-0.5 text-ink/80">{item.body}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {/* Starting is a real sequence, so the steps stand along a road like milestones. Papers sit beside them. */}
-      <div className="mt-12 grid grid-cols-1 gap-12 md:mt-16 md:grid-cols-[1.2fr_1fr] md:gap-10">
-        <section aria-labelledby="steps-title">
-          <h2 id="steps-title" className={h2}>
-            {w.steps.title}
-          </h2>
-          <p className="mt-1 text-muted">{w.steps.lead}</p>
-          <ol className="mt-6">
-            {steps.map((s, i) => (
-              <li key={s.title} className="relative flex gap-4 pb-8 last:pb-0">
-                {i < steps.length - 1 && <span aria-hidden className="absolute bottom-1 left-[1.375rem] top-[4.125rem] border-l-[3px] border-dashed border-brand-200" />}
-                <Milestone n={i + 1} />
-                <div className="min-w-0 pt-2.5">
-                  <h3 className="font-bold">{s.title}</h3>
-                  <p className="mt-0.5 text-ink/80">{s.body}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section aria-labelledby="papers-title" className="self-start rounded-3xl border border-line bg-surface p-5 md:p-6">
-          <h2 id="papers-title" className={h2}>
-            {w.papers.title}
-          </h2>
-          <p className="mt-1 text-muted">{w.papers.lead}</p>
-          <ul className="mt-4 divide-y divide-line">
-            {papers.map((p) => (
-              <li key={p.name} className="flex items-start gap-3 py-3">
-                <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full ${p.required ? 'bg-brand-500 text-white' : 'border-2 border-line'}`} aria-hidden>
-                  {p.required ? <TickIcon /> : null}
-                </span>
-                <div className="min-w-0">
-                  <p className="font-semibold">{p.name}</p>
-                  {p.note && <p className="text-[0.9375rem] text-muted">{p.note}</p>}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-
-      <section aria-labelledby="money-title" className="mt-12 md:mt-16">
-        <h2 id="money-title" className={h2}>
-          {w.money.title}
-        </h2>
-        <dl className="mt-5 divide-y divide-line rounded-3xl border border-line bg-surface">
-          {money.map((r, i) => (
-            <div key={r.label} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 p-5 md:px-6">
-              <dt className="font-bold">{r.label}</dt>
-              {/* Rupee amounts stand out; words ("per car") stay at reading size so the label keeps its room. */}
-              <dd className={`ml-auto text-right leading-tight ${r.amount.startsWith('₹') ? 'whitespace-nowrap text-[1.375rem] font-extrabold tabular-nums text-ink' : 'font-semibold text-muted'}`}>{r.amount}</dd>
-              <dd className="max-w-xl basis-full text-ink/80">
-                {r.body}
-                {i === money.length - 1 && (
-                  <a href={`tel:${HELP_PHONE.tel}`} className={`mt-1 block font-semibold text-brand-700 underline underline-offset-2 ${focusRing}`}>
-                    {w.money.feeAsk}
-                  </a>
-                )}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <div className="mt-12 grid grid-cols-1 gap-12 md:mt-16 md:grid-cols-2 md:gap-10">
-        <section aria-labelledby="win-title">
-          <h2 id="win-title" className={h2}>
-            {w.win.title}
-          </h2>
-          <p className="mt-1 text-muted">{w.win.lead}</p>
-          <ol className="mt-6">
-            {win.map((s, i) => (
-              <li key={s.title} className="relative flex gap-4 pb-7 last:pb-0">
-                {i < win.length - 1 && <span aria-hidden className="absolute bottom-0 left-[0.4375rem] top-6 w-0.5 bg-line" />}
-                <span aria-hidden className="mt-2 h-4 w-4 shrink-0 rounded-full border-[3px] border-brand-500 bg-surface" />
-                <div className="min-w-0">
-                  <h3 className="font-bold">{s.title}</h3>
-                  {s.hours !== null && (
-                    <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-[0.9375rem] font-semibold text-amber-800">
-                      <ClockIcon />
-                      {w.win.within(s.hours)}
-                    </p>
-                  )}
-                  <p className="mt-1 text-ink/80">{s.body}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section aria-labelledby="rules-title" className="self-start rounded-3xl border border-amber-200 bg-amber-50/60 p-5 md:p-6">
-          <h2 id="rules-title" className={h2}>
-            {w.rules.title}
-          </h2>
-          <ul className="mt-4 space-y-5">
-            {rules.map((r) => (
-              <li key={r.title} className="flex gap-3">
-                <svg viewBox="0 0 24 24" className="mt-0.5 h-7 w-7 shrink-0 text-amber-700" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M12 8v5m0 3.5v.5M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
-                </svg>
-                <div className="min-w-0">
-                  <h3 className="font-bold">{r.title}</h3>
-                  <p className="mt-0.5 text-ink/80">{r.body}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-
-      <section aria-labelledby="faq-title" className="mt-12 md:mt-16">
-        <h2 id="faq-title" className={h2}>
-          {w.faq.title}
-        </h2>
-        <div className="mt-4 divide-y divide-line border-y border-line">
-          {questions.map((f) => (
-            <Question key={f.q} q={f.q}>
-              {f.a}
-            </Question>
-          ))}
-          <Question q={w.faq.cities.q}>{cityList ? w.faq.cities.a(cityList) : w.faq.cities.unknown}</Question>
-        </div>
-      </section>
-
-      <section aria-labelledby="closing-title" className="mt-12 rounded-3xl bg-brand-50 p-6 md:mt-16 md:p-10">
-        <h2 id="closing-title" className={h2}>
-          {w.closing.title}
-        </h2>
-        <p className="mt-1 text-ink/80">{w.closing.body}</p>
-        <div className="mt-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-6">
-          <Link href={joinHref} className={joinClass}>
-            {joinLabel}
+        <header className="relative mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
+          <Link href="/" className="leading-none" aria-label="Trust Drive home">
+            <span className="block text-lg font-extrabold tracking-wide">
+              TRUST <span className="text-brand-200">DRIVE</span>
+            </span>
+            <span className="block text-3xl font-bold tracking-tight">Partners</span>
           </Link>
-          <CallLink label={w.hero.call} />
-        </div>
-      </section>
+          {!done && (
+            <button type="button" onClick={() => switchTab(tab === 'signin' ? 'signup' : 'signin')} className="rounded-xl border-2 border-white/80 px-4 py-2 text-sm font-semibold hover:bg-white/10">
+              {tab === 'signin' ? 'New partner? Sign up' : 'Already a partner? Sign in'}
+            </button>
+          )}
+        </header>
+
+        <main className="relative mx-auto grid max-w-6xl gap-10 px-6 pb-16 pt-4 md:grid-cols-2 md:items-center md:pt-12">
+          <section>
+            <h1 className="text-4xl font-extrabold md:text-6xl">Hello, Partner</h1>
+            <p className="mt-4 text-lg text-brand-100">Drive your business ahead with inspected, trusted cars.</p>
+            <ul className="mt-8 space-y-3 text-brand-50">
+              {[
+                'Live auctions of inspected cars, every day',
+                'Full inspection report and photos for every car',
+                'Bid from your phone with the Trust Drive Partners app',
+                '48-hour free trial while you complete onboarding',
+              ].map((t) => (
+                <li key={t} className="flex items-start gap-3">
+                  <span aria-hidden className="mt-1 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-500 text-xs font-bold">
+                    ✓
+                  </span>
+                  {t}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="rounded-2xl bg-white p-6 text-ink shadow-2xl md:p-10">
+            {done ? (
+              <Done view={done} appUrl={appUrl} />
+            ) : (
+              <div className="space-y-5">
+                <div role="tablist" aria-label="Sign in or sign up" className="grid grid-cols-2 rounded-xl bg-canvas p-1">
+                  {(['signin', 'signup'] as const).map((t) => (
+                    <button
+                      key={t}
+                      role="tab"
+                      type="button"
+                      aria-selected={tab === t}
+                      onClick={() => switchTab(t)}
+                      className={`rounded-lg py-2.5 text-sm font-semibold ${tab === t ? 'bg-white text-brand-900 shadow' : 'text-muted'}`}
+                    >
+                      {t === 'signin' ? 'Sign in' : 'Sign up'}
+                    </button>
+                  ))}
+                </div>
+
+                {loading ? null : me?.is_staff ? (
+                  <Alert kind="info">You are signed in with a staff account. Partners sign in with their own mobile number: sign out first.</Alert>
+                ) : challenge ? (
+                  <form onSubmit={verify} className="space-y-4">
+                    <h2 className="text-center text-2xl font-bold text-brand-900">Verify your mobile number</h2>
+                    <Field label="Enter the 6-digit code" hint={`Sent to ${phone}`}>
+                      <Input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus />
+                    </Field>
+                    {challenge.dev_code && (
+                      <Alert kind="info">
+                        Development mode: your code is <strong>{challenge.dev_code}</strong>
+                      </Alert>
+                    )}
+                    {error && <Alert>{error}</Alert>}
+                    <Button type="submit" className="w-full" disabled={busy || code.length !== 6}>
+                      {busy ? 'Verifying…' : tab === 'signin' ? 'Verify and sign in' : 'Verify and join'}
+                    </Button>
+                    <button type="button" className="w-full text-sm text-brand-700 underline" onClick={() => setChallenge(null)}>
+                      {tab === 'signin' ? 'Change number' : 'Change details'}
+                    </button>
+                  </form>
+                ) : tab === 'signin' ? (
+                  me ? (
+                    <div className="space-y-4">
+                      <h2 className="text-center text-2xl font-bold text-brand-900">Welcome back</h2>
+                      <p className="text-center text-muted">You are signed in on this device as {me.phone_masked}.</p>
+                      {error && <Alert>{error}</Alert>}
+                      <Button className="w-full" disabled={busy} onClick={() => void continueSignedIn()}>
+                        {busy ? 'Please wait…' : `Continue as ${me.phone_masked}`}
+                      </Button>
+                      <button type="button" className="w-full text-sm text-brand-700 underline" onClick={() => void useAnotherNumber()}>
+                        Use another number
+                      </button>
+                    </div>
+                  ) : (
+                    <form onSubmit={requestOtp} className="space-y-4">
+                      <h2 className="text-center text-2xl font-bold text-brand-900">Sign in to your partner account</h2>
+                      {phoneField}
+                      {error && <Alert>{error}</Alert>}
+                      <Button type="submit" className="w-full" disabled={busy || !phoneOk}>
+                        {busy ? 'Please wait…' : 'Get OTP'}
+                      </Button>
+                    </form>
+                  )
+                ) : (
+                  <form onSubmit={requestOtp} className="space-y-4">
+                    <h2 className="text-center text-2xl font-bold text-brand-900">Enter your details to join our network</h2>
+                    {phoneField}
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="First name">
+                        <Input autoComplete="given-name" placeholder="First name" value={first} onChange={(e) => setFirst(e.target.value)} required />
+                      </Field>
+                      <Field label="Last name">
+                        <Input autoComplete="family-name" placeholder="Last name" value={last} onChange={(e) => setLast(e.target.value)} required />
+                      </Field>
+                    </div>
+                    <Field label="State">
+                      <Select
+                        value={state}
+                        onChange={(e) => {
+                          setState(e.target.value);
+                          setCity('');
+                        }}
+                        required
+                      >
+                        <option value="">Select your state</option>
+                        {states.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field label="City">
+                      <Select value={city} onChange={(e) => setCity(e.target.value)} disabled={!state} required>
+                        <option value="">Select city</option>
+                        {stateCities.map((c) => (
+                          <option key={c.slug} value={c.slug}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    {error && <Alert>{error}</Alert>}
+                    <Button type="submit" className="w-full" disabled={busy || !signupOk}>
+                      {busy ? 'Please wait…' : 'Get OTP'}
+                    </Button>
+                    {!signupOk && (first || last || phone) && (
+                      <p className="text-center text-xs text-muted">Fill in {[!phoneOk && 'a 10-digit mobile number', !nameOk.test(first.trim()) && 'your first name', !nameOk.test(last.trim()) && 'your last name', !city && 'your state and city'].filter(Boolean).join(', ')}.</p>
+                    )}
+                  </form>
+                )}
+              </div>
+            )}
+          </section>
+        </main>
+      </div>
     </div>
   );
 }
 
-/** One question; the answer opens in place. */
-function Question({ q, children }: { q: string; children: ReactNode }) {
+function Done({ view, appUrl }: { view: DealerOnboardingView; appUrl: string | null }) {
+  const [svg, setSvg] = useState<string | null>(null);
+  useEffect(() => {
+    if (!appUrl) return;
+    void QRCode.toString(appUrl, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#083d16', light: '#ffffff' } }).then(setSvg);
+  }, [appUrl]);
+  const submitted = view.status !== 'onboarding';
+
   return (
-    <details className="td-faq group">
-      <summary className={`flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 font-semibold [&::-webkit-details-marker]:hidden ${focusRing}`}>
-        <span className="min-w-0">{q}</span>
-        <svg viewBox="0 0 20 20" className="h-5 w-5 shrink-0 text-brand-600 transition-transform group-open:rotate-90 motion-reduce:transition-none" fill="currentColor" aria-hidden>
-          <path d="M7 4l8 6-8 6z" />
-        </svg>
-      </summary>
-      <p className="td-faq-answer max-w-2xl pb-4 text-ink/80">{children}</p>
-    </details>
+    <div className="space-y-5 text-center">
+      <div aria-hidden className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-brand-500 text-2xl font-bold text-white">
+        ✓
+      </div>
+      <div>
+        <h2 className="text-lg font-semibold">Verification complete</h2>
+        <p className="mt-2 text-muted">
+          {submitted
+            ? 'Your onboarding is submitted. Our team is checking your documents; this usually takes one working day.'
+            : `Thanks, ${view.first_name}. We have received your registration request. Download the Trust Drive Partners app to finish onboarding.`}
+        </p>
+      </div>
+      <Link href="/partners/onboarding" className="block w-full rounded-xl bg-brand-500 px-4 py-3 text-center font-semibold text-white hover:bg-brand-600">
+        {submitted ? 'View my status' : 'Continue onboarding on the web →'}
+      </Link>
+      <hr className="border-line" />
+      <h3 className="text-2xl font-bold text-brand-900">Or scan the QR code to get the app</h3>
+      {svg ? (
+        // The SVG comes from the qrcode library for our own app link.
+        <div className="mx-auto w-52" aria-label="QR code for the Trust Drive Partners app" role="img" dangerouslySetInnerHTML={{ __html: svg }} />
+      ) : (
+        <div className="mx-auto h-52 w-52 animate-pulse rounded-lg bg-canvas" />
+      )}
+      {appUrl && (
+        <a href={appUrl} className="block text-sm font-semibold text-brand-700 underline" target="_blank" rel="noreferrer">
+          Or open the app link on your phone
+        </a>
+      )}
+      <p className="text-xs text-muted">Sign in to the app with the same mobile number. In the app you add your business details, photos, KYC, the {formatINR(view.deposit.required_paise)} refundable deposit and documents, then sign the agreement.</p>
+    </div>
   );
 }
-
-/** The hero drawing: a car outline that draws itself once, then gets its green "inspected" tick. */
-function CarDrawing({ label }: { label: string }) {
-  const stroke = { fill: 'none', stroke: 'var(--color-brand-500)', strokeWidth: 3.5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
-  return (
-    <svg viewBox="0 0 320 150" className="td-draw mx-auto block w-full max-w-sm" role="img" aria-label={label}>
-      <path d="M14 132H306" stroke="var(--color-ink)" strokeOpacity="0.18" strokeWidth="2" strokeDasharray="14 10" strokeLinecap="round" fill="none" />
-      <path
-        data-draw=""
-        pathLength={1}
-        {...stroke}
-        d="M30 110 L28 92 Q28 80 40 78 L92 72 L122 48 Q126 44 134 44 L196 44 Q204 44 210 50 L236 70 L280 76 Q292 78 294 90 L296 110 L262 110 A26 26 0 0 0 210 110 L110 110 A26 26 0 0 0 58 110 Z"
-      />
-      <path data-draw="late" pathLength={1} {...stroke} strokeWidth={2.5} d="M104 72 L128 52 Q130 50 136 50 L162 50 L162 72 Z M170 50 L194 50 Q200 50 204 54 L222 72 L170 72 Z" />
-      <path data-draw="late" pathLength={1} {...stroke} strokeWidth={2.5} d="M166 78 V104 M282 86 H292" />
-      <circle data-draw="late" pathLength={1} {...stroke} cx="84" cy="110" r="17" />
-      <circle data-draw="late" pathLength={1} {...stroke} cx="236" cy="110" r="17" />
-      <circle cx="84" cy="110" r="5" fill="var(--color-brand-500)" />
-      <circle cx="236" cy="110" r="5" fill="var(--color-brand-500)" />
-      <g className="td-tick">
-        <circle cx="272" cy="34" r="22" fill="var(--color-brand-500)" />
-        <path d="M262 34.5l6.5 6.5L283 27" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-      </g>
-    </svg>
-  );
-}
-
-const iconProps = { viewBox: '0 0 24 24', className: 'h-6 w-6', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
-
-const WHY_ICONS: Record<string, ReactNode> = {
-  report: (
-    <svg {...iconProps}>
-      <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-6 9 2 2 4-4" />
-    </svg>
-  ),
-  key: (
-    <svg {...iconProps}>
-      <circle cx="15.5" cy="8.5" r="4.5" />
-      <path d="M12.3 11.7 4 20m2.5-2.5 2.5 2.5M9 15l2 2" />
-    </svg>
-  ),
-  phone: (
-    <svg {...iconProps}>
-      <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
-      <path d="M10.5 18.5h3M9.5 10l2 2 3.5-4" />
-    </svg>
-  ),
-  papers: (
-    <svg {...iconProps}>
-      <path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" />
-    </svg>
-  ),
-};

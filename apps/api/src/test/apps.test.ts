@@ -22,6 +22,10 @@ describe('application boundary (sessions belong to one app)', () => {
     expect(all.filter((p) => !appsForPath(p))).toEqual([]);
   });
 
+  it('dealers sign up from the Partners application only', () => {
+    expect(appsForPath('/v1/dealers/signup')).toEqual(['partners']);
+  });
+
   it('a session works only on its own application routes', async () => {
     const dealer = await login(t, randomPhone());
     await dealer.as('trustdrive')(t.http.get('/v1/me/wishlist')).expect(200);

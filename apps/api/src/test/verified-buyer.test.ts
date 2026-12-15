@@ -6,7 +6,7 @@
  */
 import { PUBLIC_CARD_KEYS, PUBLIC_DETAIL_KEYS } from '@trust-drive/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { drainOutbox, makeInspector, submitVerifiedListing, uploadFile, type Inspector, type VerifiedSubmission } from './fixtures';
+import { drainOutbox, makeInspector, publishable, submitVerifiedListing, uploadFile, type Inspector, type VerifiedSubmission } from './fixtures';
 import { bootApp, login, loginStaff, migratorQuery, randomPhone, type Session, type TestApp } from './helpers';
 
 const tomorrow = () => new Date(Date.now() + 24 * 3600_000).toISOString();
@@ -83,7 +83,7 @@ describe('TrustDrive verified listings: what buyers see (phase 6)', () => {
     const v = await sub(s.id);
     return admin
       .auth(t.http.post(`/v1/ops/verified/${s.id}/approve`))
-      .send({ version: v.version, photo_media_ids: v.photos.slice(2, 8).map((p: { media_id: string }) => p.media_id), public_remarks: 'Well kept. Front bumper scuffed.', highlights: ['Single owner'], plates_checked: true, ...over })
+      .send({ version: v.version, photo_media_ids: publishable(v.photos).slice(0, 6), public_remarks: 'Well kept. Front bumper scuffed.', highlights: ['Single owner'], plates_checked: true, ...over })
       .expect(status);
   }
 

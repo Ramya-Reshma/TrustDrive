@@ -1,7 +1,7 @@
 'use client';
 
 import type { TopUpOrderView, WalletStatementView, WalletView } from '@trust-drive/contracts';
-import { AUCTION_POLICY, formatINR } from '@trust-drive/domain';
+import { formatINR } from '@trust-drive/domain';
 import { api } from '@trust-drive/web-kit/api';
 import { Alert, Button, Card, Field, Input } from '@trust-drive/web-kit/ui';
 import { useCallback, useEffect, useState } from 'react';
@@ -21,14 +21,17 @@ export default function MoneyPage() {
   const { t, error } = useLang();
   const [w, setW] = useState<WalletView | null>(null);
   const [statement, setStatement] = useState<WalletStatementView | null>(null);
-  const [amount, setAmount] = useState(String(AUCTION_POLICY.dealerDepositPaise / 100));
+  const [amount, setAmount] = useState('');
   const [failed, setFailed] = useState<unknown>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setW((await api<{ data: WalletView }>('/dealer/wallet')).data);
+      const wallet = (await api<{ data: WalletView }>('/dealer/wallet')).data;
+      setW(wallet);
+      // Start at what is still needed for the deposit (the amount differs by how the dealer joined).
+      setAmount((cur) => cur || String(Math.max(wallet.deposit_required_paise - wallet.deposit_held_paise, 0) / 100 || wallet.deposit_required_paise / 100));
       setStatement((await api<{ data: WalletStatementView }>('/dealer/wallet/statement')).data);
     } catch (err) {
       setFailed(err);

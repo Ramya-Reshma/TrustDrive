@@ -15,6 +15,7 @@ export * from './reports';
 export * from './notifications';
 export * from './rto';
 export * from './verified';
+export * from './dealer-onboarding';
 
 // ---------------------------------------------------------------- common
 export const ERROR_CODES = [

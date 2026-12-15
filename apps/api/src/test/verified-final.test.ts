@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { drainOutbox, makeInspector, submitVerifiedListing, TEST_EXIF_MARKER, uploadFile, type Inspector, type VerifiedSubmission } from './fixtures';
+import { drainOutbox, makeInspector, publishable, submitVerifiedListing, TEST_EXIF_MARKER, uploadFile, type Inspector, type VerifiedSubmission } from './fixtures';
 import { bootApp, login, loginStaff, migratorQuery, randomPhone, type Session, type TestApp } from './helpers';
 
 /** Reads a response body as raw bytes. */
@@ -102,7 +102,7 @@ describe('TrustDrive verified listings: final approval and publishing (phase 5)'
 
     const sellerIds: string[] = view.photos.map((p: { media_id: string }) => p.media_id);
     const approve = (body: Record<string, unknown>) => admin.auth(t.http.post(`/v1/ops/verified/${s.id}/approve`)).send({ version: view.version, ...body });
-    const good = { photo_media_ids: [...sellerIds.slice(2, 20), extra], public_remarks: 'Well kept, single owner.', highlights: ['Single owner', 'Single owner', 'Service records'], plates_checked: true };
+    const good = { photo_media_ids: [...publishable(view.photos), extra], public_remarks: 'Well kept, single owner.', highlights: ['Single owner', 'Single owner', 'Service records'], plates_checked: true };
 
     // No agreed amount yet; the plate check is required; photos must come from this car; at least four.
     const noPrice = await approve(good).expect(409);
@@ -111,10 +111,14 @@ describe('TrustDrive verified listings: final approval and publishing (phase 5)'
     const v2 = (await sub(s.id)).version;
     const again = (body: Record<string, unknown>) => admin.auth(t.http.post(`/v1/ops/verified/${s.id}/approve`)).send({ version: v2, ...body });
     await again({ ...good, plates_checked: false }).expect(422);
+    // Front, rear and corner views show the plate: refused until plate masking is live.
+    const front = view.photos.find((p: { slot: string }) => p.slot === 'front').media_id;
+    const held = await again({ ...good, photo_media_ids: [front, ...good.photo_media_ids] }).expect(422);
+    expect(held.body.error.message).toMatch(/only once their masked copy is approved/);
     await again({ ...good, photo_media_ids: [...sellerIds.slice(0, 4), randomUUID()] }).expect(422);
     await again({ ...good, photo_media_ids: sellerIds.slice(0, 3) }).expect(422);
     // The inspector's fake (unreadable) odometer file can't be cleaned, so it is refused rather than published as is.
-    const unreadable = await again({ ...good, photo_media_ids: [...sellerIds.slice(0, 4), odo] }).expect(409);
+    const unreadable = await again({ ...good, photo_media_ids: [...publishable(view.photos).slice(0, 4), odo] }).expect(409);
     expect(unreadable.body.error.message).toMatch(/not a readable image/);
     // Nobody but an admin decides.
     await inspector.session.auth(t.http.post(`/v1/ops/verified/${s.id}/approve`)).send({ version: v2, ...good }).expect(403);
@@ -142,7 +146,7 @@ describe('TrustDrive verified listings: final approval and publishing (phase 5)'
     expect(card).toMatchObject({ channel: 'verified', price_paise: 640000_00, highlights: ['Single owner', 'Service records'] });
     const page = (await t.http.get(`/v1/cars/${done.listing.slug}`).expect(200)).body.data;
     expect(page.registration_masked).toBeNull();
-    expect(page.photos).toHaveLength(19);
+    expect(page.photos).toHaveLength(good.photo_media_ids.length);
     const text = JSON.stringify({ card, page });
     for (const secret of [s.registration, s.registration.slice(0, 4), s.tdNumber, 'Ravi', '9876543210', 'Seller keen']) expect(text).not.toContain(secret);
 
@@ -167,7 +171,7 @@ describe('TrustDrive verified listings: final approval and publishing (phase 5)'
     await setPrice(s.id, 600000_00);
     const view = await sub(s.id);
     const ids = view.photos.map((p: { media_id: string }) => p.media_id);
-    const live = (await admin.auth(t.http.post(`/v1/ops/verified/${s.id}/approve`)).send({ version: view.version, photo_media_ids: [extra, ...ids.slice(0, 5)], plates_checked: true }).expect(200)).body.data;
+    const live = (await admin.auth(t.http.post(`/v1/ops/verified/${s.id}/approve`)).send({ version: view.version, photo_media_ids: [extra, ...publishable(view.photos).slice(0, 5)], plates_checked: true }).expect(200)).body.data;
 
     const changed = await setPrice(s.id, 585000_00, 'Seller agreed a small cut');
     expect(changed.listing.price_paise).toBe(585000_00);
@@ -213,7 +217,7 @@ describe('TrustDrive verified listings: final approval and publishing (phase 5)'
     await inspector.session.auth(t.http.get(`/v1/media/${view.photos[0].media_id}/url`)).expect(404);
     await other.session.auth(t.http.get(`/v1/media/${view.photos[0].media_id}/url`)).expect(200);
     // Nothing to approve while the inspection is redone.
-    await admin.auth(t.http.post(`/v1/ops/verified/${s.id}/approve`)).send({ version: re.version, photo_media_ids: view.photos.slice(0, 4).map((p: { media_id: string }) => p.media_id), plates_checked: true }).expect(409);
+    await admin.auth(t.http.post(`/v1/ops/verified/${s.id}/approve`)).send({ version: re.version, photo_media_ids: publishable(view.photos).slice(0, 4), plates_checked: true }).expect(409);
 
     await inspectAndPass(other, re.inspection.job_id, s.registration);
     const after = await sub(s.id);

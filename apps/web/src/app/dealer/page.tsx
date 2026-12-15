@@ -7,21 +7,20 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { InvoiceList } from '@trust-drive/web-kit/invoices';
 import { MyRtoTransfers } from '@trust-drive/web-kit/rto';
-import { Alert, Button, Card, Field, Input, Select, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
-import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { Alert, Card, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
+import { api } from '@trust-drive/web-kit/api';
 import { useFeatures } from '@trust-drive/web-kit/features';
 import { useSession } from '@trust-drive/web-kit/session';
 import { timeLeft } from '@trust-drive/web-kit/time';
-import { uploadFile } from '@trust-drive/web-kit/upload';
 
-const DOCS = [
-  { type: 'gstin_certificate', label: 'GSTIN certificate', required: true },
-  { type: 'pan_card', label: 'Company PAN card', required: true },
-  { type: 'cancelled_cheque', label: 'Cancelled cheque (bank account)', required: true },
-  { type: 'trade_licence', label: 'Trade licence', required: false },
-] as const;
+/** Active dealers, and new dealers during their 48-hour free trial. */
+function canSeeAuctions(d: DealerView): boolean {
+  if (d.status === 'active') return true;
+  const ends = d.onboarding?.trial_ends_at;
+  return (d.status === 'onboarding' || d.status === 'applied') && !!ends && new Date(ends).getTime() > Date.now();
+}
 
-/** Dealer portal home: apply → wait for KYC → bid on auctions. */
+/** Dealer portal home: (sign up on the Partners site, onboard there or in the app) → wait for KYC → bid on auctions. */
 export default function DealerHome() {
   const router = useRouter();
   const { me, loading } = useSession();
@@ -37,7 +36,7 @@ export default function DealerHome() {
   const load = useCallback(async () => {
     const d = (await api<{ data: DealerView | null }>('/me/dealer')).data;
     setDealer(d);
-    if (d?.status === 'active') {
+    if (d && canSeeAuctions(d)) {
       setAuctions((await api<{ data: DealerAuctionView[] }>('/dealer/auctions?tab=live')).data);
       void api<{ data: DealerAuctionView[] }>('/dealer/auctions?tab=upcoming').then((r) => setUpcoming(r.data.length)).catch(() => undefined);
       void api<{ data: WalletView }>('/dealer/wallet').then((r) => setWallet(r.data)).catch(() => undefined);
@@ -50,13 +49,17 @@ export default function DealerHome() {
     if (me) void load().catch(() => setDealer(null));
   }, [loading, me, router, load]);
   useEffect(() => {
+    if (dealer === null && me && !me.is_staff) window.location.replace(`${process.env.NEXT_PUBLIC_PARTNERS_URL}/`);
+  }, [dealer, me]);
+  useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
 
   if (loading || !me || dealer === undefined) return <Spinner />;
   if (me.is_staff) return <Alert kind="info">Staff accounts cannot be dealers. Manage dealers in the back office.</Alert>;
-  if (dealer === null) return <Apply onDone={load} />;
+  // New dealers join through Trust Drive Partners: sign up on the web, finish onboarding in the app.
+  if (dealer === null) return <Spinner />;
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
@@ -64,6 +67,15 @@ export default function DealerHome() {
         <h1 className="text-2xl font-bold">{dealer.trade_name ?? dealer.legal_name}</h1>
         <StatusBadge status={dealer.status} />
       </div>
+      {dealer.status === 'onboarding' && (
+        <Alert kind="info">
+          Finish onboarding: business details, photos, KYC, deposit, documents and the agreement.{' '}
+          <a href={`${process.env.NEXT_PUBLIC_PARTNERS_URL}/partners/onboarding`} className="font-semibold underline">
+            Continue onboarding
+          </a>
+          . During your 48-hour free trial you can bid on live auctions.
+        </Alert>
+      )}
       {dealer.status === 'applied' && <Alert kind="info">Thanks for applying. Our team is checking your documents; this usually takes one working day.</Alert>}
       {dealer.status === 'rejected' && <Alert>Your application was not approved{dealer.status_reason ? `: ${dealer.status_reason}` : '.'}</Alert>}
       {dealer.status === 'suspended' && <Alert>Your account is suspended{dealer.status_reason ? `: ${dealer.status_reason}` : '.'} Contact your account manager.</Alert>}
@@ -113,7 +125,7 @@ export default function DealerHome() {
           )}
         </Card>
       )}
-      {dealer.status === 'active' && (
+      {canSeeAuctions(dealer) && (
         <div className="grid grid-cols-3 gap-2 text-center">
           <Link href="/dealer/auctions?tab=live" className="rounded-2xl border border-line bg-surface p-3">
             <p className="text-2xl font-bold">{auctions?.length ?? '–'}</p>
@@ -237,135 +249,6 @@ export default function DealerHome() {
 }
 
 const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/;
-
-function Apply({ onDone }: { onDone: () => Promise<void> }) {
-  const [f, setF] = useState({ legal_name: '', trade_name: '', gstin: '', address: '', city: 'bengaluru' });
-  const [operating, setOperating] = useState<string[]>(['bengaluru']);
-  const [cities, setCities] = useState<{ slug: string; name: string }[]>([]);
-  const [files, setFiles] = useState<Record<string, File | null>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
-  useEffect(() => {
-    api<{ data: { slug: string; name: string }[] }>('/public/cities')
-      .then((r) => setCities(r.data))
-      .catch(() => setCities([{ slug: 'bengaluru', name: 'Bengaluru' }]));
-  }, []);
-  // The same rule as the API: 2 digits (state), 5 letters + 4 digits + 1 letter (PAN), 1 entity code, Z, 1 check character.
-  const gstinOk = GSTIN_RE.test(f.gstin.trim());
-  const missing = [
-    f.legal_name.trim().length < 3 && 'your registered company name',
-    !gstinOk && 'a valid 15-character GSTIN',
-    f.address.trim().length < 10 && 'the business address (at least 10 characters)',
-    ...DOCS.filter((d) => d.required && !files[d.type]).map((d) => d.label),
-  ].filter(Boolean) as string[];
-  const ready = missing.length === 0;
-
-  async function submit() {
-    setBusy(true);
-    setError(null);
-    try {
-      const documents = [];
-      for (const d of DOCS) {
-        const file = files[d.type];
-        if (file) documents.push({ doc_type: d.type, media_id: await uploadFile(file, 'dealer_document') });
-      }
-      await api('/dealers/applications', {
-        method: 'POST',
-        json: {
-          legal_name: f.legal_name.trim(),
-          ...(f.trade_name.trim() ? { trade_name: f.trade_name.trim() } : {}),
-          gstin: f.gstin.trim().toUpperCase(),
-          city_slug: f.city,
-          address: f.address.trim(),
-          operating_city_slugs: [...new Set([f.city, ...operating])],
-          documents,
-        },
-      });
-      await onDone();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="mx-auto max-w-md space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold">Become a Trust Drive dealer partner</h1>
-        <p className="text-sm text-muted">Bid on inspected cars from verified sellers and on our own stock. Live auctions, full inspection reports, no middlemen.</p>
-      </div>
-      <Card className="space-y-3">
-        <Field label="Registered company name">
-          <Input value={f.legal_name} onChange={set('legal_name')} />
-        </Field>
-        <Field label="Trade name" hint="Optional: the name buyers know you by">
-          <Input value={f.trade_name} onChange={set('trade_name')} />
-        </Field>
-        <Field
-          label="GSTIN"
-          hint="15 characters, for example 29ABCDE1234F1Z5"
-          error={f.gstin.trim().length > 0 && !gstinOk ? `Not a valid GSTIN yet (${f.gstin.trim().length} of 15 characters). Format: 2 digits, 5 letters, 4 digits, 1 letter, 1 character, Z, 1 character.` : null}
-        >
-          <Input value={f.gstin} maxLength={15} autoCapitalize="characters" aria-invalid={f.gstin.trim().length > 0 && !gstinOk} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase().replace(/\s/g, '') })} />
-        </Field>
-        <Field label="City of your business">
-          <Select
-            value={f.city}
-            onChange={(e) => {
-              setF({ ...f, city: e.target.value });
-              setOperating((o) => [...new Set([e.target.value, ...o])]);
-            }}
-          >
-            {cities.map((c) => (
-              <option key={c.slug} value={c.slug}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Business address">
-          <Input value={f.address} onChange={set('address')} />
-        </Field>
-        {cities.length > 1 && (
-          <fieldset className="space-y-1">
-            <legend className="text-sm font-medium">Cities you buy in</legend>
-            <p className="text-xs text-muted">You are invited to auctions in these cities.</p>
-            <div className="grid grid-cols-2 gap-1">
-              {cities.map((c) => (
-                <label key={c.slug} className="flex min-h-11 items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={operating.includes(c.slug) || c.slug === f.city}
-                    disabled={c.slug === f.city}
-                    onChange={(e) => setOperating((o) => (e.target.checked ? [...o, c.slug] : o.filter((x) => x !== c.slug)))}
-                  />
-                  {c.name}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        )}
-        {DOCS.map((d) => (
-          <Field key={d.type} label={`${d.label}${d.required ? '' : ' (optional)'}`} hint="PDF or photo">
-            <input type="file" accept="application/pdf,image/*" className="block w-full text-sm" onChange={(e) => setFiles({ ...files, [d.type]: e.target.files?.[0] ?? null })} />
-          </Field>
-        ))}
-        {error && <Alert>{error}</Alert>}
-        <Button className="w-full" disabled={!ready || busy} onClick={submit}>
-          {busy ? 'Submitting…' : 'Submit application'}
-        </Button>
-        {!ready && (
-          <p className="text-sm text-muted" role="status">
-            To submit, add: {missing.join(', ')}.
-          </p>
-        )}
-        <p className="text-xs text-muted">A refundable security deposit of ₹25,000 is needed before you can bid.</p>
-      </Card>
-    </div>
-  );
-}
 
 function DealerInvoices() {
   const [invoices, setInvoices] = useState<InvoiceView[] | null>(null);

@@ -70,7 +70,9 @@ describe('marketplace: listings, test drives, reservations, payments, sale (Phas
     expect(labels).not.toContain('keys');
     expect(labels).not.toContain('vin plate');
     expect(labels).not.toContain('reg plate');
-    expect(labels).toContain('front');
+    // Front, rear and corner views only once their masked copy is approved (plate-mask-flow.test.ts); others as usual.
+    expect(labels).not.toContain('front');
+    expect(labels).toContain('left');
     // One live listing per car.
     const dup = await ops.auth(t.http.post('/v1/ops/listings')).send({ inventory_unit_id: car.unitId, price_paise: PRICE }).expect(409);
     expect(dup.body.error.code).toBe('LISTING_NOT_ELIGIBLE');

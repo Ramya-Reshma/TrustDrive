@@ -18,6 +18,7 @@ import { DealerFeedService } from './auction/dealer-feed.service';
 import { IntegrityService } from './auction/integrity.service';
 import { PostWinService } from './auction/post-win.service';
 import { ListingsService } from './listing/listings.service';
+import { PlateMaskService } from './plate-masking/plate-mask.service';
 import { ReservationsService } from './commerce/reservations.service';
 import { loadRootEnv, readConfig } from './config/env';
 import { DB, type Db } from './db/database';
@@ -93,6 +94,18 @@ async function main() {
   await boss.work('auctions.integrity', async () => {
     const r = await integrity.scan();
     if (r.flagged) logger.log(`Auction integrity: ${r.flagged} new flag(s)`);
+  });
+
+  // Every minute: queue new front/rear/corner photos (and ones already live) for plate masking, then mask a batch.
+  // Masked copies wait for a person to approve them; nothing is shown to buyers or dealers automatically.
+  const plateMasks = app.get(PlateMaskService);
+  await boss.schedule('media.plate_mask', '* * * * *');
+  await boss.work('media.plate_mask', async () => {
+    const queued = await plateMasks.scan();
+    const r = await plateMasks.processDue();
+    if (queued || r.processed || r.review || r.failed || r.retrying) {
+      logger.log(`Plate masking: ${queued} queued, ${r.processed} masked, ${r.review} to review, ${r.failed} failed, ${r.retrying} to retry`);
+    }
   });
 
   // Every 5 minutes: owner and trade listings past their end date expire and free the car's sales channel.

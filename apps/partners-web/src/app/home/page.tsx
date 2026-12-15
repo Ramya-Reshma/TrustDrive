@@ -9,12 +9,14 @@ import { InvoiceList } from '@trust-drive/web-kit/invoices';
 import { MyRtoTransfers } from '@trust-drive/web-kit/rto';
 import { Alert, Card } from '@trust-drive/web-kit/ui';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { AuctionCard } from '@/components/auction-card';
 import { Loading } from '@/components/loading';
 import { NextStepCard } from '@/components/next-step-card';
 import { useLang } from '@/i18n';
 import { useNow, useSignedIn } from '@/lib/hooks';
+import { canBid, hoursLeft } from '@/lib/onboarding';
 import { nextStep } from '@/lib/next-step';
 
 interface Activity {
@@ -52,7 +54,8 @@ export default function Home() {
       setDealer(d);
       setFailed(null);
       if (!d) return;
-      const active = d.status === 'active';
+      // New dealers on their free trial see auctions and their wallet too.
+      const active = canBid(d.status, d.onboarding?.trial_ends_at, Date.now());
       const [live, upcoming, myBids, wins, wallet, purchases, invoices, trade] = await Promise.all([
         active ? list<DealerAuctionView>('/dealer/auctions?tab=live') : [],
         active ? list<DealerAuctionView>('/dealer/auctions?tab=upcoming') : [],
@@ -80,6 +83,11 @@ export default function Home() {
     return () => clearInterval(poll);
   }, [me, load]);
 
+  const router = useRouter();
+  useEffect(() => {
+    if (dealer === null && me && !me.is_staff) router.replace('/');
+  }, [dealer, me, router]);
+
   // Approval arrives while the dealer is signed in: read the sign-in again so the dealer tabs appear.
   const approved = dealer?.status === 'active' && !!me && !me.roles.some((r) => r.role === 'dealer_member');
   useEffect(() => {
@@ -91,26 +99,11 @@ export default function Home() {
   if (failed && !dealer) return <Alert>{error(failed)}</Alert>;
   if (dealer === undefined) return <Loading />;
 
-  if (dealer === null) {
-    return (
-      <div className="mx-auto max-w-md space-y-4">
-        <section className="space-y-3 rounded-3xl border border-brand-200 bg-brand-50 p-5">
-          <h1 className="text-2xl font-extrabold">{t.home.apply.title}</h1>
-          <p>{t.home.apply.body}</p>
-          <Link href="/apply" className="flex min-h-12 items-center justify-center rounded-xl bg-brand-600 px-4 text-center font-bold text-white hover:bg-brand-700">
-            {t.home.apply.button}
-          </Link>
-        </section>
-        <p className="text-center">
-          <Link href="/?about" className="inline-flex min-h-11 items-center font-semibold text-brand-700 underline underline-offset-2">
-            {t.account.about}
-          </Link>
-        </p>
-      </div>
-    );
-  }
+  // As on the main site: someone who is not a dealer yet goes straight to sign up.
+  if (dealer === null) return <Loading />;
 
-  const active = dealer.status === 'active';
+  const active = canBid(dealer.status, dealer.onboarding?.trial_ends_at, now);
+  const onTrial = active && dealer.status !== 'active';
   const data = activity ?? NOTHING;
   // Won and confirmed, with no purchase page: the team is arranging it.
   const confirmed = data.wins.filter((a) => a.status === 'awarded' && a.award?.confirmed && !a.award.tracked);
@@ -130,8 +123,10 @@ export default function Home() {
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="min-w-0 text-2xl font-extrabold">{dealer.trade_name ?? dealer.legal_name}</h1>
-        <span className={`rounded-full px-3 py-1 text-sm font-semibold ${active ? 'bg-emerald-50 text-emerald-800' : dealer.status === 'applied' ? 'bg-brand-50 text-brand-700' : 'bg-red-50 text-red-800'}`}>{t.home.status[dealer.status] ?? dealer.status}</span>
+        <span className={`rounded-full px-3 py-1 text-sm font-semibold ${dealer.status === 'active' ? 'bg-emerald-50 text-emerald-800' : dealer.status === 'applied' || dealer.status === 'onboarding' ? 'bg-brand-50 text-brand-700' : 'bg-red-50 text-red-800'}`}>{t.home.status[dealer.status] ?? dealer.status}</span>
       </div>
+
+      {onTrial && <Alert kind="info">{t.home.trial(hoursLeft(dealer.onboarding?.trial_ends_at, now))}</Alert>}
 
       {/* Wait for the lists before choosing, so the card does not change under the dealer's thumb. */}
       {activity ? <NextStepCard step={step} reason={dealer.status_reason} now={now} /> : <Loading />}

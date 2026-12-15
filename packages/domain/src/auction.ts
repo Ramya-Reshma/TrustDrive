@@ -6,8 +6,13 @@ import { defineMachine } from './state-machine';
 
 // ------------------------------------------------------------------ policy (D4 defaults)
 export const AUCTION_POLICY = {
-  /** Refundable security deposit a dealer must hold before bidding. */
+  /**
+   * Refundable security deposit for dealers who apply through the back office / old web form.
+   * Dealers who join through Trust Drive Partners use the API setting DEALER_DEPOSIT_PAISE (default Rs 10,000).
+   */
   dealerDepositPaise: 25_000_00,
+  /** The deposit for dealers who join through Trust Partners (default of the API setting DEALER_DEPOSIT_PAISE). */
+  partnersDepositPaise: 10_000_00,
   /** Charged from the deposit when a winner does not confirm / complete. */
   defaultPenaltyPaise: 10_000_00,
   /** Strikes after which a dealer is suspended automatically. */
@@ -73,14 +78,20 @@ export interface IncrementBand {
 }
 
 // ------------------------------------------------------------------ state machines
-export const DEALER_STATES = ['applied', 'active', 'suspended', 'rejected'] as const;
+/**
+ * onboarding: signed up on the web, completing the app steps (free trial running); applied: submitted for review.
+ * Dealers who applied before the app flow start at 'applied' (initial state kept for them).
+ */
+export const DEALER_STATES = ['onboarding', 'applied', 'active', 'suspended', 'rejected'] as const;
 export type DealerStatus = (typeof DEALER_STATES)[number];
-export const dealerMachine = defineMachine<DealerStatus, 'activate' | 'reject' | 'suspend' | 'reinstate'>({
+export const dealerMachine = defineMachine<DealerStatus, 'submit' | 'activate' | 'reject' | 'suspend' | 'reinstate'>({
   name: 'dealer',
   initial: 'applied',
   states: DEALER_STATES,
   terminal: ['rejected'],
   transitions: [
+    { from: 'onboarding', event: 'submit', to: 'applied' },
+    { from: 'onboarding', event: 'reject', to: 'rejected', permission: 'dealer.manage' },
     { from: 'applied', event: 'activate', to: 'active', permission: 'dealer.manage' },
     { from: 'applied', event: 'reject', to: 'rejected', permission: 'dealer.manage' },
     { from: 'active', event: 'suspend', to: 'suspended' },
@@ -183,12 +194,37 @@ export interface DealerFacts {
   openAwards: number;
   /** Invoices past their due date (credit control). */
   overdueInvoices?: number;
+  /** Free trial (onboarding, or submitted and under review): bidding allowed until this time, within the trial limits, without a deposit. */
+  trialEndsAt?: Date | string | null;
+  now?: Date;
+}
+
+/** Free trial for dealers who signed up and are completing onboarding in the app. */
+export const DEALER_TRIAL_POLICY = {
+  hours: 48,
+  /** Leading bids and unpaid wins together, during the trial (₹5 lakh). */
+  buyingLimitPaise: 5_00_000_00,
+  /** At most this many won-but-unfinished cars during the trial. */
+  maxOpenAwards: 1,
+} as const;
+
+export function dealerTrialActive(d: Pick<DealerFacts, 'status' | 'trialEndsAt' | 'now'>): boolean {
+  return (d.status === 'onboarding' || d.status === 'applied') && !!d.trialEndsAt && new Date(d.trialEndsAt).getTime() > (d.now ?? new Date()).getTime();
 }
 
 /** `cityId` null = a pan-India auction: any operating city qualifies. */
 export function dealerIneligibility(d: DealerFacts, cityId: string | null): string[] {
   const reasons: string[] = [];
-  if (d.status !== 'active') reasons.push(`Dealer is ${d.status}`);
+  if (dealerTrialActive(d)) {
+    // Free trial: no deposit yet, a small buying limit (buyingLimit) and one unfinished win at most.
+    if (cityId !== null && !d.operatingCityIds.includes(cityId)) reasons.push('Does not operate in this city');
+    if (d.openAwards >= DEALER_TRIAL_POLICY.maxOpenAwards) reasons.push('Free trial: finish your won car, or complete onboarding, to buy more');
+    if ((d.overdueInvoices ?? 0) > 0) reasons.push('Overdue invoices: pay them to bid or buy again');
+    return reasons;
+  }
+  if (d.status === 'onboarding') reasons.push(d.trialEndsAt ? 'Free trial ended: complete onboarding in the Trust Drive Partners app' : 'Complete onboarding in the Trust Drive Partners app, or start your free trial');
+  else if (d.status === 'applied') reasons.push(d.trialEndsAt ? 'Free trial ended: your application is being reviewed' : 'Your application is being reviewed');
+  else if (d.status !== 'active') reasons.push(`Dealer is ${d.status}`);
   if (d.depositHeldPaise < d.depositRequiredPaise) reasons.push('Security deposit below the required amount');
   if (cityId !== null && !d.operatingCityIds.includes(cityId)) reasons.push('Does not operate in this city');
   if (d.openAwards >= 3) reasons.push('Too many unfinished purchases');

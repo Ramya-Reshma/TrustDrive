@@ -76,10 +76,6 @@ export default function AccountPage() {
           {a.notifications}
           <span aria-hidden>›</span>
         </Link>
-        <Link href="/?about" className="flex min-h-14 items-center justify-between gap-3 px-4 font-semibold">
-          {a.about}
-          <span aria-hidden>›</span>
-        </Link>
       </nav>
 
       <p className="text-sm text-muted">{a.bank}</p>

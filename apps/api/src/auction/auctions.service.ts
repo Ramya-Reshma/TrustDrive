@@ -1,7 +1,7 @@
 import { policyFor } from '../common/category-policy';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { AuctionOpsView } from '@trust-drive/contracts';
-import { acquisitionCaseMachine, AUCTION_POLICY, auctionMachine, dealerMachine, inventoryUnitMachine } from '@trust-drive/domain';
+import { acquisitionCaseMachine, AUCTION_POLICY, auctionMachine, dealerIneligibility, dealerMachine, inventoryUnitMachine } from '@trust-drive/domain';
 import { sql } from 'kysely';
 import { TRUST_DRIVE_PARTY_ID } from '../acquisition/purchase-orders.service';
 import { AppError, Errors } from '../common/errors';
@@ -47,7 +47,7 @@ export interface CreateAuctionInput {
  * Dealer portal: DealerAuctionsService. Seller decision: SellerAuctionsService. Shared internals: AuctionCore.
  */
 @Injectable()
-export class AuctionsService {
+export class AuctionsService implements OnModuleInit {
   private readonly log = new Logger(AuctionsService.name);
   /** Set by PostWinService (which depends on this service) to avoid a circular constructor dependency. */
   postWinHook: { closeOnDefault(trx: Trx, resultId: string, actorUserId: string | null, reason: string): Promise<void> } | null = null;
@@ -66,6 +66,41 @@ export class AuctionsService {
     private readonly negotiations: NegotiationService,
     private readonly integrity: IntegrityService,
   ) {}
+
+  onModuleInit() {
+    // A dealer who starts the free trial joins the auctions already scheduled or live in their cities.
+    this.outbox.on('dealer.trial_started', async (e) => {
+      const { organisation_id } = e.payload as { organisation_id: string };
+      await this.inviteToOpenAuctions(organisation_id);
+    });
+  }
+
+  /** Invites one dealer to every scheduled or live auction it is eligible for (same screening as at scheduling). */
+  async inviteToOpenAuctions(orgId: string): Promise<number> {
+    return this.db.transaction().execute(async (trx) => {
+      const [f] = await dealerFacts(trx, [orgId]);
+      if (!f) return 0;
+      const open = await trx
+        .selectFrom('auction.auctions as a')
+        .select(['a.id', 'a.scope', 'a.city_id'])
+        .where('a.status', 'in', ['scheduled', 'live'])
+        .where(({ not, exists, selectFrom }) => not(exists(selectFrom('auction.auction_invitations as i').select('i.auction_id').whereRef('i.auction_id', '=', 'a.id').where('i.dealer_org_id', '=', orgId))))
+        .execute();
+      let n = 0;
+      for (const a of open) {
+        if (dealerIneligibility(f.facts, a.scope === 'pan_india' ? null : a.city_id).length) continue;
+        const screen = await this.integrity.screenInvitations(trx, a.id, [orgId]);
+        if (!screen.allowed.length) continue;
+        await trx
+          .insertInto('auction.auction_invitations')
+          .values({ auction_id: a.id, dealer_org_id: orgId, eligibility_snapshot: JSON.stringify({ ...f.facts, owed_paise: f.owedPaise }) })
+          .onConflict((oc) => oc.columns(['auction_id', 'dealer_org_id']).doNothing())
+          .execute();
+        n++;
+      }
+      return n;
+    });
+  }
 
   // ================================================================ ops
   async create(

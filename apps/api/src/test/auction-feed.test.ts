@@ -150,6 +150,7 @@ describe('discovery, alerts and notifications (auction v2, step 11)', () => {
     await x.session.auth(t.http.delete(`/v1/dealer/alerts/${list[0]!.id}`)).expect(404);
   });
 
+  // Works through the shared queue left by every earlier test file, so it slows as the suite grows: longer limit.
   it('starting soon (watched) and ending soon (bid or watch) go out once; outbid and lost messages are sent once per event', async () => {
     const feedSvc = t.app.get(DealerFeedService);
     // Starting in 10 minutes, watched.
@@ -187,5 +188,5 @@ describe('discovery, alerts and notifications (auction v2, step 11)', () => {
     expect(await aboutAuction(x, 'auction.lost', duel.id)).toBe(1);
     expect(await aboutAuction(y, 'auction.lost', duel.id)).toBe(0);
     expect((await inbox(y)).some((n) => n.title.startsWith('You won'))).toBe(true);
-  });
+  }, 120_000);
 });

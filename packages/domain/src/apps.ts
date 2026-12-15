@@ -26,6 +26,7 @@ export const APP_ROUTE_RULES: readonly { prefix: string; apps: readonly AppId[] 
   { prefix: 'inspector', apps: ['inspector', 'admin'] },
   { prefix: 'me/dealer', apps: ['partners'] },
   { prefix: 'dealers/applications', apps: ['partners'] },
+  { prefix: 'dealers/signup', apps: ['partners'] },
   // Shared by every application: the person, their inbox, invoices, bank account and transfer papers.
   { prefix: 'me/notifications', apps: ANY },
   { prefix: 'me/notification-preferences', apps: ANY },

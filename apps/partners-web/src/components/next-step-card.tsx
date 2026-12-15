@@ -30,6 +30,9 @@ export function NextStepCard({ step, reason, now }: { step: NextStep; reason: st
     case 'offer':
       view = { tone: 'urgent', title: h.offer.title, body: `${step.auction.title}, ${formatINR(step.auction.counter_offer!.counter_paise)}`, deadline: step.auction.counter_offer!.deadline, button: h.offer.button, href: `/auctions/${step.auction.id}` };
       break;
+    case 'onboarding':
+      view = { tone: 'go', title: h.apply.title, body: h.apply.body, button: h.apply.button, href: '/partners/onboarding' };
+      break;
     case 'applied':
       view = { tone: 'go', title: h.applied.title, body: h.applied.body };
       break;

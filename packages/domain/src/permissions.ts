@@ -64,6 +64,7 @@ export const PERMISSIONS = [
   'reports.read',
   // media
   'media.restricted.read',
+  'media.plate_mask.review',
   // audit
   'audit.read',
 ] as const;
@@ -112,8 +113,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   dealer_member: ['auction.bid.place', 'trade.buy'],
   inspector: ['inspection.perform'],
   senior_inspector: ['inspection.perform'],
-  qc_reviewer: ['acquisition.case.read', 'inspection.job.read', 'inspection.qc.review'],
-  qc_lead: ['acquisition.case.read', 'identity.device.manage', 'inspection.job.read', 'inspection.qc.review', 'inspection.job.manage', 'auction.claim.review'],
+  qc_reviewer: ['acquisition.case.read', 'inspection.job.read', 'inspection.qc.review', 'media.plate_mask.review'],
+  qc_lead: ['acquisition.case.read', 'identity.device.manage', 'inspection.job.read', 'inspection.qc.review', 'inspection.job.manage', 'auction.claim.review', 'media.plate_mask.review'],
   // Key account manager for dealers: named and reachable in the dealer portal; works from the task queue.
   dealer_kam: ['ops.task.read'],
   ops: [
@@ -155,6 +156,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'addon.manage',
   ],
   admin: [
+    'media.plate_mask.review',
     'identity.staff.manage',
     'identity.role.assign',
     'identity.device.manage',
@@ -213,6 +215,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'reports.read',
   ],
   super_admin: [
+    'media.plate_mask.review',
     'identity.staff.manage',
     'identity.role.assign',
     'identity.role.assign_privileged',

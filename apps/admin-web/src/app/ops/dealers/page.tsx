@@ -12,6 +12,11 @@ const DOC_LABEL: Record<string, string> = {
   pan_card: 'PAN card',
   trade_licence: 'Trade licence',
   cancelled_cheque: 'Cancelled cheque',
+  owner_selfie: "Owner's selfie",
+  shop_photo: 'Place of business',
+  aadhaar_front: 'Aadhaar front',
+  aadhaar_back: 'Aadhaar back',
+  signed_agreement: 'Signed dealer agreement (Aadhaar eSign)',
 };
 
 function DocLink({ mediaId, label }: { mediaId: string; label: string }) {
@@ -69,7 +74,7 @@ export default function DealersPage() {
         <div className="w-40">
           <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All</option>
-            {['applied', 'active', 'suspended', 'rejected'].map((s) => (
+            {['onboarding', 'applied', 'active', 'suspended', 'rejected'].map((s) => (
               <option key={s} value={s}>
                 {s}
               </option>
@@ -92,12 +97,30 @@ export default function DealersPage() {
                   <StatusBadge status={d.status} />
                 </div>
                 <p className="text-xs text-muted">
-                  {d.legal_name} · GSTIN {d.gstin} · {d.operating_cities.join(', ')} · strikes {d.strikes}
+                  {d.legal_name} · {d.gstin ? `GSTIN ${d.gstin}` : 'GSTIN not given yet'} · {d.operating_cities.join(', ')} · strikes {d.strikes}
                 </p>
                 <p className="text-xs text-muted">
                   Deposit {formatINR(d.deposit_held_paise)} of {formatINR(d.deposit_required_paise)} · owes {formatINR(d.commission_due_paise)} · members{' '}
                   {d.members.map((m) => `${m.phone_masked} (${m.member_role})`).join(', ')}
                 </p>
+                {d.onboarding && (
+                  <p className="text-xs text-muted">
+                    Joined through the Partners app
+                    {!d.onboarding.shop_location && d.onboarding.submitted_at && ' · Shop photo location not shared'}
+                    {d.onboarding.shop_location && (
+                      <>
+                        {' · '}
+                        <a className="underline" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${d.onboarding.shop_location.lat}&mlon=${d.onboarding.shop_location.lng}#map=17/${d.onboarding.shop_location.lat}/${d.onboarding.shop_location.lng}`}>
+                          Shop photo location
+                        </a>
+                        {d.onboarding.shop_location.accuracy_m != null && ` (±${Math.round(d.onboarding.shop_location.accuracy_m)} m)`}
+                      </>
+                    )}
+                    {' · '}
+                    {d.onboarding.agreement_signed_at ? `Agreement ${d.onboarding.agreement_version} signed ${new Date(d.onboarding.agreement_signed_at).toLocaleString('en-IN')} (Aadhaar …${d.onboarding.esign_aadhaar_last4})` : 'Agreement not signed yet'}
+                    {d.onboarding.trial_ends_at && ` · Free trial until ${new Date(d.onboarding.trial_ends_at).toLocaleString('en-IN')}`}
+                  </p>
+                )}
                 {d.status === 'active' && <DealerStats orgId={d.organisation_id} canManage={canManage} />}
                 {d.eligible_reasons.length > 0 && d.status === 'active' && <p className="text-xs text-amber-700">Cannot bid: {d.eligible_reasons.join('; ')}</p>}
                 <ul className="space-y-1">
@@ -107,7 +130,7 @@ export default function DealersPage() {
                         <DocLink mediaId={doc.media_id} label={DOC_LABEL[doc.doc_type] ?? doc.doc_type} />
                         <StatusBadge status={doc.status} />
                       </span>
-                      {canManage && doc.status === 'uploaded' && (
+                      {canManage && doc.status === 'uploaded' && doc.doc_type !== 'signed_agreement' && (
                         <span className="flex gap-2">
                           <Button variant="secondary" onClick={() => run(() => api(`/ops/dealers/${d.organisation_id}/documents/${doc.doc_type}/verify`, { method: 'POST', json: { status: 'verified' } }))}>
                             Verify

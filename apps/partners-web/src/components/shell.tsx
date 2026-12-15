@@ -27,6 +27,9 @@ export function Shell({ children }: { children: ReactNode }) {
   // Auctions, money and alerts open only to approved dealers; before that the tabs would lead to errors.
   const tabs = me?.roles.some((r) => r.role === 'dealer_member') ? TABS : TABS.filter((x) => x.key === 'home' || x.key === 'account');
 
+  // The sign-up and onboarding pages are full screen, with their own header.
+  if (pathname === '/' || active('/partners')) return <>{children}</>;
+
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-20 border-b border-line bg-surface print:hidden">
@@ -62,12 +65,9 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <main className={`mx-auto w-full max-w-4xl flex-1 px-4 pt-4 md:pb-10 print:p-0 ${me ? 'pb-28' : 'pb-10'}`}>
         {children}
-        {/* The landing page carries its own call links. */}
-        {pathname !== '/' && (
-          <div className="mt-10 flex justify-center print:hidden">
-            <CallLink />
-          </div>
-        )}
+        <div className="mt-10 flex justify-center print:hidden">
+          <CallLink />
+        </div>
       </main>
 
       {me && (

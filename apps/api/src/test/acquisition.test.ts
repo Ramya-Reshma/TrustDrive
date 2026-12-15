@@ -195,6 +195,7 @@ describe('acquisition: seller intake and ops case handling', () => {
     await ops.auth(t.http.get('/v1/ops/cases?cursor=not-a-cursor')).expect(422);
   });
 
+  // Works through the shared queue left by every earlier test file, so it slows as the suite grows: longer limit.
   it('outbox dispatch notifies the seller exactly once, even if dispatched twice', async () => {
     const seller = await login(t, randomPhone());
     const c = await seller.auth(t.http.post('/v1/me/sell-requests')).set('Idempotency-Key', randomUUID()).send(sell(randomRegistration())).expect(201);
@@ -215,5 +216,5 @@ describe('acquisition: seller intake and ops case handling', () => {
       [`case.created:${c.body.data.case_id}:seller`],
     );
     expect(notes).toEqual([{ status: 'sent', template_code: 'sell_request_received' }]);
-  });
+  }, 120_000);
 });

@@ -7,5 +7,8 @@ export default siteConfig(__dirname, {
     { source: '/dealer', destination: '/home', permanent: false },
     { source: '/dealer/:path*', destination: '/:path*', permanent: false },
     { source: '/partners', destination: '/', permanent: false },
+    { source: '/join', destination: '/', permanent: false },
+    { source: '/apply', destination: '/', permanent: false },
+    { source: '/onboarding', destination: '/partners/onboarding', permanent: false },
   ],
 });

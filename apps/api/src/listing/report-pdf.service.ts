@@ -8,6 +8,7 @@ import { DB, type Db } from '../db/database';
 import { STORAGE, type Storage } from '../media/storage';
 import { OutboxService } from '../platform/outbox.service';
 import { ListingsService } from './listings.service';
+import { outsiderVisibleListingMedia } from './public-view';
 import { assertNoIdentifiers } from './public-view';
 
 type Reason = 'published' | 'price_changed' | 'manual';
@@ -97,7 +98,14 @@ export class ReportPdfService implements OnModuleInit {
     if (!l || l.channel !== 'verified' || !['published', 'reserved'].includes(l.status)) return null;
 
     const car = await this.listings.detail(l.slug, undefined);
-    const photos = await this.db.selectFrom('listing.listing_media').select(['public_key', 'label']).where('listing_id', '=', listingId).orderBy('position').limit(5).execute();
+    const photos = await this.db
+      .selectFrom('listing.listing_media as lm')
+      .select(['lm.public_key', 'lm.label'])
+      .where('lm.listing_id', '=', listingId)
+      .where(outsiderVisibleListingMedia('lm'))
+      .orderBy('lm.position')
+      .limit(5)
+      .execute();
     const content = { ...car, in_wishlist: undefined, report_pdf_url: undefined, photos: photos.map((p) => p.public_key) };
     const contentHash = createHash('sha256').update(JSON.stringify(content)).digest('hex');
     const prev = await this.latest(listingId);

@@ -10,11 +10,11 @@ import {
   dealerMachine,
   formatINR,
   inventoryUnitMachine,
+  needsPlateMask,
   listingMachine,
   listingSlug,
   MARKETPLACE_POLICY,
   maskPhone,
-  NON_PUBLIC_SHOTS,
   normalizeIndianMobile,
   tradePurchaseMachine,
   type CommissionRule,
@@ -32,6 +32,7 @@ import type { Actor } from '../identity/actor';
 import { AuthzService } from '../identity/authz.service';
 import { OtpService } from '../identity/otp.service';
 import { ListingsService } from '../listing/listings.service';
+import { approvedMasks, outsiderFile } from '../plate-masking/approved';
 import { STORAGE, type Storage } from '../media/storage';
 import { OpsTaskService } from '../ops/ops.module';
 import { AuditService } from '../platform/audit.service';
@@ -508,15 +509,19 @@ export class MarketplaceService {
     const rows = await this.db
       .selectFrom('inspection.inspection_media as im')
       .innerJoin('media.media_objects as m', 'm.id', 'im.media_id')
-      .select(['m.bucket', 'm.object_key', 'im.shot_code', 'im.item_code'])
+      .select(['im.media_id', 'm.bucket', 'm.object_key', 'm.mime', 'im.shot_code', 'im.item_code'])
       .where('im.inspection_id', '=', inspectionId)
       .where('m.status', 'in', ['uploaded', 'processed'])
       .where('m.mime', 'like', 'image/%')
       .orderBy('im.captured_at')
       .limit(30)
       .execute();
-    const visible = rows.filter((r) => !r.shot_code || !NON_PUBLIC_SHOTS.includes(r.shot_code));
-    return Promise.all(visible.map(async (r) => ({ url: await this.storage.presignDownload(r.bucket, r.object_key, 15 * 60), label: (r.shot_code ?? r.item_code ?? 'photo').replace(/_/g, ' ') })));
+    const approved = await approvedMasks(this.db, rows.filter((r) => needsPlateMask(r.shot_code)).map((r) => r.media_id));
+    const visible = rows.flatMap((r) => {
+      const f = outsiderFile(r, r.shot_code, approved);
+      return f ? [{ ...f, label: (r.shot_code ?? r.item_code ?? 'photo').replace(/_/g, ' ') }] : [];
+    });
+    return Promise.all(visible.map(async (r) => ({ url: await this.storage.presignDownload(r.bucket, r.object_key, 15 * 60), label: r.label })));
   }
 
   async requestBuyCode(actor: Actor, id: string, meta: RequestMeta): Promise<OtpRequestResult> {

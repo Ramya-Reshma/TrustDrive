@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { assertNoIdentifiers } from '../listing/public-view';
 import { pdfStrings, render } from '../listing/report-pdf.service';
-import { drainOutbox, makeInspector, TEST_EXIF_MARKER, verifiedReadyForDecision, type Inspector, type VerifiedSubmission } from './fixtures';
+import { drainOutbox, makeInspector, TEST_EXIF_MARKER, verifiedReadyForDecision, type Inspector, type VerifiedSubmission, publishable } from './fixtures';
 import { bootApp, login, loginStaff, migratorQuery, randomPhone, type Session, type TestApp } from './helpers';
 
 /** Reads a response body as raw bytes. */
@@ -38,7 +38,7 @@ describe('TrustDrive verified listings: the PDF report (phase 7)', () => {
 
   async function publish(s: VerifiedSubmission) {
     const v = await sub(s.id);
-    const ids = v.photos.slice(0, 6).map((p: { media_id: string }) => p.media_id);
+    const ids = publishable(v.photos).slice(0, 6);
     return (
       await admin
         .auth(t.http.post(`/v1/ops/verified/${s.id}/approve`))

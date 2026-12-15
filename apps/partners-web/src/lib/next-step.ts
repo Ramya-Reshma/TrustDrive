@@ -18,7 +18,7 @@ export type NextStep =
   | { kind: 'confirm' | 'check' | 'pay'; purchase: PostWinView; deadline: string }
   | { kind: 'confirm_win'; auction: DealerAuctionView; deadline: string }
   | { kind: 'offer'; auction: DealerAuctionView }
-  | { kind: 'applied' | 'rejected' | 'suspended' }
+  | { kind: 'onboarding' | 'applied' | 'rejected' | 'suspended' }
   | { kind: 'overdue'; invoice: InvoiceView }
   | { kind: 'deposit'; required: number }
   | { kind: 'waiting'; auction: DealerAuctionView }
@@ -44,7 +44,7 @@ export function nextStep(s: Situation): NextStep {
   if (actions[0]) return actions[0];
   const offered = s.myBids.find((a) => a.counter_offer && Date.parse(a.counter_offer.deadline) > s.now);
   if (offered) return { kind: 'offer', auction: offered };
-  if (s.status === 'applied' || s.status === 'rejected' || s.status === 'suspended') return { kind: s.status };
+  if (s.status === 'onboarding' || s.status === 'applied' || s.status === 'rejected' || s.status === 'suspended') return { kind: s.status };
   const late = s.invoices.find((i) => i.status === 'issued' && i.overdue);
   if (late) return { kind: 'overdue', invoice: late };
   if (s.depositHeld < s.depositRequired) return { kind: 'deposit', required: s.depositRequired };
