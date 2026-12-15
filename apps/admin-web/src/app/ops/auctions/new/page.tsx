@@ -10,9 +10,11 @@ import { api, errorMessage } from '@trust-drive/web-kit/api';
 
 function NewAuction() {
   const router = useRouter();
-  const run = useSearchParams().get('run');
+  const params = useSearchParams();
+  const run = params.get('run');
+  const unit = params.get('unit');
   const [cands, setCands] = useState<AuctionCandidateView[] | null>(null);
-  const [pick, setPick] = useState('');
+  const [pick, setPick] = useState(unit ? `stock:${unit}` : '');
   const [g, setG] = useState<AuctionGuidanceView | null>(null);
   const [f, setF] = useState({ format: 'live', start: '', minutes: '30', hours: '24', startPrice: '', reserve: '', scope: 'city' });
   const [error, setError] = useState<string | null>(null);

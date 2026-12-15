@@ -338,6 +338,8 @@ export interface DealerVehicleInfoView {
     red_flags: string[];
     damages: { panel: string; type: string; severity: string }[];
     tyres: { position: string; tread_mm: number | null }[];
+    /** What the inspector wrote about the car, checked by the office. Only on cars an inspector added. */
+    notes: string | null;
     generated_at: string;
   } | null;
   /** From the transport department's challan records (a simulated provider in development). */

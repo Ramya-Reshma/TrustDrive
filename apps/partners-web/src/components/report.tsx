@@ -62,6 +62,12 @@ export function Report({ report, info }: { report: NonNullable<DealerAuctionView
           </ul>
         </div>
       )}
+      {info?.report?.notes && (
+        <div>
+          <h3 className="font-bold">{r.notes}</h3>
+          <p className="mt-1 whitespace-pre-line break-words">{info.report.notes}</p>
+        </div>
+      )}
     </Card>
   );
 }

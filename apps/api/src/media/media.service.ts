@@ -157,7 +157,15 @@ export class MediaService {
         .select('c.city_id')
         .where('im.media_id', '=', mediaId)
         .executeTakeFirst();
-      return r?.city_id ?? null;
+      if (r) return r.city_id;
+      // A car the inspector added in the field.
+      const added = await this.db
+        .selectFrom('inventory.intake_car_photos as p')
+        .innerJoin('inventory.intake_cars as c', 'c.id', 'p.intake_id')
+        .select('c.city_id')
+        .where('p.media_id', '=', mediaId)
+        .executeTakeFirst();
+      return added?.city_id ?? null;
     }
     if (contextType === 'case_submission') {
       const r = await this.db

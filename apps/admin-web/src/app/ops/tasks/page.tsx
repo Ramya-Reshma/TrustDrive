@@ -65,6 +65,11 @@ export default function OpsTasksPage() {
                         Open lead
                       </Link>
                     )}
+                    {t.entity_type === 'intake_car' && (
+                      <Link href="/ops/new-cars" className="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-brand-600">
+                        Open new cars
+                      </Link>
+                    )}
                     <Button variant="secondary" onClick={() => complete(t.id)}>
                       Mark done
                     </Button>

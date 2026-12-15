@@ -7,6 +7,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, Pressable, RefreshControl, SafeAreaView, ScrollView, Text, TextInput, View } from 'react-native';
 import { InspectionScreen } from './src/InspectionScreen';
+import { AddCarScreen } from './src/AddCarScreen';
+import { answerCar, carsOnPhone, localCar, localCars, newCar, sentCars, wipeCars, type CarData, type SentCar } from './src/cars';
 import { api, ApiError, deviceFingerprint, getToken, setDeviceId, setToken } from './src/api';
 import { listJobs, syncCounts, wipe, type JobView } from './src/store';
 import { syncNow, type SyncReport } from './src/sync';
@@ -47,13 +49,17 @@ export default function App() {
 
   async function logout() {
     const counts = syncCounts();
-    if (counts.pendingMutations || counts.photosWaiting) {
+    if (counts.pendingMutations || counts.photosWaiting || carsOnPhone().queued) {
       const report = await syncNow();
       const after = syncCounts();
-      if (!report.ok || after.pendingMutations || after.photosWaiting) {
+      if (!report.ok || after.pendingMutations || after.photosWaiting || carsOnPhone().queued) {
         alert('Some work has not uploaded yet. Connect to the internet and sync before signing out.');
         return;
       }
+    }
+    if (carsOnPhone().drafts) {
+      alert('You have a car that is not sent yet. Send it or delete it before signing out.');
+      return;
     }
     try {
       await api('/auth/logout', { method: 'POST' });
@@ -61,6 +67,7 @@ export default function App() {
       /* already offline or expired */
     }
     wipe();
+    wipeCars();
     await setDeviceId(null);
     await setToken(null);
     setMe(null);
@@ -149,6 +156,7 @@ function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const [device, setDevice] = useState<Device | null>(null);
   const [jobs, setJobs] = useState<JobView[]>(() => listJobs());
   const [open, setOpen] = useState<JobView | null>(null);
+  const [car, setCar] = useState<{ data: CarData; note: string | null } | null>(null);
   const [report, setReport] = useState<SyncReport | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -201,6 +209,21 @@ function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
     );
   }
 
+  if (car) {
+    return (
+      <AddCarScreen
+        key={car.data.id}
+        start={car.data}
+        officeNote={car.note}
+        error={localCar(car.data.id)?.error ?? null}
+        onClose={() => {
+          setCar(null);
+          setJobs(listJobs());
+        }}
+      />
+    );
+  }
+
   const counts = syncCounts();
   return (
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
@@ -222,6 +245,8 @@ function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
         )}
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </Card>
+
+      <MyCars ready={device?.status === 'approved' || (device === null && sentCars().length > 0)} onOpen={(data, note) => setCar({ data, note })} />
 
       <Text style={styles.h2}>My jobs</Text>
       {jobs.length === 0 ? (
@@ -249,5 +274,46 @@ function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
       )}
       <Button label="Sign out" variant="secondary" onPress={onLogout} />
     </ScrollView>
+  );
+}
+
+// ---------------------------------------------------------------- cars this inspector added
+const CAR_STATUS: Record<SentCar['status'], { label: string; color: string }> = {
+  submitted: { label: 'Office is checking', color: colors.muted },
+  sent_back: { label: 'Fix and send again', color: colors.amber },
+  approved: { label: 'Approved', color: colors.greenDark },
+  rejected: { label: 'Not taken', color: colors.red },
+};
+
+function MyCars({ ready, onOpen }: { ready: boolean; onOpen: (car: CarData, note: string | null) => void }) {
+  const local = localCars();
+  const sent = sentCars().filter((c) => !local.some((l) => l.data.id === c.id));
+  const noteOf = (id: string) => sentCars().find((c) => c.id === id)?.office_note ?? null;
+  return (
+    <>
+      <Text style={styles.h2}>My cars</Text>
+      <Button label="+ Add a car" onPress={() => onOpen(newCar(), null)} disabled={!ready} />
+      {local.map((c) => (
+        <Pressable key={c.data.id} accessibilityRole="button" disabled={c.state === 'queued'} onPress={() => onOpen(c.data, noteOf(c.data.id))}>
+          <Card>
+            <Text style={styles.h2}>{c.data.registration || 'New car'}</Text>
+            <Text style={{ color: c.state === 'queued' ? colors.muted : colors.amber, fontWeight: '700' }}>{c.state === 'queued' ? 'Sending. Keep the app open' : 'Not sent yet. Tap to finish'}</Text>
+            {c.error ? <Text style={styles.error}>{c.error}</Text> : null}
+          </Card>
+        </Pressable>
+      ))}
+      {sent.map((c) => (
+        <Pressable key={c.id} accessibilityRole="button" disabled={c.status !== 'sent_back'} onPress={() => onOpen(answerCar(c), c.office_note)}>
+          <Card>
+            <View style={[styles.row, { justifyContent: 'space-between' }]}>
+              <Text style={styles.h2}>{c.registration}</Text>
+              <Text style={{ color: CAR_STATUS[c.status].color, fontWeight: '700' }}>{CAR_STATUS[c.status].label}</Text>
+            </View>
+            <Text style={styles.muted}>{c.title}</Text>
+            {c.office_note ? <Text>Office: {c.office_note}</Text> : null}
+          </Card>
+        </Pressable>
+      ))}
+    </>
   );
 }

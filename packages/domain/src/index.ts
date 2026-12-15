@@ -19,3 +19,4 @@ export * from './alerts';
 export * from './verified';
 export * from './apps';
 export * from './categories';
+export * from './intake';

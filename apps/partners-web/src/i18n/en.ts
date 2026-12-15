@@ -363,6 +363,7 @@ export const en = {
       title: 'Inspection report',
       problems: 'Serious problems',
       damages: 'Damage',
+      notes: 'Notes about the car',
       tyres: 'Tyres',
       mm: (depth: number) => `${depth} mm`,
       noDepth: 'Not measured',

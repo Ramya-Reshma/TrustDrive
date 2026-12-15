@@ -373,7 +373,7 @@ export interface ShotRequirementsTable {
 export interface InspectionJobsTable {
   id: Generated<string>;
   job_number: string;
-  purpose: 'evaluation' | 'certification' | 'pickup_check' | 'reinspection';
+  purpose: 'evaluation' | 'certification' | 'pickup_check' | 'reinspection' | 'intake';
   vehicle_id: string;
   case_id: string | null;
   inventory_unit_id: Generated<string | null>;
@@ -803,6 +803,34 @@ export interface InventoryUnitsTable {
   acquired_at: Generated<Date>;
   ready_at: TimestampNullable;
   created_at: Generated<Date>;
+  version: Generated<number>;
+}
+export interface IntakeCarsTable {
+  id: string;
+  inspector_id: string;
+  device_id: string;
+  status: Generated<'submitted' | 'sent_back' | 'approved' | 'rejected'>;
+  registration_normalized: string;
+  model_id: string;
+  mfg_year: number;
+  km: number;
+  fuel: string;
+  transmission: string;
+  city_id: string;
+  condition: unknown;
+  notes: string | null;
+  price_idea_paise: number | null;
+  lat: number | null;
+  lng: number | null;
+  office_note: string | null;
+  decided_by: string | null;
+  decided_at: TimestampNullable;
+  purchase_price_paise: number | null;
+  vehicle_id: string | null;
+  inventory_unit_id: string | null;
+  submitted_at: Generated<Date>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
   version: Generated<number>;
 }
 export interface LedgerAccountsTable {
@@ -1687,6 +1715,8 @@ export interface Database {
   'acquisition.purchase_orders': PurchaseOrdersTable;
   'acquisition.po_document_checklist': PoDocumentChecklistTable;
   'inventory.inventory_units': InventoryUnitsTable;
+  'inventory.intake_cars': IntakeCarsTable;
+  'inventory.intake_car_photos': { intake_id: string; shot_code: string; media_id: string; captured_at: Timestamp };
   'finance.ledger_accounts': LedgerAccountsTable;
   'finance.journal_entries': JournalEntriesTable;
   'finance.journal_lines': JournalLinesTable;

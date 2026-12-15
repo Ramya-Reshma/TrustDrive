@@ -21,6 +21,7 @@ import { SystemModule } from './platform/system.module';
 import { MediaModule } from './media/media.module';
 import { PlateMaskModule } from './plate-masking/plate-mask.module';
 import { NotifyModule } from './notify/notify.module';
+import { IntakeModule } from './intake/intake.module';
 import { NotificationCenterModule } from './notify/center.module';
 import { OpsModule } from './ops/ops.module';
 import { IdempotencyInterceptor } from './platform/idempotency.interceptor';
@@ -61,6 +62,7 @@ export class HealthController {
     AcquisitionModule,
     InspectionModule,
     InventoryModule,
+    IntakeModule,
     ListingModule,
     CommerceModule,
     DealerModule,

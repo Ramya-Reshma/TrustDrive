@@ -8,6 +8,9 @@ Field app for inspectors (Phase 2), built on Expo SDK 58 (React Native 0.88).
 - Inspection capture: check-in with GPS, vehicle identity and odometer, guided in-app camera for the
   required shots, checklist by section (OK / Minor / Major / N/A, yes/no red-flag questions), close-up
   photos when a finding needs one, tyre tread depths, notes, test-drive skip reason.
+- **Add a car:** registration, details, price paid, seller, notes and photos of a car Trust Drive has bought. It can be
+  filled in without a signal and is sent when there is one. The office approves it on the Admin site (`/ops/new-cars`),
+  sends it back with a question, or rejects it; "My cars" shows which. An approved car becomes stock and can be auctioned.
 - **Offline-first:** every action is saved to on-device SQLite and queued as a mutation with its own id;
   photos are copied into the app's document folder, hashed (SHA-256) and uploaded by the sync engine
   (upload slot → PUT → complete → attach). Submission waits until every photo is registered with the server.

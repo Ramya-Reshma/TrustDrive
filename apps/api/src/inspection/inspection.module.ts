@@ -264,7 +264,7 @@ export class InspectorPortalController {
   imports: [AcquisitionModule, VehicleModule],
   controllers: [OpsInspectionController, InspectorSyncController, InspectorPortalController],
   providers: [TemplatesService, JobsService, SyncService, QcService, IntegrityService, InspectorPortalService],
-  exports: [JobsService],
+  exports: [JobsService, SyncService, TemplatesService],
 })
 export class InspectionModule implements OnModuleInit {
   constructor(

@@ -38,6 +38,7 @@ export class VehicleInfoService {
       odometer_km?: number | null;
       damages?: { panel: string; type: string; severity: string }[];
       tyres?: { position: string; tread_mm: number | null }[];
+      notes?: string | null;
     };
 
     const [lookup, ownerships, readings, reports, attempts, challan] = await Promise.all([
@@ -66,6 +67,7 @@ export class VehicleInfoService {
         red_flags: p.red_flags ?? [],
         damages: p.damages ?? [],
         tyres: p.tyres ?? [],
+        notes: p.notes ?? null,
         generated_at: a.generated_at.toISOString(),
       },
       challan: challan ? { provider: challan.provider, status: challan.status, count: challan.count, total_paise: challan.totalPaise, checked_at: new Date().toISOString() } : null,

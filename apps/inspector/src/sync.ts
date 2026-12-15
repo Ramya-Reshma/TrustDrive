@@ -21,6 +21,7 @@ import {
   type JobView,
   type TemplateView,
 } from './store';
+import { syncCars } from './cars';
 
 const MAX_BACKOFF_MS = 10 * 60_000;
 /** A photo upload that has not finished in this long is cancelled and retried on a later sync. */
@@ -79,17 +80,20 @@ async function runOnce(): Promise<SyncReport> {
     await pushMutations();
     const attached = await processMedia();
     if (attached) await pushMutations();
-    await pull();
+    const approved = await pull();
+    if (approved) await syncCars(uploadPhoto);
     return { ok: true, at: new Date().toISOString() };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err), at: new Date().toISOString() };
   }
 }
 
-export async function pull(): Promise<void> {
+/** Fetches jobs and checklists. False while this phone waits for approval. */
+export async function pull(): Promise<boolean> {
   const res = await api<{ data: { device: { status: string }; jobs: JobView[]; templates: TemplateView[] } }>('/inspector/sync');
   saveTemplates(res.data.templates);
   saveJobs(res.data.jobs);
+  return res.data.device.status === 'approved';
 }
 
 /**
@@ -158,28 +162,34 @@ function describeRejection(r: MutationResult): string | undefined {
   return `${r.message ?? 'Not accepted'}. Missing: ${items.join(', ')}`;
 }
 
+/** Uploads one photo: slot, file, confirmation. Safe to repeat; a photo the server already has is not sent again. */
+async function uploadPhoto(m: { id: string; mime: string; bytes: number; sha256: string; file_uri: string }, onSlot?: () => void): Promise<void> {
+  const slot = await api<{ data: { status: string; upload: { url: string; headers: Record<string, string> } | null } }>('/media/upload-slots', {
+    method: 'POST',
+    json: { client_media_id: m.id, context_type: 'inspection', mime: m.mime, bytes: m.bytes, sha256: m.sha256 },
+  });
+  onSlot?.();
+  if (slot.data.upload) {
+    const status = await uploadFile(slot.data.upload.url, m.file_uri, slot.data.upload.headers);
+    if (status < 200 || status >= 300) throw new Error(`Upload failed (${status})`);
+  }
+  await api(`/media/${m.id}/complete`, { method: 'POST' });
+}
+
 /** Upload pipeline. Returns true when new ATTACH_MEDIA mutations were queued. */
 async function processMedia(): Promise<boolean> {
   let attached = false;
   for (const m of mediaToProcess()) {
     try {
       if (m.state === 'local' || m.state === 'slotted') {
-        const slot = await api<{ data: { status: string; upload: { url: string; headers: Record<string, string> } | null } }>('/media/upload-slots', {
-          method: 'POST',
-          json: { client_media_id: m.id, context_type: 'inspection', mime: m.mime, bytes: m.bytes, sha256: m.sha256 },
-        });
-        updateMedia(m.id, { state: 'slotted' });
-        if (!m.attach_queued) {
+        await uploadPhoto(m, () => {
+          updateMedia(m.id, { state: 'slotted' });
+          if (m.attach_queued) return;
           // The server now knows the photo; it can be attached even before the bytes arrive.
           enqueue(m.inspection_id, 'ATTACH_MEDIA', { inspection_id: m.inspection_id, media_id: m.id, ...JSON.parse(m.target), captured_at: m.captured_at, ...(m.lat !== null ? { lat: m.lat, lng: m.lng } : {}) });
           updateMedia(m.id, { attach_queued: 1 });
           attached = true;
-        }
-        if (slot.data.upload) {
-          const status = await uploadFile(slot.data.upload.url, m.file_uri, slot.data.upload.headers);
-          if (status < 200 || status >= 300) throw new Error(`Upload failed (${status})`);
-        }
-        await api(`/media/${m.id}/complete`, { method: 'POST' });
+        });
         updateMedia(m.id, { state: 'uploaded', last_error: null });
       } else if (!m.attach_queued) {
         enqueue(m.inspection_id, 'ATTACH_MEDIA', { inspection_id: m.inspection_id, media_id: m.id, ...JSON.parse(m.target), captured_at: m.captured_at });
@@ -202,31 +212,32 @@ function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/**
- * Moves a freshly taken photo into the app's document directory (never purged by the OS),
- * hashes it and queues it for upload. Returns the media id.
- */
+/** Moves a freshly taken photo into the app's document directory (never purged by the OS) and hashes it. */
+export async function keepPhoto(ownerId: string, tempUri: string): Promise<{ id: string; fileUri: string; bytes: number; sha256: string }> {
+  const id = uuid();
+  const dir = `${FileSystem.documentDirectory}inspections/${ownerId}/`;
+  await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+  const fileUri = `${dir}${id}.jpg`;
+  await FileSystem.copyAsync({ from: tempUri, to: fileUri });
+  const bytes = base64ToBytes(await FileSystem.readAsStringAsync(fileUri, { encoding: FileSystem.EncodingType.Base64 }));
+  const digest = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes);
+  return { id, fileUri, bytes: bytes.length, sha256: Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('') };
+}
+
+/** Keeps an inspection photo and queues it for upload. Returns the media id. */
 export async function storePhoto(
   inspectionId: string,
   tempUri: string,
   target: { shot_code: string } | { item_code: string } | { damage_id: string },
   location: { lat: number; lng: number } | null,
 ): Promise<string> {
-  const id = uuid();
-  const dir = `${FileSystem.documentDirectory}inspections/${inspectionId}/`;
-  await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
-  const fileUri = `${dir}${id}.jpg`;
-  await FileSystem.copyAsync({ from: tempUri, to: fileUri });
-  const b64 = await FileSystem.readAsStringAsync(fileUri, { encoding: FileSystem.EncodingType.Base64 });
-  const bytes = base64ToBytes(b64);
-  const digest = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes);
-  const sha256 = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  const { id, fileUri, bytes, sha256 } = await keepPhoto(inspectionId, tempUri);
   addMedia({
     id,
     inspection_id: inspectionId,
     file_uri: fileUri,
     mime: 'image/jpeg',
-    bytes: bytes.length,
+    bytes,
     sha256,
     target: JSON.stringify(target),
     captured_at: new Date().toISOString(),

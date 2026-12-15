@@ -363,6 +363,7 @@ export const ta: Dictionary = {
       title: 'சோதனை ரிப்போர்ட்',
       problems: 'பெரிய குறைகள்',
       damages: 'சேதங்கள்',
+      notes: 'காரைப் பற்றிய குறிப்புகள்',
       tyres: 'டயர்கள்',
       mm: (depth: number) => `${depth} மி.மீ`,
       noDepth: 'அளக்கவில்லை',

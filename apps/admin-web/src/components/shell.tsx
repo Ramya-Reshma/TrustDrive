@@ -24,6 +24,7 @@ const sideGroups: { title: string; links: { href: string; label: string; perm: P
     links: [
       { href: '/ops/verified', label: 'Verified listings', perm: 'verified_listing.manage' },
       { href: '/ops/listings', label: 'Listings', perm: 'listing.manage' },
+      { href: '/ops/new-cars', label: 'New cars', perm: 'inventory.manage' },
       { href: '/ops/inventory', label: 'Stock', perm: 'inventory.manage' },
     ],
   },
