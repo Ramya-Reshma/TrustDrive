@@ -1,6 +1,6 @@
 import { ApiRequestError, errorMessage } from '@trust-drive/web-kit/api';
 import type { Locale } from '@trust-drive/contracts';
-import type { Dictionary } from './en';
+import type { Dictionary } from '@trust-drive/partners-kit/en';
 
 /**
  * What to tell the person when something fails. In English the server's own message is kept, because it is more

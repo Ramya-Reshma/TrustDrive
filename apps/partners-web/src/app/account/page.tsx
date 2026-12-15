@@ -9,7 +9,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Loading } from '@/components/loading';
 import { useLang } from '@/i18n';
-import { LANG_NAMES } from '@/i18n/language';
+import { LANG_NAMES } from '@trust-drive/partners-kit/language';
 import { useSignedIn } from '@/lib/hooks';
 
 export default function AccountPage() {

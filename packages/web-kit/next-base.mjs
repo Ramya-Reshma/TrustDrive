@@ -51,7 +51,7 @@ export function siteConfig(dir, own = {}) {
   return {
     reactStrictMode: true,
     // Shared code for the three websites is compiled from source.
-    transpilePackages: ['@trust-drive/web-kit'],
+    transpilePackages: ['@trust-drive/web-kit', '@trust-drive/partners-kit'],
     // Whether the official logo file has been added. Decided at build time so browsers don't request a missing file.
     env: { NEXT_PUBLIC_BRAND_LOGO: existsSync(join(dir, 'public/brand/trust-drive-logo.png')) ? '1' : '', ...sites, ...own.env },
     poweredByHeader: false,

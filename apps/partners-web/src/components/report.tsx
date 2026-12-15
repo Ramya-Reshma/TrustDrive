@@ -4,8 +4,8 @@ import type { DealerAuctionView, DealerVehicleInfoView } from '@trust-drive/cont
 import { formatINR } from '@trust-drive/domain';
 import { Card } from '@trust-drive/web-kit/ui';
 import { useLang } from '@/i18n';
-import { day, named } from '@/i18n/format';
-import { historyLine } from '@/lib/history';
+import { day, named } from '@trust-drive/partners-kit/format';
+import { historyLine } from '@trust-drive/partners-kit/history';
 
 /** The inspection report, with the server's codes written out in the dealer's language. */
 export function Report({ report, info }: { report: NonNullable<DealerAuctionView['report']>; info: DealerVehicleInfoView | null }) {

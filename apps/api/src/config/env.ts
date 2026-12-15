@@ -35,7 +35,17 @@ const schema = z.object({
   SMS_DRIVER: z.enum(['console', 'msg91']).default('console'),
   MSG91_AUTH_KEY: z.string().optional(),
   MSG91_OTP_TEMPLATE_ID: z.string().optional(),
-  WHATSAPP_DRIVER: z.enum(['console']).default('console'),
+  /** Approved (DLT) SMS templates on MSG91, as JSON: message code to template id; `default` covers the rest. */
+  MSG91_SMS_TEMPLATES: z.string().optional(),
+  /** console: written to the log in development, off in production. */
+  WHATSAPP_DRIVER: z.enum(['console', 'msg91']).default('console'),
+  MSG91_WHATSAPP_NUMBER: z.string().optional(),
+  MSG91_WHATSAPP_TEMPLATE: z.string().optional(),
+  MSG91_WHATSAPP_NAMESPACE: z.string().optional(),
+  /** Alerts on dealers' phones. console: written to the log in development, off in production. fcm: Firebase. */
+  PUSH_DRIVER: z.enum(['console', 'fcm']).default('console'),
+  /** The Firebase service account JSON file, as base64. */
+  FCM_SERVICE_ACCOUNT: z.string().optional(),
   /** simulated: local test payments (refused in production). razorpay: real gateway (test or live keys). */
   PAYMENT_PROVIDER: z.enum(['simulated', 'razorpay']).default('simulated'),
   RAZORPAY_KEY_ID: z.string().optional(),
@@ -100,7 +110,7 @@ const schema = z.object({
   S3_BUCKET_PUBLIC: z.string().default('td-public'),
 });
 
-export type AppConfig = z.infer<typeof schema> & { otpDevEcho: boolean; isProduction: boolean; webOrigins: string[]; apiDocsEnabled: boolean; singleOperator: boolean; tradeMarketplace: boolean; authMfaDisabled: boolean };
+export type AppConfig = z.infer<typeof schema> & { otpDevEcho: boolean; isProduction: boolean; webOrigins: string[]; apiDocsEnabled: boolean; singleOperator: boolean; tradeMarketplace: boolean; authMfaDisabled: boolean; smsTemplates: Record<string, string> };
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = schema.safeParse(env);
@@ -137,8 +147,22 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (cfg.PAYOUT_PROVIDER === 'razorpayx' && (!cfg.RAZORPAYX_KEY_ID || !cfg.RAZORPAYX_KEY_SECRET || !cfg.RAZORPAYX_WEBHOOK_SECRET || !cfg.RAZORPAYX_ACCOUNT_NUMBER)) {
     throw new Error('RAZORPAYX_KEY_ID, RAZORPAYX_KEY_SECRET, RAZORPAYX_WEBHOOK_SECRET and RAZORPAYX_ACCOUNT_NUMBER are required for PAYOUT_PROVIDER=razorpayx');
   }
+  if (cfg.WHATSAPP_DRIVER === 'msg91' && (!cfg.MSG91_AUTH_KEY || !cfg.MSG91_WHATSAPP_NUMBER || !cfg.MSG91_WHATSAPP_TEMPLATE || !cfg.MSG91_WHATSAPP_NAMESPACE)) {
+    throw new Error('MSG91_AUTH_KEY, MSG91_WHATSAPP_NUMBER, MSG91_WHATSAPP_TEMPLATE and MSG91_WHATSAPP_NAMESPACE are required for WHATSAPP_DRIVER=msg91');
+  }
+  if (cfg.PUSH_DRIVER === 'fcm' && !cfg.FCM_SERVICE_ACCOUNT) throw new Error('FCM_SERVICE_ACCOUNT is required for PUSH_DRIVER=fcm');
+  const smsTemplates = parseSmsTemplates(cfg.MSG91_SMS_TEMPLATES);
   const apiDocsEnabled = cfg.API_DOCS_ENABLED ? cfg.API_DOCS_ENABLED === 'true' : cfg.NODE_ENV === 'development';
-  return { ...cfg, LOG_FORMAT: cfg.LOG_FORMAT ?? (isProduction ? 'json' : 'pretty'), otpDevEcho: !isProduction && cfg.OTP_DEV_ECHO === true, isProduction, webOrigins, apiDocsEnabled, singleOperator: cfg.SINGLE_OPERATOR_MODE === 'true', tradeMarketplace: cfg.TRADE_MARKETPLACE_ENABLED === 'true', authMfaDisabled: cfg.AUTH_MFA_DISABLED === 'true' };
+  return { ...cfg, LOG_FORMAT: cfg.LOG_FORMAT ?? (isProduction ? 'json' : 'pretty'), otpDevEcho: !isProduction && cfg.OTP_DEV_ECHO === true, isProduction, webOrigins, apiDocsEnabled, singleOperator: cfg.SINGLE_OPERATOR_MODE === 'true', tradeMarketplace: cfg.TRADE_MARKETPLACE_ENABLED === 'true', authMfaDisabled: cfg.AUTH_MFA_DISABLED === 'true', smsTemplates };
+}
+
+function parseSmsTemplates(raw: string | undefined): Record<string, string> {
+  if (!raw?.trim()) return {};
+  try {
+    return z.record(z.string(), z.string().min(1)).parse(JSON.parse(raw));
+  } catch {
+    throw new Error('Invalid configuration: MSG91_SMS_TEMPLATES must be JSON such as {"default":"<template id>"}');
+  }
 }
 
 /** Comma-separated origins → unique, trimmed list without trailing slashes; each must be a URL. */

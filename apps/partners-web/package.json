@@ -12,6 +12,7 @@
   "dependencies": {
     "@trust-drive/contracts": "workspace:*",
     "@trust-drive/domain": "workspace:*",
+    "@trust-drive/partners-kit": "workspace:*",
     "@trust-drive/web-kit": "workspace:*",
     "next": "15.5.29",
     "qrcode": "1.5.4",

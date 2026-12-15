@@ -163,7 +163,10 @@ async function main() {
     while (running) {
       try {
         const n = await outbox.dispatchBatch(db);
-        if (n > 0) await notify.deliverQueued();
+        // Straight away, so that "you are outbid" reaches a phone within seconds; a full batch means more is waiting.
+        if (n > 0) while ((await notify.deliverQueued(20)) === 20) {
+          /* next batch */
+        }
         if (n === 0) await new Promise((r) => setTimeout(r, 1000));
       } catch (err) {
         logger.error(`Outbox loop error: ${(err as Error).message}`);

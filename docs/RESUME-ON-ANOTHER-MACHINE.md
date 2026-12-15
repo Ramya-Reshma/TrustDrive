@@ -67,7 +67,7 @@ the API tests.
 ## 6. Open items
 
 - Phase 2 (Partners phone app) waits for approval of its plan: `docs/plans/phase-2.md`.
-- `HELP_PHONE` (`apps/partners-web/src/lib/help.ts`) is still a placeholder number.
+- `HELP_PHONE` (`packages/partners-kit/src/help.ts`) is still a placeholder number.
 - The dealer agreement text needs a lawyer; Aadhaar eSign is simulated (`ESIGN_PROVIDER=simulated`).
 - The dealer phone app (`apps/dealer`) has only been type-checked, never run on a device, and is not in the pnpm workspace.
 - The browser tests (`pnpm test:e2e`, see `e2e/README.md`) run on a developer's computer, not in CI.

@@ -7,7 +7,7 @@ import { Alert, Button, Card, Field, Input, Select } from '@trust-drive/web-kit/
 import { useCallback, useEffect, useState } from 'react';
 import { Loading } from '@/components/loading';
 import { useLang } from '@/i18n';
-import { placeName } from '@/i18n/format';
+import { placeName } from '@trust-drive/partners-kit/format';
 import { useSignedIn } from '@/lib/hooks';
 
 interface Option {

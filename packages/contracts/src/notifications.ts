@@ -19,6 +19,8 @@ export interface InboxItem {
 }
 
 export const markReadBody = z.object({ ids: z.array(uuid).max(200).optional(), all: z.boolean().optional() }).strict();
+/** The phone this sign-in is on, for alerts (Partners app). Sent again whenever the phone's token changes. */
+export const registerPhoneBody = z.object({ push_token: z.string().min(20).max(4096), platform: z.enum(['android', 'ios']) }).strict();
 export const preferencesBody = z.object({ whatsapp: z.boolean(), sms: z.boolean() }).strict();
 export interface PreferencesView {
   whatsapp: boolean;

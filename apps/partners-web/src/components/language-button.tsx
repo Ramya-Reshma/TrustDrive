@@ -1,7 +1,7 @@
 'use client';
 
 import { useLang } from '@/i18n';
-import { LANG_NAMES } from '@/i18n/language';
+import { LANG_NAMES } from '@trust-drive/partners-kit/language';
 
 /** Switches the whole site between English and Tamil. The label is the other language, named in itself. */
 export function LanguageButton({ className }: { className: string }) {

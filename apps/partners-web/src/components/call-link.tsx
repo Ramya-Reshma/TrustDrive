@@ -1,7 +1,7 @@
 'use client';
 
 import { useLang } from '@/i18n';
-import { HELP_PHONE } from '@/lib/help';
+import { HELP_PHONE } from '@trust-drive/partners-kit/help';
 import { PhoneIcon } from './icons';
 
 /** A quiet "Call us" text link with the number, never a big button. */

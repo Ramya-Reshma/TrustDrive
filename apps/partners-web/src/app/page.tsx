@@ -13,7 +13,7 @@ import { CallLink } from '@/components/call-link';
 import { LanguageButton } from '@/components/language-button';
 import { Wordmark } from '@/components/wordmark';
 import { useLang } from '@/i18n';
-import { named, placeName } from '@/i18n/format';
+import { named, placeName } from '@trust-drive/partners-kit/format';
 
 interface City {
   slug: string;

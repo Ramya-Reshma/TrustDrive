@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
  * screen's source and reports words typed straight into it.
  */
 const WORD = /\p{L}{2,}/u;
-const SPOKEN_ATTRIBUTES = new Set(['aria-label', 'placeholder', 'title', 'alt', 'label', 'hint', 'empty']);
+const SPOKEN_ATTRIBUTES = new Set(['aria-label', 'placeholder', 'title', 'alt', 'label', 'hint', 'empty', 'accessibilityLabel', 'accessibilityHint']);
 
 export function typedWords(source: string, file = 'screen.tsx'): string[] {
   const found: string[] = [];
@@ -36,6 +36,9 @@ export function typedWords(source: string, file = 'screen.tsx'): string[] {
       const value = ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer;
       if (value) report(node, textOf(value));
     }
+    // The phone app's pop-up questions: Alert.alert('title', 'text', [{ text: 'button' }]).
+    else if (ts.isCallExpression(node) && node.expression.getText() === 'Alert.alert') for (const a of node.arguments) report(a, textOf(a));
+    else if (ts.isPropertyAssignment(node) && node.name.getText() === 'text') report(node, textOf(node.initializer));
     ts.forEachChild(node, visit);
   };
   visit(tree);
@@ -56,6 +59,7 @@ describe('screens', () => {
     expect(typedWords('const a = <p>{busy ? "Saving" : t.save}</p>;')).toHaveLength(1);
     expect(typedWords('const a = <p>{`${n} cars`}</p>;')).toHaveLength(1);
     expect(typedWords('const a = <input placeholder="Your name" />;')).toHaveLength(1);
+    expect(typedWords('Alert.alert("Are you sure?", t.body, [{ text: "Yes" }]);')).toHaveLength(2);
     expect(typedWords('const a = <p className="text-sm">{t.title} · {n} → ₹</p>;')).toEqual([]);
   });
 
@@ -67,8 +71,9 @@ describe('screens', () => {
   });
 
   it('every screen takes its words from the dictionary', () => {
-    const root = join(__dirname, '..');
-    const typed = screens(root).flatMap((file) => typedWords(readFileSync(file, 'utf8'), file).map((w) => `${relative(root, file)}:${w}`));
+    const root = join(__dirname, '../../../apps');
+    const files = [...screens(join(root, 'partners-web/src')), ...screens(join(root, 'dealer/src')), join(root, 'dealer/App.tsx')];
+    const typed = files.flatMap((file) => typedWords(readFileSync(file, 'utf8'), file).map((w) => `${relative(root, file)}:${w}`));
     expect(typed).toEqual([]);
   });
 });

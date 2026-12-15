@@ -16,8 +16,8 @@ import { Loading } from '@/components/loading';
 import { NextStepCard } from '@/components/next-step-card';
 import { useLang } from '@/i18n';
 import { useNow, useSignedIn } from '@/lib/hooks';
-import { canBid, hoursLeft } from '@/lib/onboarding';
-import { nextStep } from '@/lib/next-step';
+import { canBid, hoursLeft } from '@trust-drive/partners-kit/onboarding';
+import { nextStep } from '@trust-drive/partners-kit/next-step';
 
 interface Activity {
   live: DealerAuctionView[];

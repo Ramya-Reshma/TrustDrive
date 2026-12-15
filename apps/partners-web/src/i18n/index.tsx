@@ -5,10 +5,10 @@ import { api } from '@trust-drive/web-kit/api';
 import { useSession } from '@trust-drive/web-kit/session';
 import { KitTextProvider, type KitText } from '@trust-drive/web-kit/text';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { en, type Dictionary } from './en';
+import { en, type Dictionary } from '@trust-drive/partners-kit/en';
 import { describeError } from './errors';
-import { htmlLang, isLocale, LANG_COOKIE, languageOnSignIn } from './language';
-import { ta } from './ta';
+import { htmlLang, isLocale, LANG_COOKIE, languageOnSignIn } from '@trust-drive/partners-kit/language';
+import { ta } from '@trust-drive/partners-kit/ta';
 
 const DICTIONARIES: Record<Locale, Dictionary> = { en, ta };
 /** Set while this device's choice has not reached the account yet. */

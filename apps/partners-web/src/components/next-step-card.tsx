@@ -3,8 +3,8 @@
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useLang } from '@/i18n';
-import { countdown } from '@/i18n/format';
-import type { NextStep } from '@/lib/next-step';
+import { countdown } from '@trust-drive/partners-kit/format';
+import type { NextStep } from '@trust-drive/partners-kit/next-step';
 import { ClockIcon } from './icons';
 
 const TONE = {

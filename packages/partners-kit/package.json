@@ -1,0 +1,22 @@
+{
+  "name": "@trust-drive/partners-kit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Words (English, Tamil) and rules shared by the Partners website and the Partners phone app",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@trust-drive/contracts": "workspace:*",
+    "@trust-drive/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}

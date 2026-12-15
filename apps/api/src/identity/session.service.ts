@@ -125,6 +125,7 @@ export class SessionService {
 
   async revoke(sessionId: string): Promise<void> {
     await this.db.updateTable('identity.sessions').set({ revoked_at: sql`now()` }).where('id', '=', sessionId).where('revoked_at', 'is', null).execute();
+    await this.db.deleteFrom('identity.user_devices').where('session_id', '=', sessionId).execute(); // no alerts on a phone that signed out
   }
 
   async revokeAllForUser(db: DbOrTrx, userId: string): Promise<number> {

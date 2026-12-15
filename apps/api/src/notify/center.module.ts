@@ -1,6 +1,6 @@
-import { Body, Controller, Get, HttpCode, Inject, Injectable, Module, OnModuleInit, Post, Put, Query } from '@nestjs/common';
-import { markReadBody, preferencesBody, type InboxItem, type NotificationCategory, type PreferencesView } from '@trust-drive/contracts';
-import { formatINR } from '@trust-drive/domain';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Module, OnModuleInit, Post, Put, Query } from '@nestjs/common';
+import { markReadBody, preferencesBody, registerPhoneBody, type InboxItem, type NotificationCategory, type PreferencesView } from '@trust-drive/contracts';
+import { formatINR, pushLifeSeconds, pushText, type PushKind } from '@trust-drive/domain';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { CurrentActor } from '../common/request-context';
@@ -8,7 +8,7 @@ import { zp } from '../common/zod.pipe';
 import { DB, type Db, type DbOrTrx } from '../db/database';
 import type { Actor } from '../identity/actor';
 import { OutboxService } from '../platform/outbox.service';
-import { NotifyService } from './notify.module';
+import { NotifyService, signedInPhones } from './notify.module';
 
 export interface Message {
   userId: string;
@@ -18,6 +18,8 @@ export interface Message {
   link: string | null;
   /** Time-critical (decision windows, confirmations, overdue money): also sent by SMS. */
   essential?: boolean;
+  /** Also alert the person's phone. The words come from the kind (domain `pushText`), never from the title or body. */
+  push?: { kind: PushKind; car?: string };
 }
 
 const ist = (d: Date | string) =>
@@ -44,7 +46,7 @@ export class NotificationCenter {
       const user = await db
         .selectFrom('identity.users as u')
         .leftJoin('notify.preferences as p', 'p.user_id', 'u.id')
-        .select(['u.phone_e164', 'p.whatsapp', 'p.sms'])
+        .select(['u.phone_e164', 'u.locale', 'p.whatsapp', 'p.sms'])
         .where('u.id', '=', m.userId)
         .executeTakeFirst();
       if (!user) continue;
@@ -66,6 +68,12 @@ export class NotificationCenter {
         })
         .onConflict((oc) => oc.column('dedupe_key').doNothing())
         .execute();
+      if (m.push) {
+        const payload = { ...pushText(m.push.kind, user.locale, m.push.car ?? ''), link: m.link, life_seconds: pushLifeSeconds(m.push.kind) };
+        for (const d of await signedInPhones(db).where('d.user_id', '=', m.userId).select('d.id').execute()) {
+          await this.notify.enqueue(db, { dedupeKey: `${eventKey}:${m.userId}:push:${d.id}`, templateCode: eventKey.split(':')[0]!, channel: 'push', recipientUserId: m.userId, to: d.id, payload });
+        }
+      }
       const whatsapp = user.whatsapp ?? true;
       const smsPref = user.sms ?? true;
       const payload = { title: m.title, body: m.body, link: m.link };
@@ -192,6 +200,7 @@ export class NotificationRules implements OnModuleInit {
         body: `Confirm the purchase by ${ist(r.confirm_deadline)}, or part of your deposit is forfeited.`,
         link: `/dealer/auctions/${a.id}`,
         essential: true,
+        push: { kind: 'won', car: a.title },
       }));
       const seller = a.case_id ? await this.center.caseSeller(a.case_id) : null;
       if (seller) out.push({ userId: seller, category: 'selling', title: 'Bid accepted', body: 'The dealer is confirming the purchase. We’ll call you to arrange handover and payment.', link: `/auctions/${a.id}` });
@@ -397,6 +406,7 @@ export class NotificationRules implements OnModuleInit {
         body: `${formatINR(Number(i.amount_paise) - Number(i.paid_paise))} was due on ${day(i.due_at)}.${dealer ? ' Bidding and buying are paused until it is paid.' : ''}`,
         link: `/invoices/${i.id}`,
         essential: true,
+        ...(dealer ? { push: { kind: 'invoice_overdue' as const } } : {}),
       }));
     });
   }
@@ -442,6 +452,25 @@ export class InboxService {
     return { unread: await this.unread(actor) };
   }
 
+  /** The phone of this sign-in. The same phone under another person moves to the one signed in now. */
+  async registerDevice(actor: Actor, input: { push_token: string; platform: 'android' | 'ios' }): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      await trx
+        .deleteFrom('identity.user_devices')
+        .where((eb) => eb.or([eb('push_token', '=', input.push_token), eb('session_id', '=', actor.sessionId)]))
+        .execute();
+      await trx
+        .insertInto('identity.user_devices')
+        .values({ user_id: actor.userId, session_id: actor.sessionId, app: 'partners', platform: input.platform, push_token: input.push_token })
+        .onConflict((oc) => oc.column('push_token').doUpdateSet({ user_id: actor.userId, session_id: actor.sessionId, last_seen_at: new Date() }))
+        .execute();
+    });
+  }
+
+  async removeDevice(actor: Actor): Promise<void> {
+    await this.db.deleteFrom('identity.user_devices').where('session_id', '=', actor.sessionId).execute();
+  }
+
   async preferences(actor: Actor): Promise<PreferencesView> {
     const p = await this.db.selectFrom('notify.preferences').select(['whatsapp', 'sms']).where('user_id', '=', actor.userId).executeTakeFirst();
     return { whatsapp: p?.whatsapp ?? true, sms: p?.sms ?? true, in_app: true };
@@ -475,6 +504,18 @@ export class InboxController {
   @HttpCode(200)
   async read(@CurrentActor() a: Actor, @Body(zp(markReadBody)) b: z.infer<typeof markReadBody>) {
     return { data: await this.inbox.markRead(a, b) };
+  }
+
+  @Put('devices')
+  async registerDevice(@CurrentActor() a: Actor, @Body(zp(registerPhoneBody)) b: z.infer<typeof registerPhoneBody>) {
+    await this.inbox.registerDevice(a, b);
+    return { data: { ok: true } };
+  }
+
+  @Delete('devices')
+  async removeDevice(@CurrentActor() a: Actor) {
+    await this.inbox.removeDevice(a);
+    return { data: { ok: true } };
   }
 
   @Get('notification-preferences')

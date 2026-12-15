@@ -38,4 +38,4 @@ the customer site (TrustDrive) waits.**
 - Razorpay keys (test keys first) and the webhook secret.
 - A Firebase project for phone alerts, an Expo account for app builds, a Google Play developer account.
 - A lawyer's approval of the dealer agreement and of signing by phone code.
-- The real help-line number (`apps/partners-web/src/lib/help.ts`).
+- The real help-line number (`packages/partners-kit/src/help.ts`).

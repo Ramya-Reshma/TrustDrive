@@ -1,5 +1,5 @@
-import type { Dictionary } from '../i18n/en';
-import { named, placeName } from '../i18n/format';
+import type { Dictionary } from './en';
+import { named, placeName } from './format';
 
 /** "45,000 km, Petrol, Chennai": the facts a dealer looks for, in their language. */
 export function carFacts(car: { km: number | null; fuel: string | null; transmission?: string | null; city: string | null }, t: Dictionary): string {

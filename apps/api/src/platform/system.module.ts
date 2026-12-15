@@ -63,7 +63,7 @@ export class SystemService {
         (select count(*) from platform.outbox_events where dispatched_at is null)::text as outbox_pending,
         (select coalesce(extract(epoch from now() - min(occurred_at)), 0) from platform.outbox_events where dispatched_at is null)::int::text as outbox_oldest_seconds,
         (select count(*) from notify.notifications where status = 'queued')::text as notifications_queued,
-        (select count(*) from notify.notifications where status = 'failed' and created_at > now() - interval '1 day')::text as notifications_failed_24h,
+        (select count(*) from notify.notifications where status = 'failed' and (channel <> 'push' or attempts >= 5) and created_at > now() - interval '1 day')::text as notifications_failed_24h,
         (select count(*) from platform.webhook_events where error is not null and received_at > now() - interval '1 day')::text as webhook_errors_24h,
         (select count(*) from pgboss.job where state = 'failed' and created_on > now() - interval '1 day')::text as job_failures_24h,
         (select count(*) from commerce.refunds where status = 'requested' and attempts >= 3)::text as refunds_stuck,

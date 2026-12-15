@@ -1,7 +1,7 @@
 import type { DealerVehicleInfoView } from '@trust-drive/contracts';
 import { describe, expect, it } from 'vitest';
-import { en } from '../i18n/en';
-import { ta } from '../i18n/ta';
+import { en } from './en';
+import { ta } from './ta';
 import { historyLine } from './history';
 
 type Entry = DealerVehicleInfoView['history'][number];

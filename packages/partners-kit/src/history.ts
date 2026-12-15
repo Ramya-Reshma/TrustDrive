@@ -1,5 +1,5 @@
 import type { DealerVehicleInfoView } from '@trust-drive/contracts';
-import type { Dictionary } from '../i18n/en';
+import type { Dictionary } from './en';
 
 type Entry = DealerVehicleInfoView['history'][number];
 

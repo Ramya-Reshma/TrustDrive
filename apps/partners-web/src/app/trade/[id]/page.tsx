@@ -11,8 +11,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loading } from '@/components/loading';
 import { Report } from '@/components/report';
 import { useLang } from '@/i18n';
-import { day } from '@/i18n/format';
-import { carFacts } from '@/lib/car';
+import { day } from '@trust-drive/partners-kit/format';
+import { carFacts } from '@trust-drive/partners-kit/car';
 import { useSignedIn } from '@/lib/hooks';
 
 /** Trade marketplace (off unless switched on): a fixed price, confirmed with a one-time code. */

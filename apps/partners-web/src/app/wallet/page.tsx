@@ -7,7 +7,7 @@ import { Alert, Button, Card, Field, Input } from '@trust-drive/web-kit/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { Loading } from '@/components/loading';
 import { useLang } from '@/i18n';
-import { dateTime } from '@/i18n/format';
+import { dateTime } from '@trust-drive/partners-kit/format';
 import { useSignedIn } from '@/lib/hooks';
 import { payDeposit } from '@/lib/pay';
 

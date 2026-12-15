@@ -1,8 +1,8 @@
 import { ApiRequestError } from '@trust-drive/web-kit/api';
 import { describe, expect, it } from 'vitest';
-import { en } from './en';
+import { en } from '@trust-drive/partners-kit/en';
 import { describeError } from './errors';
-import { ta } from './ta';
+import { ta } from '@trust-drive/partners-kit/ta';
 
 describe('error messages', () => {
   const tooLow = new ApiRequestError(422, 'BID_TOO_LOW', 'The next bid must be at least ₹3,05,000');

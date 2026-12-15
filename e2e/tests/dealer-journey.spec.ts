@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { formatINR } from '@trust-drive/domain';
-import { en } from '../../apps/partners-web/src/i18n/en';
-import { ta } from '../../apps/partners-web/src/i18n/ta';
+import { en } from '../../packages/partners-kit/src/en';
+import { ta } from '../../packages/partners-kit/src/ta';
 import { createLiveAuction, createStaff, endAuctionNow, forgetSignInCodes, newBusiness, newPhone, photo, query } from '../support/data';
 import { checkScreen } from '../support/screen';
 import { shownCode, signIn } from '../support/sign-in';

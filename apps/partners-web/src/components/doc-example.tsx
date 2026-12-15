@@ -1,4 +1,4 @@
-import type { DocType } from '@/lib/apply';
+import type { DocType } from '@trust-drive/partners-kit/apply';
 
 /** Printed in English on the cheque itself, so it stays English in the drawing. */
 const CHEQUE_MARK = 'CANCELLED';

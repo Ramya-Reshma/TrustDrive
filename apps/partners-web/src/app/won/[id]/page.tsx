@@ -12,7 +12,7 @@ import { ClockIcon, TickIcon } from '@/components/icons';
 import { Loading } from '@/components/loading';
 import { Milestone } from '@/components/milestone';
 import { useLang } from '@/i18n';
-import { countdown, dateTime, named } from '@/i18n/format';
+import { countdown, dateTime, named } from '@trust-drive/partners-kit/format';
 import { useNow, useSignedIn } from '@/lib/hooks';
 import { payForCar } from '@/lib/pay';
 

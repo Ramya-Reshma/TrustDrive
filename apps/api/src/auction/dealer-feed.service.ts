@@ -217,7 +217,7 @@ export class DealerFeedService {
       for (const u of await this.members(m.dealer_org_id)) {
         if ((await this.sentToday(u)) >= ALERT_POLICY.maxAlertsPerDay) continue; // the rest wait: the match stays in the feed
         await this.center.send(this.db, `dealer_alert.match:${m.alert_id}:${m.auction_id}`, [
-          { userId: u, category: 'dealer', title: `Wanted car scheduled: ${title}`, body: `Starts ${ist(m.start_at)} at ${formatINR(Number(m.start_price_paise))}. It matches your saved alert.`, link: `/dealer/auctions/${m.auction_id}` },
+          { userId: u, category: 'dealer', title: `Wanted car scheduled: ${title}`, body: `Starts ${ist(m.start_at)} at ${formatINR(Number(m.start_price_paise))}. It matches your saved alert.`, link: `/dealer/auctions/${m.auction_id}`, push: { kind: 'wanted', car: title } },
         ]);
       }
       out.matched++;
@@ -242,7 +242,7 @@ export class DealerFeedService {
       const title = [s.mfg_year, s.make, s.model].filter(Boolean).join(' ') || 'Your watched car';
       for (const u of await this.members(s.dealer_org_id)) {
         if ((await this.sentToday(u)) >= ALERT_POLICY.maxAlertsPerDay) continue;
-        await this.center.send(this.db, `auction.starting_soon:${s.auction_id}:${s.dealer_org_id}`, [{ userId: u, category: 'dealer', title: `Starting in 15 minutes: ${title}`, body: `Bidding opens at ${ist(s.start_at)}.`, link: `/dealer/auctions/${s.auction_id}` }]);
+        await this.center.send(this.db, `auction.starting_soon:${s.auction_id}:${s.dealer_org_id}`, [{ userId: u, category: 'dealer', title: `Starting in 15 minutes: ${title}`, body: `Bidding opens at ${ist(s.start_at)}.`, link: `/dealer/auctions/${s.auction_id}`, push: { kind: 'starting', car: title } }]);
       }
       out.starting++;
     }
@@ -275,7 +275,7 @@ export class DealerFeedService {
       const title = [a.mfg_year, a.make, a.model].filter(Boolean).join(' ') || 'The car';
       for (const o of orgs) {
         const users = await this.members(o.dealer_org_id);
-        await this.center.send(this.db, `auction.ending_soon:${a.id}:${Math.floor(a.end_at.getTime() / 1000)}:${o.dealer_org_id}`, users.map((u) => ({ userId: u, category: 'dealer' as const, title: `Ending in 2 minutes: ${title}`, body: 'Place your final bid or set an auto-bid now.', link: `/dealer/auctions/${a.id}` })));
+        await this.center.send(this.db, `auction.ending_soon:${a.id}:${Math.floor(a.end_at.getTime() / 1000)}:${o.dealer_org_id}`, users.map((u) => ({ userId: u, category: 'dealer' as const, title: `Ending in 2 minutes: ${title}`, body: 'Place your final bid or set an auto-bid now.', link: `/dealer/auctions/${a.id}`, push: { kind: 'ending' as const, car: title } })));
         out.ending++;
       }
     }

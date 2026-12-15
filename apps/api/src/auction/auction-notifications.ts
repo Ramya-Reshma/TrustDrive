@@ -57,11 +57,11 @@ export class AuctionNotifications implements OnModuleInit {
       if (!p.outbid_dealer_org_id) return [];
       const a = await this.auction(String(p.auction_id));
       const top = await this.db.selectFrom('auction.bids').select(sql<string>`max(amount_paise)::text`.as('top')).where('auction_id', '=', a.id).where('status', '=', 'active').executeTakeFirst();
-      return this.toDealer(String(p.outbid_dealer_org_id), { title: `Outbid on ${a.title}`, body: `The highest bid is now ${formatINR(Number(top?.top ?? 0))}. Bid again or set an auto-bid.`, link: `/dealer/auctions/${a.id}` });
+      return this.toDealer(String(p.outbid_dealer_org_id), { title: `Outbid on ${a.title}`, body: `The highest bid is now ${formatINR(Number(top?.top ?? 0))}. Bid again or set an auto-bid.`, link: `/dealer/auctions/${a.id}`, push: { kind: 'outbid', car: a.title } });
     });
     this.on('auction.proxy_exhausted', 'auction.proxy_exhausted', async (p) => {
       const a = await this.auction(String(p.auction_id));
-      return this.toDealer(String(p.dealer_org_id), { title: `Your auto-bid maximum was reached on ${a.title}`, body: `Your limit of ${formatINR(Number(p.max_paise))} is no longer enough. Raise it to stay in.`, link: `/dealer/auctions/${a.id}` });
+      return this.toDealer(String(p.dealer_org_id), { title: `Your auto-bid maximum was reached on ${a.title}`, body: `Your limit of ${formatINR(Number(p.max_paise))} is no longer enough. Raise it to stay in.`, link: `/dealer/auctions/${a.id}`, push: { kind: 'auto_bid_passed', car: a.title } });
     });
 
     // ---- dealer: lost (everyone who bid and did not win)
@@ -74,46 +74,46 @@ export class AuctionNotifications implements OnModuleInit {
     // ---- dealer: negotiation
     this.on('auction.counter_offered', 'auction.counter_offered', async (p) => {
       const a = await this.auction(String(p.auction_id));
-      return this.toDealer(String(p.dealer_org_id), { title: `Counter-offer for ${a.title}: ${formatINR(Number(p.counter_paise))}`, body: 'Accept or decline within 2 hours.', link: `/dealer/auctions/${a.id}`, essential: true });
+      return this.toDealer(String(p.dealer_org_id), { title: `Counter-offer for ${a.title}: ${formatINR(Number(p.counter_paise))}`, body: 'Accept or decline within 2 hours.', link: `/dealer/auctions/${a.id}`, essential: true, push: { kind: 'offer', car: a.title } });
     });
 
     // ---- dealer: after the win
     this.on('auction.pdi_scheduled', 'auction.pdi_scheduled', async (p) => {
       const pw = await this.post(String(p.post_win_id));
       const a = await this.auction(pw.auction_id);
-      return this.toDealer(pw.dealer_org_id, { title: `Inspect ${a.title} before ${ist(pw.pdi_deadline!)}`, body: 'Check the car against its report. Raise a claim if anything does not match.', link: `/dealer/won/${pw.result_id}`, essential: true });
+      return this.toDealer(pw.dealer_org_id, { title: `Inspect ${a.title} before ${ist(pw.pdi_deadline!)}`, body: 'Check the car against its report. Raise a claim if anything does not match.', link: `/dealer/won/${pw.result_id}`, essential: true, push: { kind: 'check', car: a.title } });
     });
     this.on('auction.pdi_reminder', 'auction.pdi_reminder', async (p) => {
       const pw = await this.post(String(p.post_win_id));
       const a = await this.auction(pw.auction_id);
-      return this.toDealer(pw.dealer_org_id, { title: `Inspection due soon: ${a.title}`, body: `Confirm or claim by ${ist(pw.pdi_deadline!)}, or part of your deposit is forfeited.`, link: `/dealer/won/${pw.result_id}`, essential: true });
+      return this.toDealer(pw.dealer_org_id, { title: `Inspection due soon: ${a.title}`, body: `Confirm or claim by ${ist(pw.pdi_deadline!)}, or part of your deposit is forfeited.`, link: `/dealer/won/${pw.result_id}`, essential: true, push: { kind: 'check_soon', car: a.title } });
     });
     this.on('auction.payment_due', 'auction.payment_due', async (p) => {
       const pw = await this.post(String(p.post_win_id));
       const a = await this.auction(pw.auction_id);
       const who = p.pays === 'seller' ? 'Pay the seller directly; our team will record it.' : 'Pay Trust Drive online or by bank transfer.';
-      return this.toDealer(pw.dealer_org_id, { title: `Payment due for ${a.title}: ${formatINR(Number(pw.final_price_paise))}`, body: `${who} Due by ${ist(pw.payment_deadline!)}.`, link: `/dealer/won/${pw.result_id}`, essential: true });
+      return this.toDealer(pw.dealer_org_id, { title: `Payment due for ${a.title}: ${formatINR(Number(pw.final_price_paise))}`, body: `${who} Due by ${ist(pw.payment_deadline!)}.`, link: `/dealer/won/${pw.result_id}`, essential: true, push: { kind: 'pay', car: a.title } });
     });
     this.on('auction.payment_reminder', 'auction.payment_reminder', async (p) => {
       const pw = await this.post(String(p.post_win_id));
       const a = await this.auction(pw.auction_id);
-      return this.toDealer(pw.dealer_org_id, { title: `Payment due soon: ${a.title}`, body: `Pay by ${ist(pw.payment_deadline!)} or part of your deposit is forfeited.`, link: `/dealer/won/${pw.result_id}`, essential: true });
+      return this.toDealer(pw.dealer_org_id, { title: `Payment due soon: ${a.title}`, body: `Pay by ${ist(pw.payment_deadline!)} or part of your deposit is forfeited.`, link: `/dealer/won/${pw.result_id}`, essential: true, push: { kind: 'pay_soon', car: a.title } });
     });
     this.on('auction.delivery_scheduled', 'auction.delivery_scheduled', async (p) => {
       const pw = await this.post(String(p.post_win_id));
       const a = await this.auction(pw.auction_id);
-      return this.toDealer(pw.dealer_org_id, { title: `Delivery booked: ${a.title}`, body: `${p.mode === 'doorstep' ? 'Doorstep delivery' : 'Pick-up at the hub'} on ${ist(String(p.slot_at))}.`, link: `/dealer/won/${pw.result_id}` });
+      return this.toDealer(pw.dealer_org_id, { title: `Delivery booked: ${a.title}`, body: `${p.mode === 'doorstep' ? 'Doorstep delivery' : 'Pick-up at the hub'} on ${ist(String(p.slot_at))}.`, link: `/dealer/won/${pw.result_id}`, push: { kind: 'delivery', car: a.title } });
     });
     this.on('auction.claim_decided', 'auction.claim_decided', async (p) => {
       const a = await this.auction(String(p.auction_id));
       const pw = await this.db.selectFrom('auction.post_win').select(['dealer_org_id', 'result_id']).where('auction_id', '=', a.id).orderBy('created_at', 'desc').limit(1).executeTakeFirstOrThrow();
       const what = p.decision === 'reject' ? 'Your claim was not upheld. Payment is now due.' : p.decision === 'reprice' ? 'Your claim was upheld: the price was reduced. Payment is now due.' : 'Your claim was upheld: the deal is cancelled at no cost to you.';
-      return this.toDealer(pw.dealer_org_id, { title: `Claim decided: ${a.title}`, body: what, link: `/dealer/won/${pw.result_id}`, essential: true });
+      return this.toDealer(pw.dealer_org_id, { title: `Claim decided: ${a.title}`, body: what, link: `/dealer/won/${pw.result_id}`, essential: true, push: { kind: 'claim', car: a.title } });
     });
 
     // ---- dealer: wallet
     this.on('dealer.deposit_topped_up', 'dealer.deposit_topped_up', async (p) => this.toDealer(String(p.organisation_id), { title: `Deposit received: ${formatINR(Number(p.amount_paise))}`, body: 'Your buying limit has been updated.', link: '/dealer/wallet' }));
-    this.on('dealer.deposit_low', 'dealer.deposit_low', async (p) => this.toDealer(String(p.organisation_id), { title: 'Your deposit is low', body: 'Top up your deposit to keep bidding.', link: '/dealer/wallet', essential: true }));
+    this.on('dealer.deposit_low', 'dealer.deposit_low', async (p) => this.toDealer(String(p.organisation_id), { title: 'Your deposit is low', body: 'Top up your deposit to keep bidding.', link: '/dealer/wallet', essential: true, push: { kind: 'deposit_low' } }));
 
     // ---- seller
     this.on('auction.negotiation_started', 'auction.negotiation_started', async (p) => {

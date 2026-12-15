@@ -14,9 +14,9 @@ import { CallLink } from '@/components/call-link';
 import { LanguageButton } from '@/components/language-button';
 import { Wordmark } from '@/components/wordmark';
 import { useLang } from '@/i18n';
-import { placeName } from '@/i18n/format';
-import { cleanGstin, GSTIN_EXAMPLE, gstinOk, PAN_EXAMPLE } from '@/lib/apply';
-import { currentStep, hoursLeft } from '@/lib/onboarding';
+import { placeName } from '@trust-drive/partners-kit/format';
+import { cleanGstin, GSTIN_EXAMPLE, gstinOk, PAN_EXAMPLE } from '@trust-drive/partners-kit/apply';
+import { currentStep, hoursLeft } from '@trust-drive/partners-kit/onboarding';
 
 interface City {
   slug: string;

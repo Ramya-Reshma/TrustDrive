@@ -37,9 +37,9 @@ Partners and Admin websites) are built. Next in the roadmap: finish Phase 1's ac
 ## Open items (in rough priority)
 1. Partners launch: follow `docs/plans/launch-partners.md` (approved 15 Dec 2026; it includes the phone app of
    `docs/plans/phase-2.md`).
-2. `HELP_PHONE` in `apps/partners-web/src/lib/help.ts` is a placeholder number.
+2. `HELP_PHONE` in `packages/partners-kit/src/help.ts` is a placeholder number.
 3. A Tamil speaker should check all Tamil wording, above all the `join` and `onboarding` blocks of
-   `apps/partners-web/src/i18n/ta.ts` (new lines were added on 15 Dec 2026).
+   `packages/partners-kit/src/ta.ts` (new lines were added on 15 Dec 2026).
 4. The dealer agreement needs a lawyer; Aadhaar eSign is simulated. The dealer phone app (`apps/dealer`) was never run on a
    device and is not in the pnpm workspace.
 5. The browser tests (`e2e/`) run on a developer's computer only, not in CI.

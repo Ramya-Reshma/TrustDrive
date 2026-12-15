@@ -4,9 +4,9 @@ import type { DealerAuctionView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useLang } from '@/i18n';
-import { countdown, dateTime } from '@/i18n/format';
-import { carFacts } from '@/lib/car';
-import { standing } from '@/lib/standing';
+import { countdown, dateTime } from '@trust-drive/partners-kit/format';
+import { carFacts } from '@trust-drive/partners-kit/car';
+import { standing } from '@trust-drive/partners-kit/standing';
 import { ClockIcon } from './icons';
 
 /** One car in a list: photo, what it is, the price now, the time left and where the dealer stands. */

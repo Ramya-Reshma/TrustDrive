@@ -9,7 +9,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { AuctionCard } from '@/components/auction-card';
 import { Loading } from '@/components/loading';
 import { useLang } from '@/i18n';
-import { placeName } from '@/i18n/format';
+import { placeName } from '@trust-drive/partners-kit/format';
 import { useNow, useSignedIn } from '@/lib/hooks';
 
 const TABS = ['live', 'upcoming', 'my_bids', 'won', 'lost', 'watching'] as const;

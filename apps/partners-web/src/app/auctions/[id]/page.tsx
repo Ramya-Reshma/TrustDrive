@@ -12,11 +12,11 @@ import { ClockIcon, TickIcon } from '@/components/icons';
 import { Loading } from '@/components/loading';
 import { Papers, Report } from '@/components/report';
 import { useLang } from '@/i18n';
-import { countdown, dateTime } from '@/i18n/format';
-import { needsConfirm, quickBids } from '@/lib/bids';
-import { carFacts } from '@/lib/car';
+import { countdown, dateTime } from '@trust-drive/partners-kit/format';
+import { needsConfirm, quickBids } from '@trust-drive/partners-kit/bids';
+import { carFacts } from '@trust-drive/partners-kit/car';
 import { useNow, useSignedIn } from '@/lib/hooks';
-import { standing } from '@/lib/standing';
+import { standing } from '@trust-drive/partners-kit/standing';
 
 type Notice = 'placed' | 'autoSaved' | 'autoStopped' | 'extended';
 const STANDING_TONE = {

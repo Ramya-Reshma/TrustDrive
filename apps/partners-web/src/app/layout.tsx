@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Noto_Sans_Tamil } from 'next/font/google';
 import { cookies, headers } from 'next/headers';
 import type { ReactNode } from 'react';
-import { headerLanguages, htmlLang, initialLanguage, LANG_COOKIE } from '@/i18n/language';
+import { headerLanguages, htmlLang, initialLanguage, LANG_COOKIE } from '@trust-drive/partners-kit/language';
 import { Providers } from './providers';
 import './globals.css';
 

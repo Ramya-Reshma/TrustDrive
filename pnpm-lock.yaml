@@ -184,6 +184,9 @@ importers:
       '@trust-drive/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@trust-drive/partners-kit':
+        specifier: workspace:*
+        version: link:../../packages/partners-kit
       '@trust-drive/web-kit':
         specifier: workspace:*
         version: link:../../packages/web-kit
@@ -310,6 +313,25 @@ importers:
 
   packages/domain:
     devDependencies:
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 3.2.7
+        version: 3.2.7(@types/node@22.20.7)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.15)
+
+  packages/partners-kit:
+    dependencies:
+      '@trust-drive/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@trust-drive/domain':
+        specifier: workspace:*
+        version: link:../domain
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.7
+        version: 22.20.7
       typescript:
         specifier: 5.9.3
         version: 5.9.3

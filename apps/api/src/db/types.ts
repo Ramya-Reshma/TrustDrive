@@ -196,6 +196,17 @@ export interface MediaAccessLogTable {
   accessed_at: Generated<Date>;
 }
 
+/** Phones that get alerts; each belongs to one sign-in. */
+export interface UserDevicesTable {
+  id: Generated<string>;
+  user_id: string;
+  session_id: string;
+  app: 'partners';
+  platform: 'android' | 'ios';
+  push_token: string;
+  created_at: Generated<Date>;
+  last_seen_at: Generated<Date>;
+}
 export interface NotificationsTable {
   id: Generated<string>;
   dedupe_key: string | null;
@@ -1756,6 +1767,7 @@ export interface Database {
   'identity.parties': PartiesTable;
   'identity.staff_profiles': StaffProfilesTable;
   'identity.staff_devices': StaffDevicesTable;
+  'identity.user_devices': UserDevicesTable;
   'media.media_objects': MediaObjectsTable;
   'media.media_access_log': MediaAccessLogTable;
   'notify.notifications': NotificationsTable;
