@@ -1,8 +1,8 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, Text, View } from 'react-native';
-import { errorText } from './api';
 import { CaptureModal, type Guide } from './CaptureModal';
+import { useLang } from './i18n';
 import { colors } from './ui';
 import { uploadDealerPhoto } from './upload';
 
@@ -12,97 +12,93 @@ export interface Uploaded {
 }
 
 /**
- * One photo in an onboarding step: take it (or, for documents, choose it from the gallery), upload it
- * straight away as a private dealer document, and show it with a retake button.
+ * One photo: take it (or, for papers, choose it from the gallery). It is uploaded straight away as a private dealer
+ * document, and can be taken again. If the upload fails the photo is kept and can be sent again without retaking it.
  */
 export function PhotoSlot({
   label,
-  title,
   guide,
   value,
   onChange,
   allowGallery = false,
-  onCapturedUri,
+  optional = false,
+  onTaken,
 }: {
   label: string;
-  title: string;
   guide: Guide;
   value: Uploaded | null;
-  onChange: (v: Uploaded | null) => void;
+  onChange: (v: Uploaded) => void;
   allowGallery?: boolean;
-  /** Called with the local photo as soon as it is taken (e.g. to read the location). */
-  onCapturedUri?: (uri: string) => void;
+  optional?: boolean;
+  /** Called as soon as the photo is taken (e.g. to read the location). */
+  onTaken?: () => void;
 }) {
+  const { t, error: say } = useLang();
   const [camera, setCamera] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [unsent, setUnsent] = useState<{ uri: string; mime: string; failed: unknown } | null>(null);
 
-  async function upload(uri: string, mime = 'image/jpeg') {
+  async function upload(uri: string, mime: string) {
     setBusy(true);
-    setError(null);
+    setUnsent(null);
     try {
       onChange({ mediaId: await uploadDealerPhoto(uri, mime), uri });
-    } catch (e) {
-      setError(errorText(e));
+    } catch (failed) {
+      setUnsent({ uri, mime, failed });
     } finally {
       setBusy(false);
     }
   }
-
   async function fromGallery() {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
     const a = res.canceled ? null : res.assets[0];
     if (a) await upload(a.uri, a.mimeType === 'image/png' ? 'image/png' : 'image/jpeg');
   }
-
   function start() {
     if (!allowGallery) return setCamera(true);
-    Alert.alert(label, 'Take a photo or choose one', [
-      { text: 'Camera', onPress: () => setCamera(true) },
-      { text: 'Gallery', onPress: () => void fromGallery() },
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(label, t.app.choosePhoto, [
+      { text: t.app.cancel, style: 'cancel' },
+      { text: t.app.gallery, onPress: () => void fromGallery() },
+      { text: t.app.camera, onPress: () => setCamera(true) },
     ]);
   }
 
   return (
-    <View style={{ flex: 1, minWidth: 140, gap: 6 }}>
-      <Text style={{ fontSize: 14, color: colors.muted }}>
+    <View style={{ flexGrow: 1, flexBasis: '45%', gap: 6 }}>
+      <Text style={{ fontSize: 15, color: colors.ink }}>
         {label}
-        <Text style={{ color: colors.red }}>*</Text>
+        {optional ? ` (${t.common.optional})` : <Text style={{ color: colors.red }}>*</Text>}
       </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={value ? `Retake ${label}` : `Upload ${label}`}
-        onPress={start}
-        disabled={busy}
-        style={{ height: 120, borderRadius: 16, backgroundColor: colors.greenLight, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}
-      >
+      <Pressable accessibilityRole="button" accessibilityLabel={value ? `${t.onboarding.change}: ${label}` : t.onboarding.uploadFor(label)} onPress={start} disabled={busy} style={{ height: 130, borderRadius: 16, backgroundColor: colors.greenLight, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', padding: value ? 0 : 8 }}>
         {busy ? (
-          <ActivityIndicator color={colors.green} />
+          <ActivityIndicator accessibilityLabel={t.onboarding.uploading} color={colors.green} />
         ) : value ? (
           <>
             <Image source={{ uri: value.uri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
-            <View style={{ position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: colors.white, fontSize: 16 }}>⟲</Text>
-            </View>
+            <Text style={{ position: 'absolute', top: 8, right: 8, backgroundColor: colors.ink, color: colors.white, borderRadius: 10, overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 3, fontSize: 13 }}>{t.onboarding.change}</Text>
           </>
         ) : (
           <>
-            <Text style={{ fontSize: 22, color: colors.greenDark }}>⬆</Text>
-            <Text style={{ color: colors.greenDark, fontSize: 15, fontWeight: '600', textAlign: 'center' }}>Upload{'\n'}{label}</Text>
+            <Text style={{ fontSize: 24, color: colors.greenDark }}>⬆</Text>
+            <Text style={{ color: colors.greenDark, fontSize: 15, fontWeight: '600', textAlign: 'center' }}>{t.onboarding.uploadFor(label)}</Text>
           </>
         )}
       </Pressable>
-      {error && <Text style={{ color: colors.red, fontSize: 12 }}>{error}</Text>}
+      {unsent && !busy && (
+        <Pressable accessibilityRole="button" onPress={() => void upload(unsent.uri, unsent.mime)} style={{ minHeight: 46, justifyContent: 'center' }}>
+          <Text style={{ color: colors.red, fontSize: 14 }}>{say(unsent.failed)}</Text>
+          <Text style={{ color: colors.greenDark, fontSize: 15, fontWeight: '700' }}>{t.app.retry}</Text>
+        </Pressable>
+      )}
       <CaptureModal
         visible={camera}
-        title={title}
+        title={label}
         guide={guide}
         onCancel={() => setCamera(false)}
         onCaptured={(uri) => {
           setCamera(false);
-          onCapturedUri?.(uri);
-          void upload(uri);
+          onTaken?.();
+          void upload(uri, 'image/jpeg');
         }}
       />
     </View>

@@ -1,28 +1,53 @@
-# Trust Drive Partners (Expo)
+# Trust Partners, the dealer app (Expo)
 
-The dealer app: onboarding after the web sign-up at `/partners`, then live auctions and bidding.
-See `docs/dealer-onboarding/README.md` for the whole flow.
+The same steps, words and rules as the Partners website, on an Android phone, in English and Tamil. The words, the
+next-step card, the quick bids and the date formats come from `packages/partners-kit`, which the website uses too; a test
+there fails if a word is typed straight into a screen.
 
 **What it does**
-- Phone-OTP sign-in (token in the Keystore/Keychain) with the number used on the website.
-- Onboarding in five steps: business information; owner's selfie (front camera, oval guide) and
-  place-of-business photo with location; Aadhaar front/back and PAN; ₹10,000 refundable deposit or
-  "I'll pay later"; business documents (camera or gallery). Each photo is uploaded straight away as a
-  private dealer document (upload slot → PUT → complete).
-- The dealer agreement, signed with Aadhaar eSign (Aadhaar/VID with consent, then OTP). Signing submits
-  the dealer for review.
-- "Explore app via free trial": 48 hours of live and upcoming auctions, car photos and reports, bidding within
-  the trial limit.
+- Sign in or sign up with a phone code. The sign-in is kept in the phone's secure storage.
+- The five joining steps with the phone's camera and location, then the agreement, signed with a phone code.
+- Home: the one thing to do next, the dealer's numbers, cars to finish, invoices and RC transfers.
+- Auctions: six lists, filters, live prices, quick bids, own amount, auto-bid, secret bids and price offers.
+- A won car from confirming to delivery, with claims and online payment. Money: deposit, statement and refund.
+- Alerts on the phone; tapping one opens the car, the invoice or the message it is about.
 
-**Status:** type-checked and bundled for Android (`npx expo export`), **not yet run on a phone or emulator**.
+Not in the app: the fixed-price trade pages (switched off for launch) and printing an invoice (use the website).
 
-Like the inspector app it is not part of the pnpm workspace; install it on its own:
+## Run it
+
+It is not part of the pnpm workspace, but it uses the workspace's code, so install both:
 
 ```bash
+pnpm install          # in the top folder, for the shared types
 cd apps/dealer
 npm install
 EXPO_PUBLIC_API_URL=http://<your-computer-LAN-IP>:4000 npx expo start
 ```
 
-Scan the QR code with Expo Go, or press `a` for an Android emulator (default API URL there: `http://10.0.2.2:4000`).
-In development, sign-in codes and the eSign OTP (`123456`) are shown on screen.
+Scan the QR code with Expo Go, or press `a` for an Android emulator (there the default address is
+`http://10.0.2.2:4000`). Codes show on the screen while the API has `OTP_DEV_ECHO=true`, and payments are simulated until
+the API has Razorpay keys.
+
+Check it with `npx tsc --noEmit` and `npx expo export --platform android`.
+
+## Alerts
+
+Alerts do not work in Expo Go. They need a build of our own with the Firebase project's `google-services.json` in this
+folder (package `com.trustdrive.partners`), and `PUSH_DRIVER=fcm` with `FCM_SERVICE_ACCOUNT` on the API. Without the file
+the app still builds, and the Account page says that alerts do not work on this phone yet.
+
+## Build for phones
+
+With an Expo account (`npx eas-cli login`), and the API's public https address set as `EXPO_PUBLIC_API_URL` for the
+`preview` and `production` environments on expo.dev:
+
+```bash
+npx eas-cli build --platform android --profile preview      # an APK to install on test phones
+npx eas-cli build --platform android --profile production   # the bundle for the Play Store
+```
+
+The address must be https: Android does not let a finished app use plain http.
+
+**Status (15 Dec 2026):** type-checked and bundled for Android. Not yet run on a phone, and alerts and Razorpay have not
+been tried with the real services.

@@ -1,6 +1,12 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "strict": true
-  }
+    "strict": true,
+    "paths": {
+      "@trust-drive/domain": ["../../packages/domain/src/index.ts"],
+      "@trust-drive/contracts": ["../../packages/contracts/src/index.ts"],
+      "@trust-drive/partners-kit/*": ["../../packages/partners-kit/src/*"]
+    }
+  },
+  "include": ["App.tsx", "index.ts", "src"]
 }

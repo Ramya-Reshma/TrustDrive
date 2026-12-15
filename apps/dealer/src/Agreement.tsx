@@ -1,157 +1,138 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { api, errorText } from './api';
-import type { AgreementView, OnboardingView } from './types';
-import { Banner, Button, colors, styles } from './ui';
+import type { AgreementMethod, DealerAgreementView, DealerOnboardingView, EsignStartResult } from '@trust-drive/contracts';
+import { useCallback, useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
+import { api } from './api';
+import { digits } from './bits';
+import { useLang } from './i18n';
+import { useBack } from './nav';
+import { Banner, Button, Card, Checkbox, colors, Field, Input, Loading, Screen, styles, TextLink } from './ui';
 
 /**
- * Step 1: read the dealer agreement. Step 2: Aadhaar eSign: Aadhaar or Virtual ID with consent,
- * then the OTP sent to the Aadhaar-linked mobile. The Aadhaar number goes to the eSign provider
- * only; Trust Drive keeps its last four digits.
+ * Read the dealer agreement, then sign it with a code sent to the dealer's registered number. If Aadhaar eSign is
+ * switched on instead, the number goes to the eSign provider only and is cleared here as soon as it is used.
  */
-export function AgreementScreen({ onClose, onSigned }: { onClose: () => void; onSigned: (v: OnboardingView) => void }) {
-  const [doc, setDoc] = useState<AgreementView | null>(null);
-  const [stage, setStage] = useState<'read' | 'aadhaar' | 'otp'>('read');
+export function AgreementScreen({ method, onClose, onSigned }: { method: AgreementMethod; onClose: () => void; onSigned: (v: DealerOnboardingView) => void }) {
+  const { t, error: say } = useLang();
+  const o = t.onboarding;
+  const withAadhaar = method === 'aadhaar';
+  const [doc, setDoc] = useState<DealerAgreementView | null>(null);
+  const [stage, setStage] = useState<'read' | 'ask' | 'code'>('read');
   const [aadhaar, setAadhaar] = useState('');
-  const [show, setShow] = useState(false);
   const [consent, setConsent] = useState(false);
-  const [request, setRequest] = useState<{ request_id: string; aadhaar_last4: string; dev_otp?: string } | null>(null);
+  const [request, setRequest] = useState<EsignStartResult | null>(null);
   const [otp, setOtp] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
 
-  useEffect(() => {
-    void api<{ data: AgreementView }>('/dealer/onboarding/agreement')
-      .then((r) => setDoc(r.data))
-      .catch((e) => setError(errorText(e)));
+  const back = () => (stage === 'read' ? onClose() : setStage('read'));
+  useBack(() => {
+    back();
+    return true;
+  });
+
+  const load = useCallback(async () => {
+    setFailed(null);
+    try {
+      setDoc((await api<{ data: DealerAgreementView }>('/dealer/onboarding/agreement')).data);
+    } catch (e) {
+      setFailed(e);
+    }
   }, []);
+  useEffect(() => void load(), [load]);
 
-  async function sendOtp() {
+  async function run(fn: () => Promise<void>) {
     setBusy(true);
-    setError(null);
+    setFailed(null);
     try {
-      const r = await api<{ data: { request_id: string; aadhaar_last4: string; dev_otp?: string } }>('/dealer/onboarding/esign', { method: 'POST', json: { aadhaar_or_vid: aadhaar, consent: true } });
-      setRequest(r.data);
+      await fn();
+    } catch (e) {
+      setFailed(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const send = () =>
+    run(async () => {
+      setRequest((await api<{ data: EsignStartResult }>('/dealer/onboarding/esign', { method: 'POST', json: { consent: true, ...(withAadhaar ? { aadhaar_or_vid: aadhaar } : {}) } })).data);
       setOtp('');
-      setStage('otp');
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function verify() {
-    if (!request) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await api<{ data: OnboardingView }>('/dealer/onboarding/esign/verify', { method: 'POST', json: { request_id: request.request_id, otp } });
+      setStage('code');
+    });
+  const verify = () =>
+    run(async () => {
+      const v = (await api<{ data: DealerOnboardingView }>('/dealer/onboarding/esign/verify', { method: 'POST', json: { request_id: request!.request_id, otp } })).data;
       setAadhaar('');
-      onSigned(r.data);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+      onSigned(v);
+    });
 
-  const aadhaarOk = /^([0-9]{12}|[0-9]{16})$/.test(aadhaar);
+  const problem = failed !== null && <Banner tone="error">{say(failed)}</Banner>;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, paddingTop: 48, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line }}>
-        <Text style={{ flex: 1, fontSize: 20, fontWeight: '800', color: colors.ink }}>✍ Onboarding document</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={12}>
-          <Text style={{ fontSize: 24, color: colors.ink }}>✕</Text>
-        </Pressable>
-      </View>
-      <View style={{ backgroundColor: colors.ink, padding: 14 }}>
-        <Text style={{ color: colors.white, fontSize: 16, textAlign: 'center' }}>{stage === 'read' ? 'Step 1: Please review and sign the document.' : 'Step 2: Complete your signing.'}</Text>
-      </View>
-
+    <Screen onBack={back}>
+      <Text style={styles.title}>{o.agreement}</Text>
+      <Banner>{stage === 'read' ? o.readStep : o.signStep}</Banner>
       {stage === 'read' ? (
-        <>
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 120 }}>
-            {!doc ? (
-              error ? <Banner tone="error">{error}</Banner> : <ActivityIndicator color={colors.green} />
-            ) : (
-              <View style={[styles.card, { gap: 10 }]}>
-                <Text style={{ fontSize: 17, fontWeight: '800', textAlign: 'center', textDecorationLine: 'underline' }}>{doc.title}</Text>
-                <Text style={[styles.muted, { textAlign: 'center' }]}>Version {doc.version}</Text>
-                {doc.sections.map((s) => (
-                  <View key={s.heading} style={{ gap: 4 }}>
-                    <Text style={{ fontWeight: '700', color: colors.ink }}>{s.heading}</Text>
-                    {s.body.map((p, i) => (
-                      <Text key={i} style={{ color: colors.ink, fontSize: 13, lineHeight: 19 }}>
-                        {p}
-                      </Text>
-                    ))}
-                  </View>
-                ))}
-                <View style={{ borderWidth: 1, borderStyle: 'dashed', borderColor: colors.muted, borderRadius: 8, padding: 8, alignSelf: 'flex-start' }}>
-                  <Text style={{ fontWeight: '700' }}>Signature</Text>
-                  <Text style={styles.muted}>{doc.party.dealer_name}</Text>
+        !doc ? (
+          failed !== null ? (
+            <>
+              {problem}
+              <Button label={t.app.retry} variant="secondary" onPress={() => void load()} />
+            </>
+          ) : (
+            <Loading />
+          )
+        ) : (
+          <>
+            <Text style={styles.muted}>{o.agreementNote}</Text>
+            <Card>
+              <Text style={[styles.h2, { textAlign: 'center' }]}>{doc.title}</Text>
+              <Text style={[styles.muted, { textAlign: 'center' }]}>{o.version(String(doc.version))}</Text>
+              {doc.sections.map((s) => (
+                <View key={s.heading} style={{ gap: 4 }}>
+                  <Text style={styles.bold}>{s.heading}</Text>
+                  {s.body.map((p, i) => (
+                    <Text key={i} style={{ color: colors.ink, fontSize: 15, lineHeight: 22 }}>
+                      {p}
+                    </Text>
+                  ))}
                 </View>
+              ))}
+              <View style={{ borderWidth: 1, borderStyle: 'dashed', borderColor: colors.muted, borderRadius: 8, padding: 10, alignSelf: 'flex-start' }}>
+                <Text style={styles.bold}>{o.signature}</Text>
+                <Text style={styles.muted}>{doc.party.dealer_name}</Text>
               </View>
-            )}
-          </ScrollView>
-          <View style={{ position: 'absolute', left: 16, right: 16, bottom: 24 }}>
-            <Button label="Sign with Aadhaar verification" disabled={!doc} onPress={() => setStage('aadhaar')} />
-          </View>
-        </>
+            </Card>
+            <Button label={o.sign} onPress={() => setStage('ask')} />
+          </>
+        )
       ) : (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-          <View style={[styles.card, { gap: 12 }]}>
-            <Text style={{ fontSize: 15, fontWeight: '700', textAlign: 'center' }}>Aadhaar eSign</Text>
-            <Text style={[styles.muted, { textAlign: 'center' }]}>Trust Drive has requested you to digitally sign the dealer agreement.</Text>
-            {stage === 'aadhaar' ? (
-              <>
-                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(!consent)} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
-                  <View style={{ width: 22, height: 22, borderWidth: 2, borderColor: consent ? colors.green : colors.muted, backgroundColor: consent ? colors.green : colors.white, borderRadius: 4, alignItems: 'center', justifyContent: 'center' }}>
-                    {consent && <Text style={{ color: colors.white, fontWeight: '900' }}>✓</Text>}
-                  </View>
-                  <Text style={{ flex: 1, fontSize: 13, color: colors.ink }}>
-                    I authorise the eSign provider to use my Aadhaar / Virtual ID to authenticate me with UIDAI by OTP, only to electronically sign this agreement. Trust Drive does not store my Aadhaar number.
-                  </Text>
-                </Pressable>
-                <Text style={styles.label}>VID / Aadhaar</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <TextInput
-                    style={[styles.input, { flex: 1 }]}
-                    value={aadhaar}
-                    onChangeText={(v) => setAadhaar(v.replace(/\D/g, ''))}
-                    keyboardType="number-pad"
-                    maxLength={16}
-                    secureTextEntry={!show}
-                    placeholder="Enter VID / Aadhaar"
-                    autoComplete="off"
-                  />
-                  <Pressable accessibilityRole="button" accessibilityLabel={show ? 'Hide number' : 'Show number'} onPress={() => setShow(!show)} hitSlop={8}>
-                    <Text style={{ fontSize: 20 }}>{show ? '🙈' : '👁'}</Text>
-                  </Pressable>
-                </View>
-                {error && <Banner tone="error">{error}</Banner>}
-                <View style={{ flexDirection: 'row', gap: 12 }}>
-                  <Button label={busy ? 'Sending…' : 'Send OTP'} disabled={busy || !consent || !aadhaarOk} onPress={() => void sendOtp()} style={{ flex: 1 }} />
-                  <Button label="Cancel" variant="secondary" onPress={() => setStage('read')} style={{ flex: 1 }} />
-                </View>
-              </>
-            ) : (
-              <>
-                <Text style={{ color: colors.ink }}>Enter the OTP sent to the mobile number linked to Aadhaar XXXX XXXX {request?.aadhaar_last4}.</Text>
-                <TextInput style={styles.input} value={otp} onChangeText={(v) => setOtp(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={6} placeholder="6-digit OTP" autoComplete="one-time-code" />
-                {request?.dev_otp && <Banner>Development mode: the eSign OTP is {request.dev_otp}</Banner>}
-                {error && <Banner tone="error">{error}</Banner>}
-                <View style={{ flexDirection: 'row', gap: 12 }}>
-                  <Button label={busy ? 'Verifying…' : 'Verify OTP'} disabled={busy || otp.length !== 6} onPress={() => void verify()} style={{ flex: 1 }} />
-                  <Button label="Resend OTP" variant="secondary" disabled={busy} onPress={() => setStage('aadhaar')} style={{ flex: 1 }} />
-                </View>
-              </>
-            )}
-          </View>
-          <Text style={[styles.muted, { textAlign: 'center' }]}>Please don't close the app or go back while signing.</Text>
-        </ScrollView>
+        <Card style={{ gap: 14 }}>
+          {stage === 'ask' ? (
+            <>
+              <Checkbox checked={consent} onChange={setConsent} label={withAadhaar ? o.consentAadhaar : o.consent} />
+              {withAadhaar && (
+                <Field label={o.aadhaarNumber}>
+                  <Input value={aadhaar} onChangeText={(v) => setAadhaar(digits(v))} keyboardType="number-pad" maxLength={16} secureTextEntry autoComplete="off" />
+                </Field>
+              )}
+              {problem}
+              <Button label={busy ? o.sending : o.sendOtp} disabled={busy || !consent || (withAadhaar && !/^([0-9]{12}|[0-9]{16})$/.test(aadhaar))} onPress={() => void send()} />
+            </>
+          ) : (
+            <>
+              <Field label={(withAadhaar ? o.otpAadhaar : o.otp)(request?.sent_to_last4 ?? '')}>
+                <Input value={otp} onChangeText={(v) => setOtp(digits(v))} keyboardType="number-pad" maxLength={6} autoComplete="one-time-code" autoFocus style={{ fontSize: 24, letterSpacing: 6, textAlign: 'center' }} />
+              </Field>
+              {request?.dev_otp && (
+                <Banner>
+                  {o.devOtp} {request.dev_otp}
+                </Banner>
+              )}
+              {problem}
+              <Button label={busy ? t.join.wait : o.verify} disabled={busy || otp.length !== 6} onPress={() => void verify()} />
+              <TextLink label={o.resend} onPress={() => setStage('ask')} style={{ textAlign: 'center' }} />
+            </>
+          )}
+        </Card>
       )}
-    </View>
+    </Screen>
   );
 }

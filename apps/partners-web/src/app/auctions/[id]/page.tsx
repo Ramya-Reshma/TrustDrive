@@ -7,7 +7,7 @@ import { useAuctionStream } from '@trust-drive/web-kit/auction-stream';
 import { Alert, Button, Card, Field, Input } from '@trust-drive/web-kit/ui';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ClockIcon, TickIcon } from '@/components/icons';
 import { Loading } from '@/components/loading';
 import { Papers, Report } from '@/components/report';
@@ -83,10 +83,13 @@ export default function AuctionPage() {
     () => void load(),
   );
 
+  // The server's clock, not the phone's: from the stream, or from the last answer while there is no stream.
+  const serverTime = a?.server_time;
+  const readSkew = useMemo(() => (serverTime ? Date.parse(serverTime) - Date.now() : 0), [serverTime]);
+
   if (!a) return failed !== null ? <Alert>{error(failed)}</Alert> : <Loading />;
   const s = t.auction;
-  // The server's clock, not the phone's.
-  const serverNow = now + (live ? skewMs : Date.parse(a.server_time) - Date.now());
+  const serverNow = now + (live ? skewMs : readSkew);
   const running = a.status === 'scheduled' || a.status === 'live';
   const upcoming = running && Date.parse(a.start_at) > serverNow;
   const open = running && !upcoming && Date.parse(a.end_at) > serverNow;

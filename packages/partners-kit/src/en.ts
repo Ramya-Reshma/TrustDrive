@@ -580,6 +580,36 @@ export const en = {
     devCode: 'Development mode: your code is',
   },
 
+  /** Only on the phone app. */
+  app: {
+    retry: 'Try again',
+    choosePhoto: 'Take a photo or choose one',
+    camera: 'Camera',
+    gallery: 'Gallery',
+    cancel: 'Cancel',
+    needCamera: 'We need the camera for this photo.',
+    allowCamera: 'Allow the camera',
+    takePhoto: 'Take the photo',
+    closeCamera: 'Close the camera',
+    hints: { oval: 'Keep your face inside the circle', box: 'Keep the front of your shop in the box', card: 'Fit the whole paper inside the frame' },
+    payment: 'Payment',
+    closePayment: 'Close',
+    stopPaying: 'Stop the payment?',
+    stopPayingBody: 'If you already paid, wait a little. It shows in your money soon.',
+    keepPaying: 'Go on paying',
+    stop: 'Stop',
+    alerts: {
+      title: 'Alerts on this phone',
+      body: 'We tell you when someone bids more, when you win, and when to pay.',
+      turnOn: 'Turn on alerts',
+      on: 'Alerts are on.',
+      blocked: 'Alerts are off in the phone settings.',
+      settings: 'Open phone settings',
+      missing: 'Alerts do not work on this phone yet.',
+    },
+    dateHint: 'Day/month/year',
+  },
+
   /** Shared screens: sign-in, messages, invoices and RC transfers. */
   kit: {
     locale: 'en-IN',

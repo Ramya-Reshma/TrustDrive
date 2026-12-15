@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Trust Drive Partners",
+    "name": "Trust Partners",
     "slug": "trust-drive-partners",
     "scheme": "trustdrivepartners",
     "version": "0.1.0",
@@ -16,9 +16,10 @@
     },
     "plugins": [
       "expo-secure-store",
-      ["expo-camera", { "cameraPermission": "Trust Drive Partners uses the camera for your selfie, your shop photo and your KYC documents." }],
-      ["expo-image-picker", { "photosPermission": "Trust Drive Partners lets you choose photos of your KYC and business documents." }],
-      ["expo-location", { "locationWhenInUsePermission": "Trust Drive Partners records where your place-of-business photo is taken to verify your shop." }]
+      ["expo-camera", { "cameraPermission": "Trust Partners uses the camera for your selfie, your shop photo and your KYC documents." }],
+      ["expo-image-picker", { "photosPermission": "Trust Partners lets you choose photos of your KYC and business documents." }],
+      ["expo-location", { "locationWhenInUsePermission": "Trust Partners records where your place-of-business photo is taken to verify your shop." }],
+      ["expo-notifications", { "color": "#17832c", "defaultChannel": "alerts" }]
     ]
   }
 }

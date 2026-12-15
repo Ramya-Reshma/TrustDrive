@@ -1,272 +1,236 @@
+import type { DealerOnboardingView, Locale, MeView } from '@trust-drive/contracts';
+import { placeOf } from '@trust-drive/partners-kit/links';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { AgreementScreen } from './src/Agreement';
-import { api, ApiError, errorText, getToken, setToken } from './src/api';
-import { Auctions } from './src/Auctions';
-import { DepositStep, Onboarding } from './src/Onboarding';
-import type { OnboardingView } from './src/types';
-import { Banner, Button, Card, colors, rupees, styles, Wordmark } from './src/ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Account } from './src/Account';
+import { api, getToken, setToken, whenSignedOut } from './src/api';
+import { Auction } from './src/Auction';
+import { Auctions, FEEDS, type Feed } from './src/Auctions';
+import { CallLink } from './src/bits';
+import { CarAlerts } from './src/CarAlerts';
+import { Home } from './src/Home';
+import { LanguageProvider, startLanguage, useLang } from './src/i18n';
+import { Invoice } from './src/Invoice';
+import { Join } from './src/Join';
+import { Messages } from './src/Messages';
+import { Money } from './src/Money';
+import { NavContext, TABS, useBack, useNav, type Route, type Tab } from './src/nav';
+import { Onboarding } from './src/Onboarding';
+import { PayProvider } from './src/pay';
+import { onAlertTapped, onTokenChanged, turnOnAlerts } from './src/push';
+import { Banner, Button, colors, Loading, Screen, Wordmark } from './src/ui';
+import { Won } from './src/Won';
 
-type Me = { is_staff: boolean; phone_masked: string };
-
-/**
- * Trust Drive Partners: the dealer app. Sign in with the mobile number used on the website, finish
- * the five onboarding steps and sign the agreement; meanwhile a 48-hour free trial opens the auctions.
- */
+/** Trust Partners on a phone: the same steps, words and rules as the website. */
 export default function App() {
-  const [state, setState] = useState<'loading' | 'login' | 'ready'>('loading');
-  const [me, setMe] = useState<Me | null>(null);
-  const [view, setView] = useState<OnboardingView | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [language, setLanguage] = useState<Locale | null>(null);
+  useEffect(() => void startLanguage().then(setLanguage), []);
+  return (
+    <SafeAreaProvider>
+      {language && (
+        <LanguageProvider initial={language}>
+          <PayProvider>
+            <Session />
+          </PayProvider>
+        </LanguageProvider>
+      )}
+    </SafeAreaProvider>
+  );
+}
+
+type State = { is: 'loading' } | { is: 'failed'; error: unknown } | { is: 'out'; why: 'signedOut' | 'expired' | 'notJoined' } | { is: 'in'; me: MeView };
+
+/** Finds out who is using the app, then shows the sign-in page or the app itself. */
+function Session() {
+  const { t, error, signedIn, signedOut } = useLang();
+  const insets = useSafeAreaInsets();
+  const [state, setState] = useState<State>({ is: 'loading' });
+  const language = useRef({ signedIn, signedOut });
+  language.current = { signedIn, signedOut };
 
   const load = useCallback(async () => {
-    setError(null);
-    if (!(await getToken())) return setState('login');
+    setState({ is: 'loading' });
     try {
-      const m = (await api<{ data: Me }>('/me')).data;
-      setMe(m);
-      setView(m.is_staff ? null : (await api<{ data: OnboardingView | null }>('/dealer/onboarding')).data);
-      setState('ready');
+      if (!(await getToken())) return setState({ is: 'out', why: 'signedOut' });
+      const me = (await api<{ data: MeView }>('/me')).data;
+      await language.current.signedIn(me.locale);
+      setState({ is: 'in', me });
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return setState('login');
-      setError(errorText(e));
-      setState('ready');
+      // A sign-in that ended has already moved us to the sign-in page.
+      setState((cur) => (cur.is === 'out' ? cur : { is: 'failed', error: e }));
     }
   }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function logout() {
-    await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+  const leave = useCallback(async (why: 'signedOut' | 'notJoined') => {
+    await api('/auth/logout', { method: 'POST' }).catch(() => undefined); // also stops alerts to this phone
     await setToken(null);
-    setMe(null);
-    setView(null);
-    setState('login');
-  }
+    language.current.signedOut();
+    setState({ is: 'out', why });
+  }, []);
+  useEffect(() => {
+    whenSignedOut(() => {
+      language.current.signedOut();
+      setState({ is: 'out', why: 'expired' });
+    });
+    void load();
+    return () => whenSignedOut(null);
+  }, [load]);
+  const notJoined = useCallback(() => void leave('notJoined'), [leave]);
 
+  // An alert tapped before we know who is signed in waits here until the app opens.
+  const [tapped, setTapped] = useState<Route | null>(null);
+  useEffect(() => onAlertTapped((link) => setTapped(placeOf(link))), []);
+  const opened = useCallback(() => setTapped(null), []);
+
+  if (state.is === 'out')
+    return (
+      <>
+        <StatusBar style="light" />
+        <Join key={state.why} startWith={state.why === 'notJoined' ? 'signup' : 'signin'} message={state.why === 'notJoined' ? t.join.notRegistered : state.why === 'expired' ? t.errors.SESSION_EXPIRED : null} onDone={() => void load()} />
+      </>
+    );
+  if (state.is === 'in' && !state.me.is_staff) return <Main key={state.me.id} me={state.me} onMe={(me) => setState({ is: 'in', me })} onSignOut={() => void leave('signedOut')} onNotJoined={notJoined} tapped={tapped} onOpened={opened} />;
   return (
-    <View style={styles.screen}>
+    <View style={{ flex: 1, backgroundColor: colors.canvas, paddingTop: insets.top }}>
       <StatusBar style="dark" />
-      {state === 'loading' ? (
-        <ActivityIndicator color={colors.green} style={{ marginTop: 120 }} />
-      ) : state === 'login' ? (
-        <Login onDone={() => void load()} />
-      ) : (
-        <Main me={me} view={view} error={error} onView={setView} onReload={load} onLogout={logout} />
-      )}
+      <Screen>
+        <Wordmark />
+        {state.is === 'loading' && <Loading />}
+        {state.is === 'failed' && (
+          <>
+            <Banner tone="error">{error(state.error)}</Banner>
+            <Button label={t.app.retry} onPress={() => void load()} />
+          </>
+        )}
+        {state.is === 'in' && (
+          <>
+            <Banner tone="warn">{t.join.staff}</Banner>
+            <Button label={t.account.signOut} onPress={() => void leave('signedOut')} />
+          </>
+        )}
+        <CallLink />
+      </Screen>
     </View>
   );
 }
 
-function Main({ me, view, error, onView, onReload, onLogout }: { me: Me | null; view: OnboardingView | null; error: string | null; onView: (v: OnboardingView) => void; onReload: () => Promise<void>; onLogout: () => void }) {
-  const [mode, setMode] = useState<'onboarding' | 'auctions' | 'sign' | 'pay'>('onboarding');
-  const [now, setNow] = useState(Date.now());
+const ICONS: Record<Tab, string> = { home: '⌂', auctions: '⚑', money: '₹', alerts: '★', account: '☰' };
+const isTab = (screen: string): screen is Tab => (TABS as readonly string[]).includes(screen);
+
+/** The five tabs, and the pages opened on top of them. */
+function Main({ me, onMe, onSignOut, onNotJoined, tapped, onOpened }: { me: MeView; onMe: (me: MeView) => void; onSignOut: () => void; onNotJoined: () => void; tapped: Route | null; onOpened: () => void }) {
+  const { t } = useLang();
+  const insets = useSafeAreaInsets();
+  const [tab, setTab] = useState<Tab>('home');
+  const [feed, setFeed] = useState<{ start: Feed; n: number }>({ start: 'live', n: 0 });
+  const [pages, setPages] = useState<Route[]>([]);
+
+  const open = useCallback((to: Route) => {
+    if (!isTab(to.screen)) return setPages((cur) => [...cur, to]);
+    setPages([]);
+    setTab(to.screen);
+    const wanted = 'tab' in to ? FEEDS.find((f) => f === to.tab) : undefined;
+    if (wanted) setFeed((cur) => ({ start: wanted, n: cur.n + 1 }));
+  }, []);
+  const back = useCallback(() => setPages((cur) => cur.slice(0, -1)), []);
+  const nav = useMemo(() => ({ open, back, pages: pages.length }), [open, back, pages.length]);
+
+  useBack(() => {
+    if (pages.length) back();
+    else if (tab !== 'home') setTab('home');
+    else return false; // leaves the app
+    return true;
+  });
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(t);
+    if (!tapped) return;
+    open(tapped);
+    onOpened();
+  }, [tapped, open, onOpened]);
+  useEffect(() => {
+    void turnOnAlerts(false); // the phone may have a new address since last time
+    return onTokenChanged();
   }, []);
 
-  if (error)
-    return (
-      <View style={[styles.content, { paddingTop: 80 }]}>
-        <Banner tone="error">{error}</Banner>
-        <Button label="Try again" onPress={() => void onReload()} />
-        <Footer onLogout={onLogout} />
-      </View>
-    );
-
-  if (me?.is_staff || !view)
-    return (
-      <ScrollView contentContainerStyle={[styles.content, { paddingTop: 80 }]}>
-        <Wordmark />
-        <Card>
-          <Text style={styles.h2}>{me?.is_staff ? 'This is a staff account' : 'No partner registration for this number'}</Text>
-          <Text style={styles.muted}>
-            {me?.is_staff
-              ? 'Staff accounts cannot use the dealer app.'
-              : `Register first on the Trust Partners website, with this mobile number (${me?.phone_masked ?? ''}). Then come back and sign in again.`}
-          </Text>
-          <Button label="I have registered: check again" onPress={() => void onReload()} />
-        </Card>
-        <Footer onLogout={onLogout} />
-      </ScrollView>
-    );
-
-  if (mode === 'sign')
-    return (
-      <AgreementScreen
-        onClose={() => setMode('onboarding')}
-        onSigned={(v) => {
-          onView(v);
-          setMode('onboarding');
-        }}
-      />
-    );
-
-  const trialLeftH = view.trial.ends_at ? Math.max(0, Math.ceil((new Date(view.trial.ends_at).getTime() - now) / 3_600_000)) : 0;
-  const canBid = view.bidding_blocked_reasons.length === 0;
-  const submitted = view.status !== 'onboarding';
-
-  async function startTrial() {
-    try {
-      onView((await api<{ data: OnboardingView }>('/dealer/onboarding/trial', { method: 'POST' })).data);
-      setMode('auctions');
-    } catch (e) {
-      alertError(e);
-    }
-  }
-
+  const page = pages.at(-1);
   return (
-    <View style={{ flex: 1 }}>
-      {/* Top bar: free trial entry, as in the onboarding screens */}
-      <View style={{ backgroundColor: colors.greenDark, paddingTop: 44, paddingBottom: 14, paddingHorizontal: 16, borderBottomLeftRadius: 20, borderBottomRightRadius: 20 }}>
-        {mode === 'auctions' ? (
-          <Pressable accessibilityRole="button" onPress={() => setMode('onboarding')}>
-            <Text style={{ color: colors.white, fontSize: 15, fontWeight: '700', textAlign: 'center' }}>
-              {view.status === 'active' ? 'My account ›' : view.trial.active ? `Free trial: ${trialLeftH}h left · ${submitted ? 'My status' : 'Continue onboarding'} ›` : 'Back to onboarding ›'}
-            </Text>
-          </Pressable>
-        ) : view.status === 'active' || view.trial.active ? (
-          <Pressable accessibilityRole="button" onPress={() => setMode('auctions')}>
-            <Text style={{ color: colors.white, fontSize: 16, fontWeight: '700', textAlign: 'center' }}>{view.status === 'active' ? 'Go to auctions →' : `Free trial: ${trialLeftH}h left · Go to auctions →`}</Text>
-          </Pressable>
-        ) : view.trial.available ? (
-          <Pressable accessibilityRole="button" onPress={() => void startTrial()}>
-            <Text style={{ color: colors.white, fontSize: 16, fontWeight: '700', textAlign: 'center' }}>Explore app via free trial →</Text>
-          </Pressable>
-        ) : (
-          <Text style={{ color: colors.white, fontSize: 16, fontWeight: '700', textAlign: 'center' }}>Trust Drive Partners</Text>
+    <NavContext.Provider value={nav}>
+      <StatusBar style="dark" />
+      <View style={{ flex: 1, backgroundColor: colors.canvas, paddingTop: insets.top }}>
+        {/* The tab stays underneath, so a list is where the dealer left it when they come back. */}
+        <View style={{ flex: 1, display: page ? 'none' : 'flex' }}>
+          {tab === 'home' && <Home onNotJoined={onNotJoined} />}
+          {tab === 'auctions' && <Auctions key={feed.n} start={feed.start} />}
+          {tab === 'money' && <Money />}
+          {tab === 'alerts' && <CarAlerts />}
+          {tab === 'account' && <Account me={me} onChange={onMe} onSignOut={onSignOut} />}
+        </View>
+        {page && (
+          <View key={pages.length + ('id' in page ? page.id : page.screen)} style={{ flex: 1 }}>
+            <Page route={page} />
+          </View>
         )}
+        <View accessibilityRole="tablist" accessibilityLabel={t.nav.menu} style={{ flexDirection: 'row', backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line, paddingBottom: insets.bottom }}>
+          {TABS.map((name) => {
+            const on = tab === name;
+            return (
+              <Pressable key={name} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.nav[name]} onPress={() => open({ screen: name })} style={{ flex: 1, minHeight: 58, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 }}>
+                <Text style={{ fontSize: 20, color: on ? colors.greenDark : colors.muted }}>{ICONS[name]}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 13, fontWeight: on ? '800' : '500', color: on ? colors.greenDark : colors.muted }}>
+                  {t.nav[name]}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
+    </NavContext.Provider>
+  );
+}
 
-      {mode === 'auctions' ? (
-        <Auctions banner={canBid ? (view.trial.active && view.status !== 'active' ? `Free trial: bid up to ${rupees(view.trial.buying_limit_paise)} in total. ${trialLeftH}h left.` : null) : view.bidding_blocked_reasons.join('. ')} />
-      ) : mode === 'pay' ? (
-        <ScrollView contentContainerStyle={styles.content}>
-          <Card>
-            <Text style={styles.h2}>Security deposit</Text>
-            <DepositStep view={view} onSaved={(v) => (onView(v), setMode('onboarding'))} />
-          </Card>
-          <Button label="Back" variant="secondary" onPress={() => setMode('onboarding')} />
-        </ScrollView>
-      ) : submitted ? (
-        <ScrollView contentContainerStyle={[styles.content, { alignItems: 'stretch' }]}>
-          <View style={{ alignItems: 'center', gap: 8, marginTop: 40 }}>
-            <View style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: colors.greenLight, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: colors.green }}>
-              <Text style={{ fontSize: 44, color: colors.greenDark, fontWeight: '900' }}>✓</Text>
-            </View>
-            <Text style={{ fontSize: 26, fontWeight: '800', color: colors.ink }}>{view.status === 'active' ? 'You are a Trust Drive Partner!' : 'All done!'}</Text>
-            <Text style={[styles.muted, { textAlign: 'center', fontSize: 15 }]}>
-              {view.status === 'active'
-                ? 'Your account is active.'
-                : view.status === 'rejected'
-                  ? 'Your application was not approved. Contact Trust Drive partner support.'
-                  : 'Your documents and agreement are with our team. We usually verify them within one working day.'}
-            </Text>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 12, marginTop: 24 }}>
-            {(view.trial.available || view.trial.active || view.status === 'active') && (
-              <ActionTile title={view.status === 'active' ? 'Go to auctions' : view.trial.active ? 'Go to auctions' : 'Explore app via free trial'} sub={view.status === 'active' ? 'Live and upcoming' : view.trial.active ? `${trialLeftH} hours left` : `Available for ${view.trial.hours} hours`} onPress={() => (view.trial.available ? void startTrial() : setMode('auctions'))} />
-            )}
-            {!view.deposit.paid && <ActionTile dark title={`Pay ${rupees(view.deposit.required_paise - view.deposit.held_paise)} security`} sub="Fully refundable" onPress={() => setMode('pay')} />}
-          </View>
-          <Footer onLogout={onLogout} />
-        </ScrollView>
+function Page({ route }: { route: Route }) {
+  switch (route.screen) {
+    case 'auction':
+      return <Auction id={route.id} />;
+    case 'won':
+      return <Won id={route.id} />;
+    case 'invoice':
+      return <Invoice id={route.id} />;
+    case 'messages':
+      return <Messages />;
+    case 'onboarding':
+      return <OnboardingPage />;
+    default:
+      return null;
+  }
+}
+
+function OnboardingPage() {
+  const { t, error } = useLang();
+  const nav = useNav();
+  const [view, setView] = useState<DealerOnboardingView | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
+  const load = useCallback(async () => {
+    try {
+      setView((await api<{ data: DealerOnboardingView }>('/dealer/onboarding')).data);
+      setFailed(null);
+    } catch (e) {
+      setFailed(e);
+    }
+  }, []);
+  useEffect(() => void load(), [load]);
+  if (view) return <Onboarding view={view} onChange={setView} onRefresh={load} />;
+  return (
+    <Screen onBack={nav.back}>
+      {failed === null ? (
+        <Loading />
       ) : (
-        <ScrollView contentContainerStyle={styles.content}>
-          <Onboarding view={view} onChange={onView} onSign={() => setMode('sign')} />
-          <Footer onLogout={onLogout} />
-        </ScrollView>
+        <>
+          <Banner tone="error">{error(failed)}</Banner>
+          <Button label={t.app.retry} onPress={() => void load()} />
+        </>
       )}
-    </View>
-  );
-}
-
-function ActionTile({ title, sub, onPress, dark = false }: { title: string; sub: string; onPress: () => void; dark?: boolean }) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={{ flex: 1, minHeight: 130, borderRadius: 20, padding: 16, backgroundColor: dark ? colors.greenDark : colors.green, justifyContent: 'space-between' }}>
-      <Text style={{ color: colors.white, fontSize: 20, fontWeight: '800' }}>{title} →</Text>
-      <Text style={{ color: '#d3f2da', fontSize: 14 }}>{sub}</Text>
-    </Pressable>
-  );
-}
-
-function Footer({ onLogout }: { onLogout: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onLogout} style={{ alignItems: 'center', paddingVertical: 24 }}>
-      <Text style={{ color: colors.greenDark, fontSize: 16, fontWeight: '600' }}>Login with another account?</Text>
-    </Pressable>
-  );
-}
-
-function alertError(e: unknown) {
-  Alert.alert('Something went wrong', errorText(e));
-}
-
-// ---------------------------------------------------------------- login
-function Login({ onDone }: { onDone: () => void }) {
-  const [phone, setPhone] = useState('');
-  const [challenge, setChallenge] = useState<{ challenge_id: string; dev_code?: string } | null>(null);
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function send() {
-    setBusy(true);
-    setError(null);
-    try {
-      setChallenge((await api<{ data: { challenge_id: string; dev_code?: string } }>('/auth/otp/request', { method: 'POST', json: { phone } })).data);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function verify() {
-    if (!challenge) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await api<{ data: { token: string } }>('/auth/otp/verify', { method: 'POST', json: { challenge_id: challenge.challenge_id, code, client: 'mobile', app: 'partners' } });
-      await setToken(res.data.token);
-      onDone();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <ScrollView contentContainerStyle={[styles.content, { paddingTop: 80 }]}>
-      <View style={{ backgroundColor: colors.greenDark, borderRadius: 20, padding: 20, gap: 8 }}>
-        <Wordmark light />
-        <Text style={{ color: '#d3f2da', fontSize: 15 }}>Drive your business ahead with inspected, trusted cars.</Text>
-      </View>
-      <Card>
-        <Text style={styles.title}>Sign in</Text>
-        {!challenge ? (
-          <>
-            <Text style={styles.label}>Mobile number</Text>
-            <Text style={styles.muted}>Use the number you registered with on the website.</Text>
-            <TextInput style={styles.input} keyboardType="phone-pad" value={phone} onChangeText={setPhone} placeholder="98765 43210" autoComplete="tel" />
-            {error && <Banner tone="error">{error}</Banner>}
-            <Button label={busy ? 'Sending…' : 'Send code'} onPress={() => void send()} disabled={busy || phone.replace(/\D/g, '').length < 10} />
-          </>
-        ) : (
-          <>
-            <Text style={styles.label}>6-digit code</Text>
-            <TextInput style={styles.input} keyboardType="number-pad" maxLength={6} value={code} onChangeText={(v) => setCode(v.replace(/\D/g, ''))} autoComplete="one-time-code" />
-            {challenge.dev_code && <Banner>Development mode: your code is {challenge.dev_code}</Banner>}
-            {error && <Banner tone="error">{error}</Banner>}
-            <Button label={busy ? 'Checking…' : 'Sign in'} onPress={() => void verify()} disabled={busy || code.length !== 6} />
-            <Button label="Change number" variant="secondary" onPress={() => setChallenge(null)} />
-          </>
-        )}
-      </Card>
-    </ScrollView>
+      <CallLink />
+    </Screen>
   );
 }

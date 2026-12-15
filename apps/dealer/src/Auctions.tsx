@@ -1,169 +1,222 @@
-import { randomUUID } from 'expo-crypto';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
-import { api, errorText } from './api';
-import type { AuctionView } from './types';
-import { Banner, Button, Card, Chip, colors, rupees, styles } from './ui';
+import type { DealerAuctionView } from '@trust-drive/contracts';
+import { formatINR } from '@trust-drive/domain';
+import { carFacts } from '@trust-drive/partners-kit/car';
+import { countdown, dateTime, placeName } from '@trust-drive/partners-kit/format';
+import { standing, type Standing } from '@trust-drive/partners-kit/standing';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Image, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { api, list, reachable } from './api';
+import { digits, useNow, usePolling } from './bits';
+import { useLang } from './i18n';
+import { useNav } from './nav';
+import { Banner, Button, Card, Chip, colors, Field, Input, Loading, Select, styles, TextLink } from './ui';
 
-function left(endAt: string, now: number) {
-  const ms = new Date(endAt).getTime() - now;
-  if (ms <= 0) return 'Ended';
-  const m = Math.floor(ms / 60_000);
-  return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m left` : `${m}m ${Math.floor((ms % 60_000) / 1000)}s left`;
+export const FEEDS = ['live', 'upcoming', 'my_bids', 'won', 'lost', 'watching'] as const;
+export type Feed = (typeof FEEDS)[number];
+const SORTS = ['ending_soonest', 'newest', 'price_low', 'price_high'] as const;
+const FUELS = ['petrol', 'diesel', 'cng', 'electric', 'hybrid'];
+const GEARS = ['manual', 'automatic'];
+const BODIES = ['hatchback', 'sedan', 'suv', 'muv', 'coupe', 'convertible'];
+const EMPTY = { make: '', model: '', year_from: '', year_to: '', max_km: '', min_score: '', fuel: '', transmission: '', body_type: '', city: '', price_min: '', price_max: '' };
+type Filters = typeof EMPTY;
+interface Named {
+  slug: string;
+  name: string;
 }
 
-/** Live and upcoming auctions the dealer is invited to, the car page and bidding. */
-export function Auctions({ banner }: { banner?: string | null }) {
-  const [tab, setTab] = useState<'live' | 'upcoming'>('live');
-  const [list, setList] = useState<AuctionView[] | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
+export const STANDING_LOOK: Record<Standing, { bg: string; fg: string }> = {
+  winning: { bg: colors.greenLight, fg: colors.greenDark },
+  waiting: { bg: colors.greenLight, fg: colors.greenDark },
+  outbid: { bg: '#fef3c7', fg: colors.amber },
+  notBidding: { bg: colors.canvas, fg: colors.ink },
+  notHighest: { bg: colors.canvas, fg: colors.ink },
+  gone: { bg: colors.canvas, fg: colors.ink },
+  notSold: { bg: colors.canvas, fg: colors.ink },
+  cancelled: { bg: colors.canvas, fg: colors.ink },
+};
+
+/** The dealer's car list: six lists, filters, and cards with the time left. */
+export function Auctions({ start }: { start?: Feed }) {
+  const { t, error } = useLang();
+  const nav = useNav();
+  const now = useNow();
+  const [tab, setTab] = useState<Feed>(start ?? 'live');
+  const [filters, setFilters] = useState<Filters>(EMPTY);
+  const [sort, setSort] = useState<(typeof SORTS)[number]>('ending_soonest');
+  const [sheet, setSheet] = useState(false);
+  const [cars, setCars] = useState<DealerAuctionView[] | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState(Date.now());
 
+  const query = useMemo(() => [`tab=${tab}`, `sort=${sort}`, ...Object.entries(filters).flatMap(([k, v]) => (v ? [`${k}=${encodeURIComponent(v)}`] : []))].join('&'), [tab, sort, filters]);
+  const asked = useRef(query);
   const load = useCallback(async () => {
+    asked.current = query;
     try {
-      setList((await api<{ data: AuctionView[] }>(`/dealer/auctions?tab=${tab}`)).data);
-      setError(null);
+      const r = await api<{ data: DealerAuctionView[] }>(`/dealer/auctions?${query}`);
+      if (asked.current !== query) return; // another list was chosen meanwhile
+      setCars(r.data);
+      setFailed(null);
     } catch (e) {
-      setError(errorText(e));
+      if (asked.current === query) setFailed(e);
     }
-  }, [tab]);
-  useEffect(() => {
-    setList(null);
-    void load();
-    const poll = setInterval(() => void load(), 10_000);
-    const clock = setInterval(() => setNow(Date.now()), 1000);
-    return () => {
-      clearInterval(poll);
-      clearInterval(clock);
-    };
-  }, [load]);
+  }, [query]);
+  useEffect(() => setCars(null), [query]);
+  usePolling(load, 15_000, nav.pages === 0);
 
-  if (open) return <AuctionDetail id={open} onBack={() => (setOpen(null), void load())} />;
+  const active = Object.values(filters).filter(Boolean).length;
   return (
-    <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => (setRefreshing(true), await load(), setRefreshing(false))} />}>
-      {banner && <Banner>{banner}</Banner>}
-      <View style={styles.row}>
-        <Chip label="Live" selected={tab === 'live'} onPress={() => setTab('live')} />
-        <Chip label="Upcoming" selected={tab === 'upcoming'} onPress={() => setTab('upcoming')} />
-      </View>
-      {error && <Banner tone="error">{error}</Banner>}
-      {!list ? (
-        <ActivityIndicator color={colors.green} />
-      ) : !list.length ? (
-        <Text style={styles.muted}>{tab === 'live' ? 'No live auctions for you right now. Pull down to refresh.' : 'No upcoming auctions yet.'}</Text>
-      ) : (
-        list.map((a) => (
-          <Pressable key={a.id} accessibilityRole="button" onPress={() => setOpen(a.id)}>
-            <Card style={{ padding: 0, overflow: 'hidden' }}>
-              {a.photos[0] && <Image source={{ uri: a.photos[0].url }} style={{ width: '100%', height: 170 }} resizeMode="cover" />}
-              <View style={{ padding: 12, gap: 4 }}>
-                <Text style={styles.h2}>{a.title}</Text>
-                <Text style={styles.muted}>{[a.year, a.km != null ? `${a.km.toLocaleString('en-IN')} km` : null, a.fuel, a.transmission, a.city].filter(Boolean).join(' · ')}</Text>
-                <View style={[styles.row, { justifyContent: 'space-between' }]}>
-                  <Text style={{ fontSize: 18, fontWeight: '800' }}>{rupees(a.current_bid_paise ?? a.start_price_paise)}</Text>
-                  <Text style={{ color: a.status === 'live' ? colors.red : colors.muted, fontWeight: '700' }}>{a.status === 'live' ? left(a.end_at, now) : 'Starts soon'}</Text>
-                </View>
-                {a.my_status !== 'not_bidding' && <Text style={{ color: a.my_status === 'winning' ? colors.green : colors.amber, fontWeight: '700' }}>{a.my_status === 'winning' ? 'You are winning' : 'You are outbid'}</Text>}
-              </View>
+    <>
+      <FlatList
+        data={cars ?? []}
+        keyExtractor={(c) => c.id}
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void load().finally(() => setRefreshing(false));
+            }}
+          />
+        }
+        renderItem={({ item }) => <AuctionCard a={item} now={now} />}
+        ListHeaderComponent={
+          <View style={{ gap: 12 }}>
+            <View style={[styles.row, { justifyContent: 'space-between' }]}>
+              <Text style={styles.title}>{t.auctions.title}</Text>
+              <Button variant="secondary" label={active ? t.auctions.filtersOn(active) : t.auctions.filters} onPress={() => setSheet(true)} />
+            </View>
+            {/* All six lists stay in view: a row that scrolls sideways hides the ones off the screen. */}
+            <View style={styles.row}>
+              {FEEDS.map((k) => (
+                <Chip key={k} label={t.auctions.tabs[k]} selected={tab === k} onPress={() => setTab(k)} />
+              ))}
+            </View>
+            {failed !== null && <Banner tone="error">{error(failed)}</Banner>}
+          </View>
+        }
+        ListEmptyComponent={
+          cars ? (
+            <Card>
+              <Text style={[styles.text, { textAlign: 'center' }]}>{tab === 'live' ? t.auctions.emptyLive : t.auctions.empty}</Text>
+              <TextLink label={t.home.wanted} onPress={() => nav.open({ screen: 'alerts' })} style={{ textAlign: 'center' }} />
             </Card>
-          </Pressable>
-        ))
-      )}
-    </ScrollView>
+          ) : failed === null ? (
+            <Loading />
+          ) : (
+            <Button label={t.app.retry} variant="secondary" onPress={() => void load()} />
+          )
+        }
+      />
+      <FilterSheet open={sheet} onClose={() => setSheet(false)} filters={filters} setFilters={setFilters} sort={sort} setSort={setSort} />
+    </>
   );
 }
 
-function AuctionDetail({ id, onBack }: { id: string; onBack: () => void }) {
-  const [a, setA] = useState<AuctionView | null>(null);
-  const [amount, setAmount] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
-  const [now, setNow] = useState(Date.now());
-
-  const load = useCallback(async () => {
-    const v = (await api<{ data: AuctionView }>(`/dealer/auctions/${id}`)).data;
-    setA(v);
-    return v;
-  }, [id]);
-  useEffect(() => {
-    void load().then((v) => setAmount(String(Math.round(v.min_next_bid_paise / 100))));
-    const poll = setInterval(() => void load(), 5000);
-    const clock = setInterval(() => setNow(Date.now()), 1000);
-    return () => {
-      clearInterval(poll);
-      clearInterval(clock);
-    };
-  }, [load]);
-
-  async function bid() {
-    if (!a) return;
-    setBusy(true);
-    setMsg(null);
-    try {
-      await api(`/dealer/auctions/${id}/bids`, { method: 'POST', json: { amount_paise: Math.round(Number(amount) * 100) }, idempotencyKey: randomUUID() });
-      const v = await load();
-      setAmount(String(Math.round(v.min_next_bid_paise / 100)));
-      setMsg({ tone: 'info', text: v.my_status === 'winning' ? 'Bid placed. You are the highest bidder.' : 'Bid placed.' });
-    } catch (e) {
-      setMsg({ tone: 'error', text: errorText(e) });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (!a) return <ActivityIndicator color={colors.green} style={{ marginTop: 40 }} />;
+/** One car in a list: photo, what it is, the price now, the time left and where the dealer stands. */
+export function AuctionCard({ a, now }: { a: DealerAuctionView; now: number }) {
+  const { t } = useLang();
+  const nav = useNav();
+  const running = a.status === 'scheduled' || a.status === 'live';
+  const upcoming = running && Date.parse(a.start_at) > now;
+  const time = countdown(a.end_at, now, t);
+  const bidding = a.format === 'live' && a.current_bid_paise !== null;
+  const price = a.award ? a.award.amount_paise : bidding ? a.current_bid_paise! : a.start_price_paise;
+  const line = standing(a, running && (upcoming || !time.over));
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Pressable accessibilityRole="button" onPress={onBack}>
-        <Text style={{ color: colors.greenDark, fontWeight: '700' }}>‹ All auctions</Text>
-      </Pressable>
-      <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ borderRadius: 16 }}>
-        {a.photos.map((p) => (
-          <View key={p.url} style={{ width: 340, marginRight: 8 }}>
-            <Image source={{ uri: p.url }} style={{ width: 340, height: 220, borderRadius: 16 }} resizeMode="cover" />
-            {p.label && <Text style={[styles.muted, { marginTop: 4 }]}>{p.label}</Text>}
-          </View>
-        ))}
-      </ScrollView>
-      <Text style={styles.title}>{a.title}</Text>
-      <Text style={styles.muted}>{[a.auction_number, a.year, a.km != null ? `${a.km.toLocaleString('en-IN')} km` : null, a.fuel, a.transmission, a.city].filter(Boolean).join(' · ')}</Text>
-      <Card>
-        <View style={[styles.row, { justifyContent: 'space-between' }]}>
-          <View>
-            <Text style={styles.muted}>{a.current_bid_paise ? 'Current bid' : 'Starting price'}</Text>
-            <Text style={{ fontSize: 26, fontWeight: '800' }}>{rupees(a.current_bid_paise ?? a.start_price_paise)}</Text>
-            {a.bid_count != null && <Text style={styles.muted}>{a.bid_count} bids</Text>}
-          </View>
-          <Text style={{ color: a.status === 'live' ? colors.red : colors.muted, fontWeight: '800' }}>{a.status === 'live' ? left(a.end_at, now) : a.status}</Text>
-        </View>
-        {a.my_status !== 'not_bidding' && <Text style={{ color: a.my_status === 'winning' ? colors.green : colors.amber, fontWeight: '700' }}>{a.my_status === 'winning' ? `You are winning at ${rupees(a.my_bid_paise ?? 0)}` : `You are outbid (your bid ${rupees(a.my_bid_paise ?? 0)})`}</Text>}
-        {a.status === 'live' && (
-          <>
-            <Text style={styles.label}>Your bid (₹), minimum {rupees(a.min_next_bid_paise)}</Text>
-            <TextInput style={styles.input} value={amount} onChangeText={(v) => setAmount(v.replace(/\D/g, ''))} keyboardType="number-pad" />
-            {msg && <Banner tone={msg.tone}>{msg.text}</Banner>}
-            <Button label={busy ? 'Placing bid…' : `Bid ${amount ? rupees(Number(amount) * 100) : ''}`} disabled={busy || !amount} onPress={() => void bid()} />
-          </>
-        )}
-      </Card>
-      {a.report && (
-        <Card>
-          <Text style={styles.h2}>Inspection report · {a.report.overall_score.toFixed(1)}/10</Text>
-          {a.report.sections.map((s) => (
-            <View key={s.code} style={[styles.row, { justifyContent: 'space-between' }]}>
-              <Text>{s.label}</Text>
-              <Text style={{ fontWeight: '700' }}>{s.score.toFixed(1)}</Text>
+    <Pressable accessibilityRole="button" onPress={() => nav.open({ screen: 'auction', id: a.id })}>
+      <Card style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
+        {a.photos[0] && <Image source={{ uri: reachable(a.photos[0].url) }} style={{ width: '100%', aspectRatio: 1.6, backgroundColor: colors.canvas }} resizeMode="cover" />}
+        {a.report && <Text style={{ position: 'absolute', top: 10, right: 10, backgroundColor: colors.green, color: colors.white, fontWeight: '800', fontSize: 14, borderRadius: 12, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 4 }}>{t.auction.outOfTen(a.report.overall_score.toFixed(1))}</Text>}
+        {a.watching && <Text style={{ position: 'absolute', top: 10, left: 10, backgroundColor: 'rgba(0,0,0,0.7)', color: colors.white, fontWeight: '700', fontSize: 14, borderRadius: 12, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 4 }}>★ {t.auctions.saved}</Text>}
+        <View style={{ padding: 14, gap: 6 }}>
+          <Text style={styles.h2}>{a.title}</Text>
+          <Text style={styles.muted}>{carFacts(a, t)}</Text>
+          <View style={[styles.between, { alignItems: 'flex-end' }]}>
+            <View>
+              <Text style={styles.muted}>{a.award ? t.auctions.tabs.won : bidding ? t.auctions.currentBid : t.auctions.startsAt}</Text>
+              <Text style={styles.price}>{formatINR(price)}</Text>
             </View>
-          ))}
-          {a.report.red_flags.map((f) => (
-            <Text key={f} style={{ color: colors.red }}>
-              ⚠ {f}
-            </Text>
-          ))}
-        </Card>
-      )}
-    </ScrollView>
+            {!a.award && <Text style={{ fontSize: 16, fontWeight: '700', color: running && !upcoming && time.urgent ? colors.red : running ? colors.greenDark : colors.muted }}>{upcoming ? t.auctions.opens(dateTime(a.start_at, t)) : running && !time.over ? `⏱ ${t.time.left(time.text)}` : t.auctions.closed}</Text>}
+          </View>
+          {line && line !== 'notBidding' && <Text style={{ borderRadius: 10, overflow: 'hidden', padding: 8, fontSize: 15, fontWeight: '700', backgroundColor: STANDING_LOOK[line].bg, color: STANDING_LOOK[line].fg }}>{t.auction.standing[line]}</Text>}
+        </View>
+      </Card>
+    </Pressable>
+  );
+}
+
+function FilterSheet({ open, onClose, filters, setFilters, sort, setSort }: { open: boolean; onClose: () => void; filters: Filters; setFilters: (f: (cur: Filters) => Filters) => void; sort: (typeof SORTS)[number]; setSort: (s: (typeof SORTS)[number]) => void }) {
+  const { t } = useLang();
+  const insets = useSafeAreaInsets();
+  const a = t.auctions;
+  const [makes, setMakes] = useState<Named[]>([]);
+  const [models, setModels] = useState<Named[]>([]);
+  const [cities, setCities] = useState<Named[]>([]);
+  useEffect(() => {
+    if (!open || makes.length) return;
+    void list<Named>('/public/catalog/makes').then(setMakes);
+    void list<Named>('/public/cities').then(setCities);
+  }, [open, makes.length]);
+  const makeSlug = makes.find((m) => m.name === filters.make)?.slug;
+  useEffect(() => {
+    setModels([]);
+    if (!makeSlug) return;
+    let current = true;
+    void list<Named>(`/public/catalog/makes/${makeSlug}/models`).then((r) => current && setModels(r));
+    return () => {
+      current = false;
+    };
+  }, [makeSlug]);
+
+  const set = (k: keyof Filters, v: string) => setFilters((cur) => ({ ...cur, [k]: v, ...(k === 'make' ? { model: '' } : {}) }));
+  const choice = (k: keyof Filters, label: string, options: { value: string; text: string }[], disabled = false) => (
+    <Field label={label}>
+      <Select value={filters[k]} options={options} disabled={disabled} placeholder={t.common.any} onChange={(v) => set(k, v)} />
+    </Field>
+  );
+  const number = (k: keyof Filters, label: string) => (
+    <Field label={label}>
+      <Input keyboardType="number-pad" value={filters[k]} onChangeText={(v) => set(k, digits(v))} />
+    </Field>
+  );
+  return (
+    <Modal visible={open} animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.canvas, paddingTop: insets.top, paddingBottom: insets.bottom }}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <View style={[styles.row, { justifyContent: 'space-between' }]}>
+            <Text style={styles.title}>{a.filterTitle}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={a.close} onPress={onClose} style={{ minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ fontSize: 24 }}>✕</Text>
+            </Pressable>
+          </View>
+          <Field label={a.sort}>
+            <View style={styles.row}>
+              {SORTS.map((s) => (
+                <Chip key={s} label={a.sorts[s]} selected={sort === s} onPress={() => setSort(s)} />
+              ))}
+            </View>
+          </Field>
+          {choice('make', a.make, makes.map((m) => ({ value: m.name, text: m.name })))}
+          {choice('model', a.model, models.map((m) => ({ value: m.name, text: m.name })), !models.length)}
+          {number('year_from', a.yearFrom)}
+          {number('year_to', a.yearTo)}
+          {number('max_km', a.maxKm)}
+          {number('min_score', a.minScore)}
+          {choice('fuel', a.fuel, FUELS.map((v) => ({ value: v, text: t.fuel[v] ?? v })))}
+          {choice('transmission', a.transmission, GEARS.map((v) => ({ value: v, text: t.transmission[v] ?? v })))}
+          {choice('body_type', a.bodyType, BODIES.map((v) => ({ value: v, text: t.bodyType[v] ?? v })))}
+          {choice('city', a.city, cities.map((c) => ({ value: c.slug, text: placeName(c.name, t) ?? c.name })))}
+          {number('price_min', a.priceFrom)}
+          {number('price_max', a.priceTo)}
+        </ScrollView>
+        <View style={{ flexDirection: 'row', gap: 10, padding: 16, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line }}>
+          <Button label={a.clear} variant="secondary" onPress={() => setFilters(() => EMPTY)} style={{ flex: 1 }} />
+          <Button label={a.show} onPress={onClose} style={{ flex: 1 }} />
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }

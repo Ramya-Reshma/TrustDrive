@@ -1,21 +1,19 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useRef, useState } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Linking, Modal, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLang } from './i18n';
 import { Button, colors, styles } from './ui';
 
-export type Guide = 'oval' | 'box' | 'card';
-
-const HINT: Record<Guide, string> = {
-  oval: 'Please keep your face inside the circle',
-  box: 'Please keep the front of your place of business in the box',
-  card: 'Fit the whole document inside the frame',
-};
+export type Guide = 'oval' | 'box' | 'card' | 'free';
 
 /**
  * Full-screen camera with a guide: an oval for the owner's selfie (front camera), a box for the
- * place of business and a card frame for documents (back camera).
+ * place of business and a card frame for documents (back camera). 'free' shows no guide.
  */
 export function CaptureModal({ visible, title, guide, onCancel, onCaptured }: { visible: boolean; title: string; guide: Guide; onCancel: () => void; onCaptured: (uri: string) => void }) {
+  const { t } = useLang();
+  const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const ref = useRef<CameraView>(null);
   const [busy, setBusy] = useState(false);
@@ -43,30 +41,30 @@ export function CaptureModal({ visible, title, guide, onCancel, onCaptured }: { 
       <View style={{ flex: 1, backgroundColor: '#000' }}>
         {!permission ? null : !permission.granted ? (
           <View style={[styles.content, { flex: 1, justifyContent: 'center' }]}>
-            <Text style={{ color: '#fff', fontSize: 16, marginBottom: 12 }}>Camera access is needed for this photo.</Text>
-            <Button label="Allow camera" onPress={requestPermission} />
-            <Button label="Cancel" variant="secondary" onPress={onCancel} style={{ marginTop: 8 }} />
+            <Text style={{ color: '#fff', fontSize: 16, marginBottom: 12 }}>{t.app.needCamera}</Text>
+            <Button label={t.app.allowCamera} onPress={() => void (permission.canAskAgain ? requestPermission() : Linking.openSettings())} />
+            <Button label={t.app.cancel} variant="secondary" onPress={onCancel} style={{ marginTop: 8 }} />
           </View>
         ) : (
           <>
             <CameraView ref={ref} style={{ flex: 1 }} facing={guide === 'oval' ? 'front' : 'back'} />
-            <View pointerEvents="none" style={{ position: 'absolute', borderWidth: 3, ...frame }} />
-            <View style={{ position: 'absolute', top: 44, left: 16, right: 16, flexDirection: 'row', alignItems: 'center' }}>
+            {guide !== 'free' && <View pointerEvents="none" style={{ position: 'absolute', borderWidth: 3, ...frame }} />}
+            <View style={{ position: 'absolute', top: insets.top + 8, left: 16, right: 16, flexDirection: 'row', alignItems: 'center' }}>
               <Text style={{ flex: 1, color: '#fff', fontSize: 20, fontWeight: '700', textAlign: 'center' }}>{title}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Close camera" onPress={onCancel} hitSlop={12}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t.app.closeCamera} onPress={onCancel} hitSlop={12}>
                 <Text style={{ color: '#fff', fontSize: 26 }}>✕</Text>
               </Pressable>
             </View>
-            <Text style={{ position: 'absolute', bottom: 150, left: 24, right: 24, color: '#fff', fontSize: 15, textAlign: 'center' }}>{HINT[guide]}</Text>
-            <View style={{ position: 'absolute', bottom: 40, left: 0, right: 0, alignItems: 'center' }}>
+            {guide !== 'free' && <Text style={{ position: 'absolute', bottom: insets.bottom + 132, left: 24, right: 24, color: '#fff', fontSize: 16, textAlign: 'center' }}>{t.app.hints[guide]}</Text>}
+            <View style={{ position: 'absolute', bottom: insets.bottom + 32, left: 0, right: 0, alignItems: 'center' }}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Take photo"
+                accessibilityLabel={t.app.takePhoto}
                 onPress={capture}
                 disabled={busy}
                 style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.5 : 1 }}
               >
-                <Text style={{ color: colors.greenDark, fontWeight: '800', textAlign: 'center', fontSize: 13 }}>{busy ? '…' : 'CLICK\nPHOTO'}</Text>
+                <Text style={{ color: colors.greenDark, fontWeight: '800', textAlign: 'center', fontSize: 13 }}>{busy ? '…' : t.app.takePhoto}</Text>
               </Pressable>
             </View>
           </>
