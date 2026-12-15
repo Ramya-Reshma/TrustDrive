@@ -66,8 +66,9 @@ the API tests.
 
 ## 6. Open items
 
-- Phase 2 (Partners phone app) waits for approval of its plan: `docs/plans/phase-2.md`.
+- Partners launch (`docs/plans/launch-partners.md`) is built in steps 1-8 on branch `launch-partners` (not pushed). Still needed from the owner: Razorpay, MSG91 and Firebase accounts, hosting and domains, Expo and Play accounts, an Android phone to test.
+- Your dev database needs `pnpm db:migrate` (migrations 0040 and 0041), then restart the API and worker.
 - `HELP_PHONE` (`packages/partners-kit/src/help.ts`) is still a placeholder number.
 - The dealer agreement text needs a lawyer; Aadhaar eSign is simulated (`ESIGN_PROVIDER=simulated`).
-- The dealer phone app (`apps/dealer`) has only been type-checked, never run on a device, and is not in the pnpm workspace.
+- The dealer phone app (`apps/dealer`) is not in the pnpm workspace. CI type-checks and bundles it. Its screens were driven in a react-native-web preview in English and Tamil, never on a real phone.
 - The browser tests (`pnpm test:e2e`, see `e2e/README.md`) run on a developer's computer, not in CI.

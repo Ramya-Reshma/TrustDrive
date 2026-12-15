@@ -40,11 +40,14 @@ Copy `deploy/.env.staging.example`. The API **refuses to start** in production w
 
 ## 3. Deploy
 
-1. CI is green on the commit. All three jobs must pass:
-   - `build-and-test`: tests and the **restore drill**;
-   - `docker-images`;
+1. CI is green on the commit. All jobs must pass:
+   - `build-and-test`: typecheck, tests (including Partners words in English and Tamil) and the **restore drill**;
+   - `dealer-app`: type-check and an Android bundle of the Partners phone app;
+   - `docker-images`: builds the API image and the three site images, starts each and fetches `/`;
    - `dependency-audit`.
-2. Build and push the images (tag = git SHA).
+2. Build and push the images (tag = git SHA). The site image is one file for three sites:
+   `--build-arg APP=partners-web|admin-web|web`. Launch needs `partners-web` and `admin-web` only; the customer site
+   (`web`) stays off until it launches (compose profile `customer`). Sites are on ports 3001 (Partners) and 3002 (Admin).
 3. **Run migrate** with the new image. Migrations are forward-only and additive. A failure aborts with nothing
    applied (each file runs in a transaction).
 4. Roll out the API, then the worker, then the web.
@@ -132,6 +135,13 @@ To restore for real:
 - [ ] Private bucket not public; public bucket only via CDN; CORS on the bucket limited to the web origin
 - [ ] TLS everywhere; HSTS is sent by API and web in production
 - [ ] Razorpay webhook secret set; webhook URL reachable only over https
+- [ ] Partners launch (`docs/plans/launch-partners.md`): Razorpay live keys; `ESIGN_PROVIDER` chosen (`phone_otp` for launch)
+- [ ] MSG91 sender and DLT templates approved for the "Messages to dealers" list (`MSG91_SMS_TEMPLATES`); `WHATSAPP_DRIVER` set
+- [ ] Firebase project: `FCM_SERVICE_ACCOUNT` on the API and `google-services.json` in the dealer app build; `PUSH_DRIVER=fcm`
+- [ ] `NEXT_PUBLIC_MEDIA_ORIGIN` set as a build argument for each site (photos load from it)
+- [ ] Real `HELP_PHONE` in `packages/partners-kit/src/help.ts`; a Tamil speaker has read all Tamil wording
+- [ ] Dealer agreement text read by a lawyer
+- [ ] Dealer app built with EAS (`apps/dealer/eas.json`) and tested on a real Android phone
 - [ ] Super-admin account created with `db:seed-staff`, MFA enrolled, then day-to-day admin accounts created in the app
 - [ ] `dependency-audit` job green; known accepted risks reviewed (ADR 0008 §5)
 - [ ] PITR enabled and one restore drill run against production data

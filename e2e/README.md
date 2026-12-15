@@ -17,5 +17,5 @@ pnpm test:e2e
 - A Demo Inspector with an approved phone must exist (same need as `seed:demo-auctions`).
 - Uses your installed Chrome, without opening a window. `E2E_CHANNEL=msedge` uses Edge.
 - It adds test data to the **development** database: dealers "E2E Motors …", staff "E2E …" and demo cars. It refuses to run against anything that is not on this computer.
-- Not in CI yet.
+- Not in CI yet. The phone app (`apps/dealer`) has its own CI job (type-check and bundle) but no browser test in this repo.
 - Report after a failure: `pnpm --filter @trust-drive/e2e exec playwright show-report`.
