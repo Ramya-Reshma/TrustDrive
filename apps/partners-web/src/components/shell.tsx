@@ -6,8 +6,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { useLang } from '@/i18n';
-import { LANG_NAMES } from '@/i18n/language';
 import { CallLink } from './call-link';
+import { LanguageButton } from './language-button';
 
 const TABS = [
   { href: '/home', key: 'home', icon: 'M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
@@ -21,8 +21,7 @@ const TABS = [
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { me } = useSession();
-  const { lang, t, choose } = useLang();
-  const other = lang === 'en' ? 'ta' : 'en';
+  const { t } = useLang();
   const active = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   // Auctions, money and alerts open only to approved dealers; before that the tabs would lead to errors.
   const tabs = me?.roles.some((r) => r.role === 'dealer_member') ? TABS : TABS.filter((x) => x.key === 'home' || x.key === 'account');
@@ -50,15 +49,7 @@ export function Shell({ children }: { children: ReactNode }) {
               ))}
             </nav>
           )}
-          <button
-            type="button"
-            lang={other}
-            onClick={() => choose(other)}
-            aria-label={`${t.switchTo}: ${LANG_NAMES[other]}`}
-            className={`min-h-11 min-w-11 shrink-0 rounded-full border border-line px-2.5 text-sm font-semibold hover:bg-canvas sm:px-3 ${me ? 'ml-auto md:ml-1' : 'ml-auto'} ${other === 'ta' ? 'font-tamil' : ''}`}
-          >
-            {LANG_NAMES[other]}
-          </button>
+          <LanguageButton className={`border-line px-2.5 hover:bg-canvas sm:px-3 ${me ? 'ml-auto md:ml-1' : 'ml-auto'}`} />
           {me && <Bell />}
         </div>
       </header>

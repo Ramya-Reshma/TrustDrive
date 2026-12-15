@@ -54,10 +54,12 @@ export class UnavailableEsignProvider implements EsignProvider {
 
 export const ESIGN_PROVIDER = Symbol('ESIGN_PROVIDER');
 
-export function createEsignProvider(name: 'simulated' | 'none'): EsignProvider {
+export function createEsignProvider(name: 'phone_otp' | 'simulated' | 'none'): EsignProvider {
   switch (name) {
     case 'simulated':
       return new SimulatedEsignProvider();
+    // phone_otp never reaches an Aadhaar provider (see DealerOnboardingService.esignStart).
+    case 'phone_otp':
     case 'none':
       return new UnavailableEsignProvider();
   }

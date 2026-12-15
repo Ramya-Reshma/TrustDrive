@@ -34,7 +34,13 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
     throw new ApiRequestError(0, 'NETWORK', 'No connection. Check your internet and try again.');
   }
   const text = await res.text();
-  const body = text ? JSON.parse(text) : null;
+  let body: unknown = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    // Not from the API: the proxy answers in plain text while the API is down or restarting.
+    throw new ApiRequestError(res.status, 'UPSTREAM_UNAVAILABLE', 'The server is not responding right now. Please try again in a few seconds.');
+  }
   if (!res.ok) {
     const err = (body as ApiError | null)?.error;
     // Money and access changes ask for a fresh authenticator code, then run again. The Admin site (Phase 1) gets a proper dialog.

@@ -81,9 +81,9 @@ export const onboardingDocumentsBody = z
 // ---------------------------------------------------------------- agreement eSign
 export const esignStartBody = z
   .object({
-    /** 12-digit Aadhaar or 16-digit Virtual ID. Sent to the eSign provider; never stored. */
-    aadhaar_or_vid: z.string().regex(/^([0-9]{12}|[0-9]{16})$/, 'Enter your 12-digit Aadhaar or 16-digit Virtual ID'),
-    consent: z.literal(true, { errorMap: () => ({ message: 'Tick the box to authorise eSign' }) }),
+    /** Aadhaar eSign only: 12-digit Aadhaar or 16-digit Virtual ID. Sent to the eSign provider; never stored. */
+    aadhaar_or_vid: z.string().regex(/^([0-9]{12}|[0-9]{16})$/, 'Enter your 12-digit Aadhaar or 16-digit Virtual ID').optional(),
+    consent: z.literal(true, { errorMap: () => ({ message: 'Tick the box to sign' }) }),
   })
   .strict();
 export const esignVerifyBody = z.object({ request_id: uuid, otp: z.string().regex(/^[0-9]{6}$/, 'Enter the 6-digit OTP') }).strict();
@@ -96,6 +96,9 @@ export interface OnboardingStepView {
   deferred?: boolean;
 }
 
+/** How the agreement is signed: a code to the dealer's registered number, or Aadhaar eSign. */
+export type AgreementMethod = 'phone_otp' | 'aadhaar';
+
 export interface DealerOnboardingView {
   organisation_id: string;
   status: string;
@@ -105,7 +108,7 @@ export interface DealerOnboardingView {
   steps: OnboardingStepView[];
   business: { business_name: string; gstin: string | null; address: string; operating_city_slugs: string[] } | null;
   deposit: { required_paise: number; held_paise: number; paid: boolean };
-  agreement: { version: string; signed: boolean; signed_at: string | null; aadhaar_last4: string | null; document_media_id: string | null };
+  agreement: { version: string; method: AgreementMethod; signed: boolean; signed_at: string | null; aadhaar_last4: string | null; document_media_id: string | null };
   /** Every step done (deposit may be deferred) and the agreement signed: the dealer can submit. */
   can_submit: boolean;
   submitted_at: string | null;
@@ -124,8 +127,10 @@ export interface DealerAgreementView {
 
 export interface EsignStartResult {
   request_id: string;
-  aadhaar_last4: string;
+  /** The last four digits of what the code was sent for: the registered number, or the Aadhaar. */
+  sent_to_last4: string;
+  aadhaar_last4: string | null;
   expires_at: string;
-  /** Development only (simulated provider): the OTP to enter. */
+  /** Development only: the OTP to enter. */
   dev_otp?: string;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import type { TopUpOrderView, WalletStatementView, WalletView } from '@trust-drive/contracts';
+import type { WalletStatementView, WalletView } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import { api } from '@trust-drive/web-kit/api';
 import { Alert, Button, Card, Field, Input } from '@trust-drive/web-kit/ui';
@@ -9,11 +9,12 @@ import { Loading } from '@/components/loading';
 import { useLang } from '@/i18n';
 import { dateTime } from '@/i18n/format';
 import { useSignedIn } from '@/lib/hooks';
+import { payDeposit } from '@/lib/pay';
 
 const QUICK = [10_000, 25_000, 50_000];
 const LEAST = 1000;
 
-type Done = 'added' | 'pending' | 'refund';
+type Done = 'added' | 'unpaid' | 'refund';
 
 /** The refundable deposit: how much, what it lets you buy, adding to it, every change, and asking for it back. */
 export default function MoneyPage() {
@@ -105,16 +106,13 @@ export default function MoneyPage() {
           disabled={busy || Number(amount) < LEAST}
           onClick={() =>
             run(async () => {
-              const order = (await api<{ data: TopUpOrderView }>('/dealer/wallet/top-up', { method: 'POST', json: { amount_paise: Number(amount) * 100 }, idempotencyKey: crypto.randomUUID() })).data;
-              if (order.provider !== 'simulated') return 'pending';
-              await api(`/dealer/wallet/top-up/${order.topup_id}/simulate`, { method: 'POST' });
-              return 'added';
+              return (await payDeposit(Number(amount) * 100, m.deposit)) ? 'added' : 'unpaid';
             })
           }
         >
           {amount ? m.add.button(formatINR(Number(amount) * 100)) : m.add.empty}
         </Button>
-        {done && <Alert kind="success">{done === 'added' ? m.add.done : done === 'pending' ? m.add.pending : m.refund.asked}</Alert>}
+        {done && <Alert kind={done === 'unpaid' ? 'info' : 'success'}>{done === 'added' ? m.add.done : done === 'unpaid' ? t.common.notPaid : m.refund.asked}</Alert>}
         {failed !== null && <Alert>{error(failed)}</Alert>}
         <p className="text-sm text-muted">{m.add.bank}</p>
       </Card>

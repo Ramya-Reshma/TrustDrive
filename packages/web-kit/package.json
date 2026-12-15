@@ -9,6 +9,7 @@
     "./auction-stream": "./src/auction-stream.ts",
     "./bank-account": "./src/bank-account.tsx",
     "./bell": "./src/bell.tsx",
+    "./checkout": "./src/checkout.ts",
     "./features": "./src/features.ts",
     "./invoice-screen": "./src/invoice-screen.tsx",
     "./invoices": "./src/invoices.tsx",

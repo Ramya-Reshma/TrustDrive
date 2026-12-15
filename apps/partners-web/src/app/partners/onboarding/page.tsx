@@ -1,22 +1,22 @@
 'use client';
 
-import type { DealerAgreementView, DealerOnboardingView, OnboardingStep } from '@trust-drive/contracts';
+import type { AgreementMethod, DealerAgreementView, DealerOnboardingView, EsignStartResult, OnboardingStep } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Button, Field, Input, Spinner } from '@trust-drive/web-kit/ui';
-import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { api } from '@trust-drive/web-kit/api';
+import { payDeposit } from '@/lib/pay';
 import { useSession } from '@trust-drive/web-kit/session';
 import { uploadFile } from '@trust-drive/web-kit/upload';
-
-const TITLES: Record<OnboardingStep, string> = {
-  business: 'Business information',
-  photos: 'Owner & dealership photo',
-  kyc: 'Personal documents',
-  deposit: 'Security deposit',
-  documents: 'Business documents',
-};
+import { CallLink } from '@/components/call-link';
+import { LanguageButton } from '@/components/language-button';
+import { Wordmark } from '@/components/wordmark';
+import { useLang } from '@/i18n';
+import { placeName } from '@/i18n/format';
+import { cleanGstin, GSTIN_EXAMPLE, gstinOk, PAN_EXAMPLE } from '@/lib/apply';
+import { currentStep, hoursLeft } from '@/lib/onboarding';
 
 interface City {
   slug: string;
@@ -31,6 +31,7 @@ interface City {
 export default function PartnerOnboardingPage() {
   const router = useRouter();
   const { me, loading } = useSession();
+  const { t, error: say } = useLang();
   const [view, setView] = useState<DealerOnboardingView | null | undefined>(undefined);
   const [mode, setMode] = useState<'steps' | 'sign'>('steps');
   const [open, setOpen] = useState<OnboardingStep | null>(null);
@@ -40,12 +41,13 @@ export default function PartnerOnboardingPage() {
     try {
       const v = (await api<{ data: DealerOnboardingView | null }>('/dealer/onboarding')).data;
       setView(v);
-      if (v) setOpen((o) => o ?? v.steps.find((s) => !s.done)?.step ?? null);
+      if (v) setOpen((o) => o ?? currentStep(v.steps));
     } catch (e) {
-      setError(errorMessage(e));
+      setError(say(e));
       setView(null);
     }
-  }, []);
+    // The wording function changes with the language; the page must not reload for that.
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!loading && !me) router.replace('/login?next=/partners/onboarding');
     if (me) void load();
@@ -53,47 +55,43 @@ export default function PartnerOnboardingPage() {
 
   function saved(v: DealerOnboardingView) {
     setView(v);
-    setOpen(v.steps.find((s) => !s.done)?.step ?? null);
+    setOpen(currentStep(v.steps));
   }
 
   async function startTrial() {
     try {
       setView((await api<{ data: DealerOnboardingView }>('/dealer/onboarding/trial', { method: 'POST' })).data);
     } catch (e) {
-      setError(errorMessage(e));
+      setError(say(e));
     }
   }
 
   return (
     <div className="min-h-dvh bg-canvas">
       <header className="bg-brand-900 text-white">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-4">
-          <Link href="/" className="leading-none" aria-label="Trust Drive Partners">
-            <span className="block text-sm font-extrabold tracking-wide">
-              TRUST <span className="text-brand-200">DRIVE</span>
-            </span>
-            <span className="block text-2xl font-bold">Partners</span>
-          </Link>
-          {view && <TrialLink view={view} onStart={startTrial} />}
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-4">
+          <Wordmark />
+          <LanguageButton className="border-white/80 px-4 hover:bg-white/10" />
         </div>
       </header>
 
       <main className="mx-auto max-w-3xl space-y-4 px-4 py-6">
+        {view && view.status === 'onboarding' && <TrialLink view={view} onStart={startTrial} />}
         {error && <Alert>{error}</Alert>}
         {loading || view === undefined ? (
           <Spinner />
         ) : me?.is_staff ? (
-          <Alert kind="info">You are signed in with a staff account. Sign out and sign in with the dealer&apos;s mobile number.</Alert>
+          <Alert kind="info">{t.join.staff}</Alert>
         ) : view === null ? (
           <Alert kind="info">
-            No partner registration for this number yet.{' '}
+            {t.onboarding.notJoined}{' '}
             <Link href="/" className="font-semibold underline">
-              Register first
+              {t.onboarding.joinFirst}
             </Link>
-            .
           </Alert>
         ) : mode === 'sign' ? (
           <AgreementStep
+            method={view.agreement.method}
             onCancel={() => setMode('steps')}
             onSigned={(v) => {
               setView(v);
@@ -104,10 +102,10 @@ export default function PartnerOnboardingPage() {
           <AllDone view={view} onStartTrial={startTrial} onSaved={setView} />
         ) : (
           <>
-            <h1 className="text-2xl font-bold">Hi {view.first_name}, let&apos;s get you started</h1>
-            <p className="text-sm text-muted">Complete these steps to start buying cars at Trust Drive auctions.</p>
+            <h1 className="text-2xl font-bold">{t.onboarding.title(view.first_name)}</h1>
+            <p className="text-sm text-muted">{t.onboarding.lead}</p>
             {view.steps.map((s, i) => (
-              <Section key={s.step} index={i + 1} title={TITLES[s.step]} done={s.done} deferred={s.deferred} open={open === s.step} onToggle={() => setOpen(open === s.step ? null : s.step)}>
+              <Section key={s.step} index={i + 1} of={view.steps.length} title={t.onboarding.steps[s.step] ?? s.step} done={s.done} deferred={s.deferred} open={open === s.step} onToggle={() => setOpen(open === s.step ? null : s.step)}>
                 {s.step === 'business' && <BusinessStep view={view} onSaved={saved} />}
                 {s.step === 'photos' && <PhotosStep onSaved={saved} />}
                 {s.step === 'kyc' && <KycStep onSaved={saved} />}
@@ -117,46 +115,50 @@ export default function PartnerOnboardingPage() {
             ))}
             {view.steps.every((s) => s.done) && (
               <div className="space-y-3">
-                <Alert kind="success">All steps done. Last step: read and sign the dealer agreement with Aadhaar eSign (keep your Aadhaar-linked mobile handy for the OTP).</Alert>
+                <Alert kind="success">{t.onboarding.allDone}</Alert>
                 <Button className="w-full" onClick={() => setMode('sign')}>
-                  Review & sign the agreement
+                  {t.onboarding.read}
                 </Button>
               </div>
             )}
           </>
         )}
+        <div className="flex justify-center pt-4">
+          <CallLink />
+        </div>
       </main>
     </div>
   );
 }
 
-function hoursLeft(view: DealerOnboardingView) {
-  return view.trial.ends_at ? Math.max(0, Math.ceil((new Date(view.trial.ends_at).getTime() - Date.now()) / 3_600_000)) : 0;
-}
+const trialHours = (view: DealerOnboardingView) => hoursLeft(view.trial.ends_at, Date.now());
 
 function TrialLink({ view, onStart }: { view: DealerOnboardingView; onStart: () => void }) {
-  if (view.status === 'active' || view.trial.active)
+  const { t } = useLang();
+  const look = 'flex min-h-11 w-full items-center justify-center rounded-xl border border-brand-500 bg-white px-4 text-center text-sm font-semibold text-brand-700 hover:bg-brand-50';
+  if (view.trial.active)
     return (
-      <Link href="/auctions" className="rounded-xl border-2 border-white/80 px-3 py-2 text-sm font-semibold hover:bg-white/10">
-        {view.status === 'active' ? 'Go to auctions →' : `Free trial: ${hoursLeft(view)}h left · Auctions →`}
+      <Link href="/auctions" className={look}>
+        {t.onboarding.trialLeft(trialHours(view))} · {t.onboarding.auctions}
       </Link>
     );
   if (view.trial.available)
     return (
-      <button type="button" onClick={onStart} className="rounded-xl border-2 border-white/80 px-3 py-2 text-sm font-semibold hover:bg-white/10">
-        Explore via free trial →
+      <button type="button" onClick={onStart} className={look}>
+        {t.onboarding.startTrial(view.trial.hours)}
       </button>
     );
   return null;
 }
 
-function Section({ index, title, done, deferred, open, onToggle, children }: { index: number; title: string; done: boolean; deferred?: boolean; open: boolean; onToggle: () => void; children: ReactNode }) {
+function Section({ index, of, title, done, deferred, open, onToggle, children }: { index: number; of: number; title: string; done: boolean; deferred?: boolean; open: boolean; onToggle: () => void; children: ReactNode }) {
+  const { t } = useLang();
   return (
     <section className="rounded-2xl border border-line bg-white">
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full items-center gap-3 px-4 py-4 text-left">
-        {done ? <span className="font-black text-brand-500">✓✓</span> : <span className="text-sm font-bold text-muted">{index}/5</span>}
+        {done ? <span className="font-black text-brand-500">✓✓</span> : <span className="text-sm font-bold text-muted">{index}/{of}</span>}
         <span className="flex-1 text-lg font-bold">{title}</span>
-        {deferred && <span className="text-xs font-bold text-amber-700">PAY LATER</span>}
+        {deferred && <span className="text-xs font-bold text-amber-700">{t.onboarding.payLater}</span>}
         <span aria-hidden>{open ? '▴' : '▾'}</span>
       </button>
       {open && <div className="space-y-4 border-t border-line px-4 py-4">{children}</div>}
@@ -165,6 +167,7 @@ function Section({ index, title, done, deferred, open, onToggle, children }: { i
 }
 
 function useSave(onSaved: (v: DealerOnboardingView) => void) {
+  const { error: say } = useLang();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function save(path: string, json?: unknown) {
@@ -173,7 +176,7 @@ function useSave(onSaved: (v: DealerOnboardingView) => void) {
     try {
       onSaved((await api<{ data: DealerOnboardingView }>(path, { method: 'POST', json })).data);
     } catch (e) {
-      setError(errorMessage(e));
+      setError(say(e));
     } finally {
       setBusy(false);
     }
@@ -189,6 +192,7 @@ interface Uploaded {
 }
 
 function FileSlot({ label, value, onChange, accept = 'image/*', capture, optional = false }: { label: string; value: Uploaded | null; onChange: (v: Uploaded | null) => void; accept?: string; capture?: 'user' | 'environment'; optional?: boolean }) {
+  const { t, error: say } = useLang();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function pick(file: File | undefined) {
@@ -199,7 +203,7 @@ function FileSlot({ label, value, onChange, accept = 'image/*', capture, optiona
       const mediaId = await uploadFile(file, 'dealer_document');
       onChange({ mediaId, preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : null, name: file.name });
     } catch (e) {
-      setError(errorMessage(e));
+      setError(say(e));
     } finally {
       setBusy(false);
     }
@@ -208,12 +212,12 @@ function FileSlot({ label, value, onChange, accept = 'image/*', capture, optiona
     <div className="space-y-1">
       <p className="text-sm text-muted">
         {label}
-        {!optional && <span className="text-red-700">*</span>}
+        {optional ? ` (${t.common.optional})` : <span className="text-red-700">*</span>}
       </p>
-      <label className="relative flex h-32 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl bg-brand-50 text-center text-sm font-semibold text-brand-700 hover:bg-brand-100">
+      <label className="relative flex h-36 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl bg-brand-50 text-center text-sm font-semibold text-brand-700 hover:bg-brand-100">
         <input type="file" className="sr-only" accept={accept} capture={capture} disabled={busy} onChange={(e) => void pick(e.target.files?.[0])} />
         {busy ? (
-          'Uploading…'
+          t.onboarding.uploading
         ) : value ? (
           value.preview ? (
             // eslint-disable-next-line @next/next/no-img-element -- local preview of the dealer's own file
@@ -224,10 +228,10 @@ function FileSlot({ label, value, onChange, accept = 'image/*', capture, optiona
         ) : (
           <>
             <span aria-hidden className="text-xl">⬆</span>
-            Upload {label}
+            <span className="px-2">{t.onboarding.uploadFor(label)}</span>
           </>
         )}
-        {value && !busy && <span className="absolute right-2 top-2 rounded-full bg-ink px-2 py-0.5 text-xs text-white">Change</span>}
+        {value && !busy && <span className="absolute right-2 top-2 rounded-full bg-ink px-2 py-0.5 text-xs text-white">{t.onboarding.change}</span>}
       </label>
       {error && <p className="text-xs text-red-700">{error}</p>}
     </div>
@@ -243,29 +247,31 @@ function BusinessStep({ view, onSaved }: { view: DealerOnboardingView; onSaved: 
   const [pin, setPin] = useState('');
   const [ops, setOps] = useState<string[]>(view.business?.operating_city_slugs ?? []);
   const { busy, error, save } = useSave(onSaved);
+  const { t } = useLang();
   useEffect(() => {
     void api<{ data: City[] }>('/public/cities').then((r) => {
       setCities(r.data);
       setOps((o) => (o.length ? o : r.data.filter((c) => c.name === view.city).map((c) => c.slug)));
     });
   }, [view.city]);
-  const gstOk = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/.test(gstin.trim());
+  const gstOk = gstinOk(gstin);
   const ok = name.trim().length >= 3 && gstOk && address.trim().length >= 10 && /^[1-9][0-9]{5}$/.test(pin) && ops.length > 0;
   return (
     <>
-      <Field label="Business name">
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="As on your GST certificate" />
+      <Field label={t.onboarding.businessName} hint={t.onboarding.businessHint}>
+        <Input value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      <Field label="GSTIN" error={gstin && !gstOk ? 'Enter a valid 15-character GSTIN' : null}>
-        <Input value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} maxLength={15} placeholder="29ABCDE1234F1Z5" />
+      <Field label={t.onboarding.gstin} error={gstin && !gstOk ? t.onboarding.gstinBad(gstin.length) : null}>
+        <Input value={gstin} onChange={(e) => setGstin(cleanGstin(e.target.value).slice(0, 15))} placeholder={GSTIN_EXAMPLE} />
       </Field>
-      <Field label="Business address">
-        <textarea className="min-h-20 w-full rounded-xl border border-line px-3 py-2" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Shop number, street, area" />
+      <Field label={t.onboarding.address}>
+        <textarea className="min-h-20 w-full rounded-xl border border-line px-3 py-2" value={address} onChange={(e) => setAddress(e.target.value)} placeholder={t.onboarding.addressHint} />
       </Field>
-      <Field label="PIN code">
+      <Field label={t.onboarding.pin}>
         <Input inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="560001" />
       </Field>
-      <Field label="Cities you buy in">
+      <fieldset className="space-y-1.5">
+        <legend className="text-sm font-medium">{t.onboarding.buyCities}</legend>
         <div className="flex flex-wrap gap-2">
           {cities.map((c) => {
             const on = ops.includes(c.slug);
@@ -275,17 +281,17 @@ function BusinessStep({ view, onSaved }: { view: DealerOnboardingView; onSaved: 
                 type="button"
                 aria-pressed={on}
                 onClick={() => setOps(on ? ops.filter((s) => s !== c.slug) : [...ops, c.slug])}
-                className={`rounded-full border px-3 py-1.5 text-sm ${on ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-white'}`}
+                className={`min-h-11 rounded-full border px-4 text-sm ${on ? 'border-brand-500 bg-brand-50 font-semibold text-brand-700' : 'border-line bg-white'}`}
               >
-                {c.name}
+                {placeName(c.name, t)}
               </button>
             );
           })}
         </div>
-      </Field>
+      </fieldset>
       {error && <Alert>{error}</Alert>}
-      <Button className="w-full" disabled={busy || !ok} onClick={() => save('/dealer/onboarding/business', { business_name: name.trim(), gstin: gstin.trim(), address: address.trim(), pincode: pin, operating_city_slugs: ops })}>
-        {busy ? 'Saving…' : 'Next'}
+      <Button className="w-full" disabled={busy || !ok} onClick={() => save('/dealer/onboarding/business', { business_name: name.trim(), gstin, address: address.trim(), pincode: pin, operating_city_slugs: ops })}>
+        {busy ? t.onboarding.saving : t.onboarding.next}
       </Button>
     </>
   );
@@ -296,26 +302,27 @@ function PhotosStep({ onSaved }: { onSaved: (v: DealerOnboardingView) => void })
   const [selfie, setSelfie] = useState<Uploaded | null>(null);
   const [shop, setShop] = useState<Uploaded | null>(null);
   const [where, setWhere] = useState<{ lat: number; lng: number; accuracy_m?: number } | null>(null);
-  const [locError, setLocError] = useState<string | null>(null);
+  const [locError, setLocError] = useState<'noGps' | 'noLocation' | null>(null);
   const { busy, error, save } = useSave(onSaved);
+  const { t } = useLang();
 
   function locate() {
     setLocError(null);
-    if (!navigator.geolocation) return setLocError('This browser cannot share its location.');
+    if (!navigator.geolocation) return setLocError('noGps');
     navigator.geolocation.getCurrentPosition(
       (p) => setWhere({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy_m: p.coords.accuracy }),
-      () => setLocError('We could not get your location. Allow location access and try again, or continue without it (our team may call to confirm your shop address).'),
+      () => setLocError('noLocation'),
       { enableHighAccuracy: true, timeout: 15_000 },
     );
   }
 
   return (
     <>
-      <p className="text-sm text-muted">Take a selfie of the owner and a photo of the front of your shop, at the shop. We record where you are when you add the shop photo.</p>
+      <p className="text-sm text-muted">{t.onboarding.photosLead}</p>
       <div className="grid grid-cols-2 gap-3">
-        <FileSlot label="Owner's selfie" value={selfie} onChange={setSelfie} capture="user" />
+        <FileSlot label={t.onboarding.selfie} value={selfie} onChange={setSelfie} capture="user" />
         <FileSlot
-          label="Place of business"
+          label={t.onboarding.shopPhoto}
           value={shop}
           onChange={(v) => {
             setShop(v);
@@ -324,18 +331,18 @@ function PhotosStep({ onSaved }: { onSaved: (v: DealerOnboardingView) => void })
           capture="environment"
         />
       </div>
-      {where && <p className="text-sm text-muted">📍 Location recorded (±{Math.round(where.accuracy_m ?? 0)} m)</p>}
+      {where && <p className="text-sm text-muted">📍 {t.onboarding.located(Math.round(where.accuracy_m ?? 0))}</p>}
       {locError && (
         <div className="space-y-2">
-          <Alert kind="info">{locError}</Alert>
+          <Alert kind="info">{t.onboarding[locError]}</Alert>
           <Button variant="secondary" onClick={locate}>
-            Try location again
+            {t.onboarding.retryLocation}
           </Button>
         </div>
       )}
       {error && <Alert>{error}</Alert>}
       <Button className="w-full" disabled={busy || !selfie || !shop || (!where && !locError)} onClick={() => save('/dealer/onboarding/photos', { owner_selfie_media_id: selfie!.mediaId, shop_photo_media_id: shop!.mediaId, ...(where ?? {}) })}>
-        {busy ? 'Saving…' : 'Next'}
+        {busy ? t.onboarding.saving : t.onboarding.next}
       </Button>
     </>
   );
@@ -348,22 +355,23 @@ function KycStep({ onSaved }: { onSaved: (v: DealerOnboardingView) => void }) {
   const [pan, setPan] = useState<Uploaded | null>(null);
   const [panNo, setPanNo] = useState('');
   const { busy, error, save } = useSave(onSaved);
+  const { t } = useLang();
   const panOk = /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panNo);
   const docs = 'image/*,application/pdf';
   return (
     <>
-      <p className="text-sm text-muted">Keep your Aadhaar-registered mobile number handy for signing the agreement.</p>
+      <p className="text-sm text-muted">{t.onboarding.kycLead}</p>
       <div className="grid grid-cols-2 gap-3">
-        <FileSlot label="Aadhaar front" value={front} onChange={setFront} accept={docs} />
-        <FileSlot label="Aadhaar back" value={back} onChange={setBack} accept={docs} />
-        <FileSlot label="PAN card" value={pan} onChange={setPan} accept={docs} />
+        <FileSlot label={t.onboarding.aadhaarFront} value={front} onChange={setFront} accept={docs} />
+        <FileSlot label={t.onboarding.aadhaarBack} value={back} onChange={setBack} accept={docs} />
+        <FileSlot label={t.onboarding.pan} value={pan} onChange={setPan} accept={docs} />
       </div>
-      <Field label="PAN number" error={panNo && !panOk ? 'Enter a valid 10-character PAN' : null}>
-        <Input value={panNo} onChange={(e) => setPanNo(e.target.value.toUpperCase())} maxLength={10} placeholder="ABCDE1234F" />
+      <Field label={t.onboarding.panNumber} error={panNo && !panOk ? t.onboarding.panBad : null}>
+        <Input value={panNo} onChange={(e) => setPanNo(e.target.value.toUpperCase())} maxLength={10} placeholder={PAN_EXAMPLE} />
       </Field>
       {error && <Alert>{error}</Alert>}
       <Button className="w-full" disabled={busy || !front || !back || !pan || !panOk} onClick={() => save('/dealer/onboarding/kyc', { aadhaar_front_media_id: front!.mediaId, aadhaar_back_media_id: back!.mediaId, pan_media_id: pan!.mediaId, pan: panNo })}>
-        {busy ? 'Saving…' : 'Next'}
+        {busy ? t.onboarding.saving : t.onboarding.next}
       </Button>
     </>
   );
@@ -373,44 +381,41 @@ function KycStep({ onSaved }: { onSaved: (v: DealerOnboardingView) => void }) {
 function DepositStep({ view, onSaved }: { view: DealerOnboardingView; onSaved: (v: DealerOnboardingView) => void }) {
   const due = Math.max(0, view.deposit.required_paise - view.deposit.held_paise);
   const { busy, error, save } = useSave(onSaved);
+  const { t } = useLang();
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
+  const { error: say } = useLang();
 
   async function pay() {
     setPaying(true);
     setPayError(null);
     try {
-      const order = await api<{ data: { topup_id: string; provider: string } }>('/dealer/wallet/top-up', { method: 'POST', json: { amount_paise: due }, idempotencyKey: crypto.randomUUID() });
-      if (order.data.provider !== 'simulated') {
-        setPayError('Online payment is not switched on yet. Pay the deposit by bank transfer; our finance team records it and your wallet updates.');
+      if (!(await payDeposit(due, t.onboarding.refundable))) {
+        setPayError(t.common.notPaid);
         return;
       }
-      // Development: the simulated gateway captures the payment straight away.
-      await api(`/dealer/wallet/top-up/${order.data.topup_id}/simulate`, { method: 'POST' });
       onSaved((await api<{ data: DealerOnboardingView }>('/dealer/onboarding')).data);
     } catch (e) {
-      setPayError(errorMessage(e));
+      setPayError(say(e));
     } finally {
       setPaying(false);
     }
   }
 
-  if (view.deposit.paid) return <Alert kind="success">Deposit of {formatINR(view.deposit.held_paise)} received. It is in your wallet for bidding.</Alert>;
+  if (view.deposit.paid) return <Alert kind="success">{t.onboarding.paid(formatINR(view.deposit.held_paise))}</Alert>;
   return (
     <>
       <div className="text-center">
         <p className="text-4xl font-extrabold">{formatINR(due)}</p>
-        <p>Fully refundable</p>
+        <p>{t.onboarding.refundable}</p>
       </div>
-      <p>
-        Please deposit a <strong>fully refundable amount</strong> of {formatINR(due)} to start bidding after your free trial. It is <strong>added to your wallet</strong> and sets your buying limit.
-      </p>
+      <p>{t.onboarding.depositBody}</p>
       {(error || payError) && <Alert>{error ?? payError}</Alert>}
       <Button className="w-full" disabled={paying || busy || due <= 0} onClick={() => void pay()}>
-        {paying ? 'Opening payment…' : 'Pay via UPI'}
+        {paying ? t.onboarding.paying : t.onboarding.pay}
       </Button>
       <Button className="w-full" variant="secondary" disabled={busy || paying} onClick={() => save('/dealer/onboarding/deposit/later')}>
-        {busy ? 'Saving…' : "I'll pay later"}
+        {busy ? t.onboarding.saving : t.onboarding.later}
       </Button>
     </>
   );
@@ -422,13 +427,14 @@ function DocumentsStep({ onSaved }: { onSaved: (v: DealerOnboardingView) => void
   const [cheque, setCheque] = useState<Uploaded | null>(null);
   const [licence, setLicence] = useState<Uploaded | null>(null);
   const { busy, error, save } = useSave(onSaved);
+  const { t } = useLang();
   const docs = 'image/*,application/pdf';
   return (
     <>
       <div className="grid grid-cols-2 gap-3">
-        <FileSlot label="GST certificate" value={gst} onChange={setGst} accept={docs} />
-        <FileSlot label="Cancelled cheque" value={cheque} onChange={setCheque} accept={docs} />
-        <FileSlot label="Trade licence (optional)" value={licence} onChange={setLicence} accept={docs} optional />
+        <FileSlot label={t.apply.docs.gstin_certificate} value={gst} onChange={setGst} accept={docs} />
+        <FileSlot label={t.apply.docs.cancelled_cheque} value={cheque} onChange={setCheque} accept={docs} />
+        <FileSlot label={t.apply.docs.trade_licence} value={licence} onChange={setLicence} accept={docs} optional />
       </div>
       {error && <Alert>{error}</Alert>}
       <Button
@@ -436,19 +442,21 @@ function DocumentsStep({ onSaved }: { onSaved: (v: DealerOnboardingView) => void
         disabled={busy || !gst || !cheque}
         onClick={() => save('/dealer/onboarding/documents', { gstin_certificate_media_id: gst!.mediaId, cancelled_cheque_media_id: cheque!.mediaId, ...(licence ? { trade_licence_media_id: licence.mediaId } : {}) })}
       >
-        {busy ? 'Saving…' : 'Next'}
+        {busy ? t.onboarding.saving : t.onboarding.next}
       </Button>
     </>
   );
 }
 
 // ---------------------------------------------------------------- agreement + Aadhaar eSign
-function AgreementStep({ onCancel, onSigned }: { onCancel: () => void; onSigned: (v: DealerOnboardingView) => void }) {
+function AgreementStep({ method, onCancel, onSigned }: { method: AgreementMethod; onCancel: () => void; onSigned: (v: DealerOnboardingView) => void }) {
+  const { t, error: say } = useLang();
+  const withAadhaar = method === 'aadhaar';
   const [doc, setDoc] = useState<DealerAgreementView | null>(null);
-  const [stage, setStage] = useState<'read' | 'aadhaar' | 'otp'>('read');
+  const [stage, setStage] = useState<'read' | 'ask' | 'otp'>('read');
   const [aadhaar, setAadhaar] = useState('');
   const [consent, setConsent] = useState(false);
-  const [request, setRequest] = useState<{ request_id: string; aadhaar_last4: string; dev_otp?: string } | null>(null);
+  const [request, setRequest] = useState<EsignStartResult | null>(null);
   const [otp, setOtp] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -456,18 +464,18 @@ function AgreementStep({ onCancel, onSigned }: { onCancel: () => void; onSigned:
   useEffect(() => {
     void api<{ data: DealerAgreementView }>('/dealer/onboarding/agreement')
       .then((r) => setDoc(r.data))
-      .catch((e) => setError(errorMessage(e)));
-  }, []);
+      .catch((e) => setError(say(e)));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function sendOtp() {
     setBusy(true);
     setError(null);
     try {
-      setRequest((await api<{ data: { request_id: string; aadhaar_last4: string; dev_otp?: string } }>('/dealer/onboarding/esign', { method: 'POST', json: { aadhaar_or_vid: aadhaar, consent: true } })).data);
+      setRequest((await api<{ data: EsignStartResult }>('/dealer/onboarding/esign', { method: 'POST', json: { consent: true, ...(withAadhaar ? { aadhaar_or_vid: aadhaar } : {}) } })).data);
       setOtp('');
       setStage('otp');
     } catch (e) {
-      setError(errorMessage(e));
+      setError(say(e));
     } finally {
       setBusy(false);
     }
@@ -482,7 +490,7 @@ function AgreementStep({ onCancel, onSigned }: { onCancel: () => void; onSigned:
       setAadhaar('');
       onSigned(v);
     } catch (e) {
-      setError(errorMessage(e));
+      setError(say(e));
     } finally {
       setBusy(false);
     }
@@ -491,12 +499,12 @@ function AgreementStep({ onCancel, onSigned }: { onCancel: () => void; onSigned:
   return (
     <div className="overflow-hidden rounded-2xl border border-line bg-white">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
-        <h1 className="text-lg font-bold">✍ Onboarding document</h1>
-        <button type="button" aria-label="Close" onClick={onCancel} className="text-xl">
+        <h1 className="text-lg font-bold">{t.onboarding.agreement}</h1>
+        <button type="button" aria-label={t.onboarding.close} onClick={onCancel} className="min-h-11 min-w-11 text-xl">
           ✕
         </button>
       </div>
-      <p className="bg-ink px-4 py-3 text-center text-white">{stage === 'read' ? 'Step 1: Please review and sign the document.' : 'Step 2: Complete your signing.'}</p>
+      <p className="bg-ink px-4 py-3 text-center text-white">{stage === 'read' ? t.onboarding.readStep : t.onboarding.signStep}</p>
       <div className="space-y-4 p-4">
         {error && <Alert>{error}</Alert>}
         {stage === 'read' ? (
@@ -504,9 +512,10 @@ function AgreementStep({ onCancel, onSigned }: { onCancel: () => void; onSigned:
             !error && <Spinner />
           ) : (
             <>
-              <article className="max-h-[60vh] space-y-3 overflow-y-auto rounded-xl border border-line p-4 text-sm leading-relaxed">
+              <p className="text-sm text-muted">{t.onboarding.agreementNote}</p>
+              <article lang="en" className="max-h-[60vh] space-y-3 overflow-y-auto rounded-xl border border-line p-4 text-sm leading-relaxed">
                 <h2 className="text-center text-base font-bold underline">{doc.title}</h2>
-                <p className="text-center text-xs text-muted">Version {doc.version}</p>
+                <p className="text-center text-xs text-muted">{t.onboarding.version(String(doc.version))}</p>
                 {doc.sections.map((s) => (
                   <section key={s.heading} className="space-y-1">
                     <h3 className="font-bold">{s.heading}</h3>
@@ -516,59 +525,59 @@ function AgreementStep({ onCancel, onSigned }: { onCancel: () => void; onSigned:
                   </section>
                 ))}
                 <div className="inline-block rounded-lg border border-dashed border-muted px-3 py-2">
-                  <p className="font-bold">Signature</p>
+                  <p className="font-bold">{t.onboarding.signature}</p>
                   <p className="text-muted">{doc.party.dealer_name}</p>
                 </div>
               </article>
-              <Button className="w-full" onClick={() => setStage('aadhaar')}>
-                Sign with Aadhaar verification
+              <Button className="w-full" onClick={() => setStage('ask')}>
+                {t.onboarding.sign}
               </Button>
             </>
           )
         ) : (
           <div className="mx-auto max-w-md space-y-4">
-            <p className="text-center font-semibold">Aadhaar eSign</p>
-            <p className="text-center text-sm text-muted">Trust Drive has requested you to digitally sign the dealer agreement.</p>
-            {stage === 'aadhaar' ? (
+            <p className="text-center font-semibold">{t.onboarding.sign}</p>
+            {stage === 'ask' ? (
               <>
-                <label className="flex items-start gap-3 text-sm">
-                  <input type="checkbox" className="mt-1 h-4 w-4" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-                  <span>I authorise the eSign provider to use my Aadhaar / Virtual ID to authenticate me with UIDAI by OTP, only to electronically sign this agreement. Trust Drive does not store my Aadhaar number.</span>
+                <label className="flex min-h-11 items-center gap-3 text-sm">
+                  <input type="checkbox" className="h-5 w-5 shrink-0" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+                  <span>{withAadhaar ? t.onboarding.consentAadhaar : t.onboarding.consent}</span>
                 </label>
-                <Field label="VID / Aadhaar">
-                  <Input type="password" inputMode="numeric" autoComplete="off" value={aadhaar} onChange={(e) => setAadhaar(e.target.value.replace(/\D/g, '').slice(0, 16))} placeholder="Enter VID / Aadhaar" />
-                </Field>
+                {withAadhaar && (
+                  <Field label={t.onboarding.aadhaarNumber}>
+                    <Input type="password" inputMode="numeric" autoComplete="off" value={aadhaar} onChange={(e) => setAadhaar(e.target.value.replace(/\D/g, '').slice(0, 16))} />
+                  </Field>
+                )}
                 <div className="grid grid-cols-2 gap-3">
-                  <Button disabled={busy || !consent || !/^([0-9]{12}|[0-9]{16})$/.test(aadhaar)} onClick={() => void sendOtp()}>
-                    {busy ? 'Sending…' : 'Send OTP'}
+                  <Button disabled={busy || !consent || (withAadhaar && !/^([0-9]{12}|[0-9]{16})$/.test(aadhaar))} onClick={() => void sendOtp()}>
+                    {busy ? t.onboarding.sending : t.onboarding.sendOtp}
                   </Button>
                   <Button variant="secondary" onClick={() => setStage('read')}>
-                    Cancel
+                    {t.onboarding.back}
                   </Button>
                 </div>
               </>
             ) : (
               <>
-                <p>Enter the OTP sent to the mobile number linked to Aadhaar XXXX XXXX {request?.aadhaar_last4}.</p>
-                <Field label="Enter OTP">
+                <Field label={(withAadhaar ? t.onboarding.otpAadhaar : t.onboarding.otp)(request?.sent_to_last4 ?? '')}>
                   <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} />
                 </Field>
                 {request?.dev_otp && (
                   <Alert kind="info">
-                    Development mode: the eSign OTP is <strong>{request.dev_otp}</strong>
+                    {t.onboarding.devOtp} <strong>{request.dev_otp}</strong>
                   </Alert>
                 )}
                 <div className="grid grid-cols-2 gap-3">
                   <Button disabled={busy || otp.length !== 6} onClick={() => void verify()}>
-                    {busy ? 'Verifying…' : 'Verify OTP'}
+                    {busy ? t.onboarding.saving : t.onboarding.verify}
                   </Button>
-                  <Button variant="secondary" disabled={busy} onClick={() => setStage('aadhaar')}>
-                    Resend OTP
+                  <Button variant="secondary" disabled={busy} onClick={() => setStage('ask')}>
+                    {t.onboarding.resend}
                   </Button>
                 </div>
               </>
             )}
-            <p className="text-center text-xs text-muted">Please don&apos;t refresh or go back while signing.</p>
+            <p className="text-center text-xs text-muted">{t.onboarding.stay}</p>
           </div>
         )}
       </div>
@@ -578,11 +587,12 @@ function AgreementStep({ onCancel, onSigned }: { onCancel: () => void; onSigned:
 
 // ---------------------------------------------------------------- all done
 function AllDone({ view, onStartTrial, onSaved }: { view: DealerOnboardingView; onStartTrial: () => void; onSaved: (v: DealerOnboardingView) => void }) {
+  const { t } = useLang();
   const [paying, setPaying] = useState(false);
   if (paying)
     return (
       <section className="space-y-4 rounded-2xl border border-line bg-white p-4">
-        <h2 className="text-lg font-bold">Security deposit</h2>
+        <h2 className="text-lg font-bold">{t.onboarding.steps.deposit}</h2>
         <DepositStep
           view={view}
           onSaved={(v) => {
@@ -591,37 +601,37 @@ function AllDone({ view, onStartTrial, onSaved }: { view: DealerOnboardingView; 
           }}
         />
         <Button variant="secondary" onClick={() => setPaying(false)}>
-          Back
+          {t.onboarding.back}
         </Button>
       </section>
     );
   const active = view.status === 'active';
+  const refused = view.status === 'rejected' || view.status === 'suspended';
   return (
     <div className="space-y-6 py-6 text-center">
-      <div aria-hidden className="mx-auto grid h-24 w-24 place-items-center rounded-full border-4 border-brand-500 bg-brand-50 text-5xl font-black text-brand-700">
-        ✓
-      </div>
-      <h1 className="text-3xl font-extrabold">{active ? 'You are a Trust Drive Partner!' : 'All done!'}</h1>
-      <p className="text-muted">
-        {active ? 'Your account is active.' : view.status === 'rejected' ? 'Your application was not approved. Contact Trust Drive partner support.' : 'Your documents and agreement are with our team. We usually verify them within one working day.'}
-      </p>
+      {!refused && (
+        <div aria-hidden className="mx-auto grid h-24 w-24 place-items-center rounded-full border-4 border-brand-500 bg-brand-50 text-5xl font-black text-brand-700">
+          ✓
+        </div>
+      )}
+      <h1 className="text-2xl font-extrabold">{active ? t.onboarding.active : refused ? t.home.status[view.status] : t.onboarding.doneTitle}</h1>
+      {!active && <p className="text-muted">{view.status === 'rejected' ? t.onboarding.rejected : view.status === 'suspended' ? t.home.suspended.body : t.onboarding.sent}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         {(active || view.trial.active) && (
           <Link href="/auctions" className="rounded-2xl bg-brand-500 p-5 text-left text-white hover:bg-brand-600">
-            <span className="block text-xl font-bold">Go to auctions →</span>
-            <span className="text-sm text-brand-100">{active ? 'Live and upcoming' : `${hoursLeft(view)} hours of free trial left`}</span>
+            <span className="block text-xl font-bold">{t.onboarding.auctions}</span>
+            {!active && <span className="text-sm">{t.onboarding.trialLeft(trialHours(view))}</span>}
           </Link>
         )}
         {view.trial.available && (
           <button type="button" onClick={onStartTrial} className="rounded-2xl bg-brand-500 p-5 text-left text-white hover:bg-brand-600">
-            <span className="block text-xl font-bold">Explore via free trial →</span>
-            <span className="text-sm text-brand-100">Available for {view.trial.hours} hours</span>
+            <span className="block text-xl font-bold">{t.onboarding.startTrial(view.trial.hours)}</span>
           </button>
         )}
         {!view.deposit.paid && (
           <button type="button" onClick={() => setPaying(true)} className="rounded-2xl bg-brand-900 p-5 text-left text-white hover:bg-brand-700">
-            <span className="block text-xl font-bold">Pay {formatINR(view.deposit.required_paise - view.deposit.held_paise)} security →</span>
-            <span className="text-sm text-brand-100">Fully refundable</span>
+            <span className="block text-xl font-bold">{t.onboarding.payAmount(formatINR(view.deposit.required_paise - view.deposit.held_paise))}</span>
+            <span className="text-sm text-brand-100">{t.onboarding.refundable}</span>
           </button>
         )}
       </div>

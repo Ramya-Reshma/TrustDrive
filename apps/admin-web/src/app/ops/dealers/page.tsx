@@ -117,7 +117,7 @@ export default function DealersPage() {
                       </>
                     )}
                     {' · '}
-                    {d.onboarding.agreement_signed_at ? `Agreement ${d.onboarding.agreement_version} signed ${new Date(d.onboarding.agreement_signed_at).toLocaleString('en-IN')} (Aadhaar …${d.onboarding.esign_aadhaar_last4})` : 'Agreement not signed yet'}
+                    {d.onboarding.agreement_signed_at ? `Agreement ${d.onboarding.agreement_version} signed ${new Date(d.onboarding.agreement_signed_at).toLocaleString('en-IN')} (${d.onboarding.esign_aadhaar_last4 ? `Aadhaar …${d.onboarding.esign_aadhaar_last4}` : 'phone code'})` : 'Agreement not signed yet'}
                     {d.onboarding.trial_ends_at && ` · Free trial until ${new Date(d.onboarding.trial_ends_at).toLocaleString('en-IN')}`}
                   </p>
                 )}

@@ -7,12 +7,14 @@ Written 15 Dec 2026 so a new session on another machine picks up where the last 
 A used-car platform in four applications that share one API (`apps/api`, port 4000): the customer site (`apps/web`, 3000),
 **Trust Partners** for dealers (`apps/partners-web`, 3001), the staff **Admin** site (`apps/admin-web`, 3002) and phone apps.
 Roadmap order: **dealers first (Partners)**, then buyers and sellers. Launch is passenger cars only.
+**15 Dec 2026: Partners launches first and alone** (website, Android app, Inspector app, Admin); the customer site waits.
+Only Trust Drive's own cars are auctioned; dealers accept the agreement with a phone code. Plan: `docs/plans/launch-partners.md`.
 Phase 0 (a session belongs to one app; per-app cookies; step-up codes; conflict-of-interest rules) and Phase 1 (separate
 Partners and Admin websites) are built. Next in the roadmap: finish Phase 1's acceptance test, then Phase 2 (Partners phone app).
 
 ## How the owner wants to work
 - Dealer-facing pages: **very simple, short sentences, English and Tamil, and only a small "Call us" link.** Dealers are
-  often not well educated. (The teammate's front page and onboarding break this for now: see "Open items".)
+  often not well educated.
 - Ask before pushing, opening pull requests or doing anything outward-facing; the owner will say "push" when they want it.
 - Commit messages end with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 - The owner prefers to look at the running screens themselves; do not drive their browser unless asked.
@@ -33,15 +35,17 @@ Partners and Admin websites) are built. Next in the roadmap: finish Phase 1's ac
 - Migrations are applied by file name; the repeated numbers 0035 and 0036 are fine. Do not rename them.
 
 ## Open items (in rough priority)
-1. Add Tamil and a small "Call us" link to the teammate's front page and onboarding (`apps/partners-web/src/app/page.tsx`,
-   `apps/partners-web/src/app/partners/onboarding/page.tsx`). They are excluded from the "no words typed in screens" test in
-   `apps/partners-web/src/i18n/screens.test.ts`; remove the exclusion once they use the dictionaries.
-2. Unused dictionary blocks remain in `en.ts`/`ta.ts` (`landing`, `join`, `onboarding`) from the removed screens; they hold
-   Tamil wording that can be reused for item 1.
-3. `HELP_PHONE` in `apps/partners-web/src/lib/help.ts` is a placeholder number.
+1. Partners launch: follow `docs/plans/launch-partners.md` (approved 15 Dec 2026; it includes the phone app of
+   `docs/plans/phase-2.md`).
+2. `HELP_PHONE` in `apps/partners-web/src/lib/help.ts` is a placeholder number.
+3. A Tamil speaker should check all Tamil wording, above all the `join` and `onboarding` blocks of
+   `apps/partners-web/src/i18n/ta.ts` (new lines were added on 15 Dec 2026).
 4. The dealer agreement needs a lawyer; Aadhaar eSign is simulated. The dealer phone app (`apps/dealer`) was never run on a
    device and is not in the pnpm workspace.
-5. A Tamil speaker should check all Tamil wording.
+5. The browser tests (`e2e/`) run on a developer's computer only, not in CI.
+
+Done on 15 Dec 2026: the Partners front page and onboarding are in English and Tamil with a "Call us" link, the unused
+wording is gone, and Phase 1's acceptance test exists (`pnpm test:e2e`, see `e2e/README.md`).
 
 ## Useful facts
 - `pnpm typecheck` and `pnpm test` pass on this commit. The local `.env` needs `WEB_ORIGINS` listing all three sites, or

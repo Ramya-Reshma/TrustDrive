@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
-import type { DealerAgreementView, DealerOnboardingView, DealerSignupBody, EsignStartResult, OnboardingStep } from '@trust-drive/contracts';
+import type { AgreementMethod, DealerAgreementView, DealerOnboardingView, DealerSignupBody, EsignStartResult, OnboardingStep } from '@trust-drive/contracts';
 import { DEALER_TRIAL_POLICY, dealerIneligibility, dealerMachine, dealerTrialActive } from '@trust-drive/domain';
 import { sql } from 'kysely';
 import { APP_CONFIG, type AppConfig } from '../../config/env';
@@ -8,13 +8,14 @@ import { AppError, Errors } from '../../common/errors';
 import type { RequestMeta } from '../../common/request-context';
 import { DB, isUniqueViolation, type Db, type DbOrTrx, type Trx } from '../../db/database';
 import type { Actor } from '../../identity/actor';
+import { OtpService } from '../../identity/otp.service';
 import { STORAGE, type Storage } from '../../media/storage';
 import { OpsTaskService } from '../../ops/ops.module';
 import { AuditService } from '../../platform/audit.service';
 import { OutboxService } from '../../platform/outbox.service';
 import { TransitionService } from '../../platform/transition.service';
 import { dealerFacts } from '../eligibility';
-import { AGREEMENT_VERSION, agreementView, renderAgreementPdf } from './agreement';
+import { agreementVersion, agreementView, renderAgreementPdf } from './agreement';
 import { ESIGN_PROVIDER, type EsignProvider } from './esign';
 
 /** KYC files from the app steps that ops must verify before activating an app-onboarded dealer. */
@@ -26,7 +27,7 @@ type DocType = 'owner_selfie' | 'shop_photo' | 'aadhaar_front' | 'aadhaar_back' 
 /**
  * Dealer onboarding (docs/dealer-onboarding/README.md). Web sign-up creates the organisation in
  * status 'onboarding' and grants the dealer role (so the free trial can bid within its limit); the
- * app completes five steps and the Aadhaar eSign, which submits the dealer for ops review ('applied').
+ * dealer completes five steps and signs the agreement (a code to their number, or Aadhaar eSign), which submits the dealer for ops review ('applied').
  * Logs carry ids only: never Aadhaar, PAN or phone numbers.
  */
 @Injectable()
@@ -35,14 +36,19 @@ export class DealerOnboardingService {
 
   constructor(
     @Inject(DB) private readonly db: Db,
-    @Inject(APP_CONFIG) private readonly cfg: Pick<AppConfig, 'DEALER_DEPOSIT_PAISE' | 'DEALER_APP_URL' | 'isProduction'>,
+    @Inject(APP_CONFIG) private readonly cfg: Pick<AppConfig, 'DEALER_DEPOSIT_PAISE' | 'DEALER_APP_URL' | 'ESIGN_PROVIDER' | 'isProduction'>,
     @Inject(STORAGE) private readonly storage: Storage,
     @Inject(ESIGN_PROVIDER) private readonly esign: EsignProvider,
     private readonly transitions: TransitionService,
     private readonly audit: AuditService,
     private readonly tasks: OpsTaskService,
     private readonly outbox: OutboxService,
+    private readonly otp: OtpService,
   ) {}
+
+  private get method(): AgreementMethod {
+    return this.cfg.ESIGN_PROVIDER === 'phone_otp' ? 'phone_otp' : 'aadhaar';
+  }
 
   appUrl() {
     return this.cfg.DEALER_APP_URL;
@@ -117,7 +123,8 @@ export class DealerOnboardingService {
       business: o.business_done_at ? { business_name: o.trade_name ?? o.legal_name, gstin: o.gstin, address: o.address, operating_city_slugs: opCities.map((c) => c.slug) } : null,
       deposit: { required_paise: f!.facts.depositRequiredPaise, held_paise: f!.facts.depositHeldPaise, paid },
       agreement: {
-        version: o.agreement_version ?? AGREEMENT_VERSION,
+        version: o.agreement_version ?? agreementVersion(this.method),
+        method: this.method,
         signed: !!o.agreement_signed_at,
         signed_at: o.agreement_signed_at?.toISOString() ?? null,
         aadhaar_last4: o.esign_aadhaar_last4,
@@ -235,16 +242,18 @@ export class DealerOnboardingService {
       .select(['ob.first_name', 'ob.last_name', 'ob.agreement_signed_at', 'o.trade_name', 'o.legal_name', 'o.address'])
       .where('ob.organisation_id', '=', orgId)
       .executeTakeFirstOrThrow();
-    return agreementView({ dealerName: `${o.first_name} ${o.last_name}`, businessName: o.trade_name ?? o.legal_name, address: o.address || '(address to be completed)', date: o.agreement_signed_at ?? date });
+    return agreementView({ dealerName: `${o.first_name} ${o.last_name}`, businessName: o.trade_name ?? o.legal_name, address: o.address || '(address to be completed)', date: o.agreement_signed_at ?? date, method: this.method });
   }
 
-  async esignStart(actor: Actor, input: { aadhaar_or_vid: string }, meta: RequestMeta): Promise<EsignStartResult> {
+  async esignStart(actor: Actor, input: { aadhaar_or_vid?: string }, meta: RequestMeta): Promise<EsignStartResult> {
     const orgId = await this.requireOnboarding(actor);
     const v = await this.viewOf(orgId);
     const missing = v.steps.filter((s) => !s.done && s.step !== 'deposit').map((s) => s.step);
     if (missing.length) throw Errors.validation(`Finish these steps first: ${missing.join(', ')}`);
     if (v.agreement.signed) throw new AppError('INVALID_TRANSITION', 409, 'The agreement is already signed');
     const agreement = await this.agreementFor(this.db, orgId);
+    if (this.method === 'phone_otp') return this.startPhoneSigning(actor, orgId, agreement.version, meta);
+    if (!input.aadhaar_or_vid) throw Errors.validation('Enter your 12-digit Aadhaar or 16-digit Virtual ID');
     const sha = createHash('sha256').update(JSON.stringify(agreement)).digest('hex');
     const started = await this.esign.start({ aadhaarOrVid: input.aadhaar_or_vid, signerName: agreement.party.dealer_name, documentSha256: sha });
     const last4 = input.aadhaar_or_vid.slice(-4);
@@ -254,7 +263,21 @@ export class DealerOnboardingService {
       .returning('id')
       .executeTakeFirstOrThrow();
     await this.audit.record(this.db, { actorUserId: actor.userId, action: 'dealer.esign_started', entityType: 'dealer', entityId: orgId, after: { request_id: row.id, provider: this.esign.name }, meta });
-    return { request_id: row.id, aadhaar_last4: last4, expires_at: started.expiresAt.toISOString(), ...(this.cfg.isProduction || !started.devOtp ? {} : { dev_otp: started.devOtp }) };
+    return { request_id: row.id, sent_to_last4: last4, aadhaar_last4: last4, expires_at: started.expiresAt.toISOString(), ...(this.cfg.isProduction || !started.devOtp ? {} : { dev_otp: started.devOtp }) };
+  }
+
+  /** A one-time code to the owner's registered number, bound to this dealer and this version of the agreement. */
+  private async startPhoneSigning(actor: Actor, orgId: string, version: string, meta: RequestMeta): Promise<EsignStartResult> {
+    const user = await this.db.selectFrom('identity.users').select('phone_e164').where('id', '=', actor.userId).executeTakeFirstOrThrow();
+    const last4 = user.phone_e164.slice(-4);
+    const sent = await this.otp.requestAction(actor.userId, signAction(orgId, version), meta);
+    const row = await this.db
+      .insertInto('identity.dealer_esign_requests')
+      .values({ organisation_id: orgId, provider: 'phone_otp', provider_txn_id: sent.challenge_id, agreement_version: version, aadhaar_last4: null, phone_last4: last4, expires_at: new Date(sent.expires_at), created_by: actor.userId })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await this.audit.record(this.db, { actorUserId: actor.userId, action: 'dealer.esign_started', entityType: 'dealer', entityId: orgId, after: { request_id: row.id, provider: 'phone_otp' }, meta });
+    return { request_id: row.id, sent_to_last4: last4, aadhaar_last4: null, expires_at: sent.expires_at, ...(sent.dev_code ? { dev_otp: sent.dev_code } : {}) };
   }
 
   /** Checks the OTP; on success stores the signed PDF and submits the dealer for review. */
@@ -267,7 +290,9 @@ export class DealerOnboardingService {
       await this.db.updateTable('identity.dealer_esign_requests').set({ status: 'expired', completed_at: new Date() }).where('id', '=', req.id).execute();
       throw new AppError('OTP_EXPIRED', 422, 'The eSign OTP has expired. Start again.');
     }
-    const { ok } = await this.esign.verify({ txnId: req.provider_txn_id, otp: input.otp });
+    // A phone code checks its own attempts and expiry, and throws. It works once, for this person and this agreement only.
+    if (req.provider === 'phone_otp') await this.otp.verifyAction(actor.userId, signAction(orgId, req.agreement_version), req.provider_txn_id, input.otp);
+    const ok = req.provider === 'phone_otp' || (await this.esign.verify({ txnId: req.provider_txn_id, otp: input.otp })).ok;
     if (!ok) {
       const attempts = req.attempts + 1;
       const failed = attempts >= MAX_ESIGN_ATTEMPTS;
@@ -277,7 +302,7 @@ export class DealerOnboardingService {
     }
     const signedAt = new Date();
     const agreement = await this.agreementFor(this.db, orgId, signedAt);
-    const pdf = await renderAgreementPdf(agreement, { signerName: agreement.party.dealer_name, aadhaarLast4: req.aadhaar_last4, signedAt, provider: req.provider, txnId: req.provider_txn_id });
+    const pdf = await renderAgreementPdf(agreement, { signerName: agreement.party.dealer_name, aadhaarLast4: req.aadhaar_last4, phoneLast4: req.phone_last4, signedAt, provider: req.provider, txnId: req.provider_txn_id });
     const sha = createHash('sha256').update(pdf).digest('hex');
     const key = `dealer_document/agreements/${orgId}/${req.agreement_version}-${sha.slice(0, 12)}.pdf`;
     await this.storage.put('private', key, pdf, 'application/pdf');
@@ -392,6 +417,9 @@ export class DealerOnboardingService {
     }
   }
 }
+
+/** What the signing code is for. A new version of the agreement needs a new code. */
+const signAction = (orgId: string, version: string) => `dealer.agreement:${orgId}:${version}`;
 
 async function upsertDoc(trx: Trx, orgId: string, docType: DocType, mediaId: string, userId: string) {
   await trx

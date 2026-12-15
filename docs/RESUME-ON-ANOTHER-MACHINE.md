@@ -66,9 +66,8 @@ the API tests.
 
 ## 6. Open items
 
-- The teammate's front page and onboarding screens are English only and have no "Call us" link; the rest of the Partners
-  site is English + Tamil. The Tamil words for the old rebuilt screens are not in the project any more.
+- Phase 2 (Partners phone app) waits for approval of its plan: `docs/plans/phase-2.md`.
 - `HELP_PHONE` (`apps/partners-web/src/lib/help.ts`) is still a placeholder number.
 - The dealer agreement text needs a lawyer; Aadhaar eSign is simulated (`ESIGN_PROVIDER=simulated`).
 - The dealer phone app (`apps/dealer`) has only been type-checked, never run on a device, and is not in the pnpm workspace.
-- No automated browser tests exist for the sign-up and onboarding flow; it was only checked by hand.
+- The browser tests (`pnpm test:e2e`, see `e2e/README.md`) run on a developer's computer, not in CI.

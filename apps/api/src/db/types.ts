@@ -1158,7 +1158,8 @@ export interface DealerEsignRequestsTable {
   provider: string;
   provider_txn_id: string;
   agreement_version: string;
-  aadhaar_last4: string;
+  aadhaar_last4: string | null;
+  phone_last4: string | null;
   status: Generated<'otp_sent' | 'signed' | 'failed' | 'expired'>;
   attempts: Generated<number>;
   expires_at: Date;

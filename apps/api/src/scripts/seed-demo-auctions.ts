@@ -1,13 +1,13 @@
 /**
  * DEVELOPMENT ONLY: fills the dealer auction portal with demo cars.
  *
- *   pnpm --filter @trust-drive/api run seed:demo-auctions -- [--cars 6] [--upcoming 2] [--api http://localhost:4000]
+ *   pnpm --filter @trust-drive/api run seed:demo-auctions -- [--cars 6] [--upcoming 2] [--model tiago] [--stock-only] [--api http://localhost:4000]
  *
  * Puts N demo cars into Trust Drive stock (Bengaluru hub) with generated photos and an approved inspection report (made
  * directly in the database: the inspection flow itself is covered by tests), then creates and schedules a live auction for
  * each through the API, as a throwaway ops user, so invitations, locks and everything else work exactly as in real use.
  * Most auctions are live now; `--upcoming` of them start later. Auctions are pan-India: every active dealer with the full
- * deposit is invited. Run the API (and the worker, so auctions close by themselves). Refuses to run in production.
+ * deposit is invited. `--model` takes one car from the list; `--stock-only` stops before the auctions. Run the API (and the worker, so auctions close by themselves). Refuses to run in production.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -116,7 +116,10 @@ async function main() {
   loadRootEnv();
   if (process.env.NODE_ENV === 'production') throw new Error('seed-demo-auctions is for development only');
   const api = arg('api', `http://localhost:${process.env.API_PORT ?? 4000}`);
-  const count = Math.min(CARS.length, Math.max(1, Number(arg('cars', '6'))));
+  const model = arg('model', '');
+  const cars = model ? CARS.filter((c) => c.model === model) : CARS;
+  if (!cars.length) throw new Error(`--model must be one of ${CARS.map((c) => c.model).join(', ')}`);
+  const count = Math.min(cars.length, Math.max(1, Number(arg('cars', '6'))));
   const upcoming = Math.min(count, Math.max(0, Number(arg('upcoming', '2'))));
   const storageRoot = resolve(process.env.STORAGE_LOCAL_DIR ?? '.storage');
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL_MIGRATOR });
@@ -132,7 +135,7 @@ async function main() {
 
     const units: { unitId: string; title: string; start: number; reserve: number }[] = [];
     for (let i = 0; i < count; i++) {
-      const car = CARS[i]!;
+      const car = cars[i]!;
       await db.query('begin');
       const m = await one<{ id: string; make_id: string; name: string; make: string }>(`select m.id, m.make_id, m.name, mk.name as make from vehicle.models m join vehicle.makes mk on mk.id = m.make_id where m.slug = $1 limit 1`, [car.model]);
       const reg = `KA05DM${String(Math.floor(1000 + Math.random() * 8999))}`;
@@ -201,6 +204,8 @@ async function main() {
       units.push({ unitId: unit.id, title: `${car.year} ${m.make} ${m.name}`, start: car.start * 100, reserve: Math.round(car.start * 1.12) * 100 });
       console.log(`Car ready: ${car.year} ${m.make} ${m.name} (${reg}), score ${s}`);
     }
+
+    if (process.argv.includes('--stock-only')) return;
 
     // A throwaway ops user creates and schedules the auctions, through the API.
     const opsPhone = `+9198${Date.now().toString().slice(-6)}11`;

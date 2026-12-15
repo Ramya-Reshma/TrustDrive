@@ -97,7 +97,9 @@ describe('launch readiness: metrics, health, headers, limits, production config'
     // Payouts: no simulated provider, a bank-account key of its own, RazorpayX fully configured.
     expect(() => readConfig({ ...base, PAYOUT_PROVIDER: 'simulated' } as NodeJS.ProcessEnv)).toThrow(/PAYOUT_PROVIDER=simulated/);
     expect(() => readConfig({ ...base, REGISTRATION_LOOKUP_PROVIDER: undefined } as unknown as NodeJS.ProcessEnv)).toThrow(/REGISTRATION_LOOKUP_PROVIDER=simulated/);
-    expect(() => readConfig({ ...base, ESIGN_PROVIDER: undefined } as unknown as NodeJS.ProcessEnv)).toThrow(/ESIGN_PROVIDER=simulated/);
+    expect(() => readConfig({ ...base, ESIGN_PROVIDER: 'simulated' } as NodeJS.ProcessEnv)).toThrow(/ESIGN_PROVIDER=simulated/);
+    // Left out, dealers sign with a code to their phone, which is safe in production.
+    expect(readConfig({ ...base, ESIGN_PROVIDER: undefined } as unknown as NodeJS.ProcessEnv).ESIGN_PROVIDER).toBe('phone_otp');
     expect(() => readConfig({ ...base, BANK_ACCOUNT_KEY: undefined } as unknown as NodeJS.ProcessEnv)).toThrow(/BANK_ACCOUNT_KEY is required/);
     expect(() => readConfig({ ...base, BANK_ACCOUNT_KEY: base.MFA_ENCRYPTION_KEY } as NodeJS.ProcessEnv)).toThrow(/must differ/);
     expect(() => readConfig({ ...base, RAZORPAYX_ACCOUNT_NUMBER: undefined } as unknown as NodeJS.ProcessEnv)).toThrow(/RAZORPAYX_ACCOUNT_NUMBER/);

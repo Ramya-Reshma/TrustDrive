@@ -14,6 +14,7 @@ import { Milestone } from '@/components/milestone';
 import { useLang } from '@/i18n';
 import { countdown, dateTime, named } from '@/i18n/format';
 import { useNow, useSignedIn } from '@/lib/hooks';
+import { payForCar } from '@/lib/pay';
 
 const HOURS: Partial<Record<string, number>> = { confirm: AUCTION_POLICY.confirmHours, pdi: AUCTION_POLICY.pdiHours, payment: AUCTION_POLICY.paymentHours };
 const textArea = 'block min-h-24 w-full rounded-xl border border-line bg-surface p-3 text-base outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
@@ -26,7 +27,7 @@ export default function WonPage() {
   const now = useNow();
   const [v, setV] = useState<PostWinView | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
-  const [windowNote, setWindowNote] = useState(false);
+  const [notPaid, setNotPaid] = useState(false);
   const [busy, setBusy] = useState(false);
   const [claim, setClaim] = useState(false);
   const [form, setForm] = useState({ item: '', description: '', reduction: '' });
@@ -174,16 +175,15 @@ export default function WonPage() {
               disabled={busy}
               onClick={() =>
                 run(async () => {
-                  const order = (await api<{ data: { provider: string } }>(`/dealer/results/${id}/pay`, { method: 'POST' })).data;
-                  if (order.provider === 'simulated') await api(`/dealer/results/${id}/pay/simulate`, { method: 'POST' });
-                  else setWindowNote(true);
+                  setNotPaid(false);
+                  setNotPaid(!(await payForCar(id, w.payment.title(formatINR(v.price_paise)))));
                 })
               }
             >
               {w.payment.online}
             </Button>
           )}
-          {windowNote && <Alert kind="info">{w.payment.window}</Alert>}
+          {notPaid && <Alert kind="info">{t.common.notPaid}</Alert>}
         </section>
       )}
 

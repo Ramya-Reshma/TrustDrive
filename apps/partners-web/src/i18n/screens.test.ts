@@ -68,8 +68,7 @@ describe('screens', () => {
 
   it('every screen takes its words from the dictionary', () => {
     const root = join(__dirname, '..');
-    // The front page (sign in and sign up) and onboarding are copied as designed from the main site, in English for now.
-    const typed = screens(root).filter((file) => !relative(root, file).replace(/\\/g, '/').startsWith('app/partners/') && relative(root, file).replace(/\\/g, '/') !== 'app/page.tsx').flatMap((file) => typedWords(readFileSync(file, 'utf8'), file).map((w) => `${relative(root, file)}:${w}`));
+    const typed = screens(root).flatMap((file) => typedWords(readFileSync(file, 'utf8'), file).map((w) => `${relative(root, file)}:${w}`));
     expect(typed).toEqual([]);
   });
 });

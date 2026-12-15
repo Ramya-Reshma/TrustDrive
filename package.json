@@ -21,6 +21,7 @@
     "dev:web": "pnpm --filter @trust-drive/web run dev",
     "dev:partners": "pnpm --filter @trust-drive/partners-web run dev",
     "dev:admin": "pnpm --filter @trust-drive/admin-web run dev",
+    "test:e2e": "pnpm --filter @trust-drive/e2e run e2e",
     "db:verify": "node tools/db/verify.mjs",
     "db:schema-doc": "node tools/db/schema-doc.mjs",
     "db:backup": "node tools/db/backup.mjs",

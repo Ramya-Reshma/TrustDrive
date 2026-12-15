@@ -17,5 +17,7 @@ process.env.SINGLE_OPERATOR_MODE = 'false';
 process.env.AUTH_MFA_DISABLED = 'false';
 // Route 4 code stays tested with the flag on; trade-disabled.test.ts proves every trade path is closed when it is off.
 process.env.TRADE_MARKETPLACE_ENABLED = 'true';
+// Aadhaar eSign stays tested with the simulated provider; agreement-otp.test.ts covers signing with a phone code.
+process.env.ESIGN_PROVIDER ??= 'simulated';
 process.env.STORAGE_DRIVER = 'local';
 process.env.STORAGE_LOCAL_DIR = mkdtempSync(join(tmpdir(), 'td-storage-'));

@@ -1,14 +1,19 @@
 'use client';
 
 import type { DealerOnboardingView, OtpRequestResult } from '@trust-drive/contracts';
-import { formatINR } from '@trust-drive/domain';
+import { DEALER_TRIAL_POLICY } from '@trust-drive/domain';
 import QRCode from 'qrcode';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Alert, Button, Field, Input, Select } from '@trust-drive/web-kit/ui';
-import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { api } from '@trust-drive/web-kit/api';
 import { useSession } from '@trust-drive/web-kit/session';
+import { CallLink } from '@/components/call-link';
+import { LanguageButton } from '@/components/language-button';
+import { Wordmark } from '@/components/wordmark';
+import { useLang } from '@/i18n';
+import { named, placeName } from '@/i18n/format';
 
 interface City {
   slug: string;
@@ -49,6 +54,7 @@ function partnerHome(view: DealerOnboardingView): string {
 export default function PartnersPage() {
   const router = useRouter();
   const { me, loading, refresh, logout } = useSession();
+  const { t, error: say } = useLang();
   const [tab, setTab] = useState<'signin' | 'signup'>('signup');
   const [cities, setCities] = useState<City[]>([]);
   const [appUrl, setAppUrl] = useState<string | null>(null);
@@ -84,8 +90,8 @@ export default function PartnersPage() {
   const phoneOk = digits.length >= 10;
   const signupOk = phoneOk && nameOk.test(first.trim()) && nameOk.test(last.trim()) && !!city;
 
-  function switchTab(t: 'signin' | 'signup') {
-    setTab(t);
+  function switchTab(next: 'signin' | 'signup') {
+    setTab(next);
     setChallenge(null);
     setError(null);
   }
@@ -97,13 +103,13 @@ export default function PartnersPage() {
     try {
       const v = (await api<{ data: DealerOnboardingView | null }>('/dealer/onboarding')).data;
       if (!v) {
-        setError('This number is not registered as a partner yet. Sign up below.');
+        setError(t.join.notRegistered);
         setTab('signup');
         return;
       }
       router.push(partnerHome(v));
     } catch (err) {
-      setError(errorMessage(err));
+      setError(say(err));
     } finally {
       setBusy(false);
     }
@@ -125,7 +131,7 @@ export default function PartnersPage() {
       setChallenge(res.data);
       setCode('');
     } catch (err) {
-      setError(errorMessage(err));
+      setError(say(err));
     } finally {
       setBusy(false);
     }
@@ -139,7 +145,7 @@ export default function PartnersPage() {
     try {
       await api('/auth/otp/verify', { method: 'POST', json: { challenge_id: challenge.challenge_id, code, client: 'web', app: 'partners' } });
       const who = await refresh();
-      if (who?.is_staff) throw new Error('This is a staff account. Staff sign in at the main Trust Drive sign-in page.');
+      if (who?.is_staff) return; // The page now says this is a staff account.
       remember(digits.slice(-10), keep);
       if (tab === 'signup') {
         const res = await api<{ data: { onboarding: DealerOnboardingView; app_url: string } }>('/dealers/signup', {
@@ -154,12 +160,12 @@ export default function PartnersPage() {
       if (!v) {
         setChallenge(null);
         setTab('signup');
-        setError('This number is not registered as a partner yet. Add your details to sign up.');
+        setError(t.join.notRegistered);
         return;
       }
       router.push(partnerHome(v));
     } catch (err) {
-      setError(errorMessage(err));
+      setError(say(err));
     } finally {
       setBusy(false);
     }
@@ -167,12 +173,12 @@ export default function PartnersPage() {
 
   const phoneField = (
     <>
-      <Field label="Mobile number">
-        <Input inputMode="tel" autoComplete="tel-national" placeholder="Enter your mobile number" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+      <Field label={t.join.mobile}>
+        <Input inputMode="tel" autoComplete="tel-national" placeholder={t.join.mobileExample} value={phone} onChange={(e) => setPhone(e.target.value)} required />
       </Field>
-      <label className="flex items-center gap-2 text-sm text-muted">
-        <input type="checkbox" className="h-4 w-4" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
-        Remember my number on this device
+      <label className="flex min-h-11 items-center gap-3 text-sm text-muted">
+        <input type="checkbox" className="h-5 w-5 shrink-0" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+        {t.join.remember}
       </label>
     </>
   );
@@ -184,118 +190,109 @@ export default function PartnersPage() {
         <div aria-hidden className="pointer-events-none absolute -left-24 top-40 h-[420px] w-[420px] rotate-12 rounded-[64px] bg-brand-700/60" />
         <div aria-hidden className="pointer-events-none absolute left-1/3 -top-24 h-[360px] w-[260px] -rotate-[24deg] rounded-[48px] bg-brand-600/40" />
 
-        <header className="relative mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
-          <Link href="/" className="leading-none" aria-label="Trust Drive home">
-            <span className="block text-lg font-extrabold tracking-wide">
-              TRUST <span className="text-brand-200">DRIVE</span>
-            </span>
-            <span className="block text-3xl font-bold tracking-tight">Partners</span>
-          </Link>
-          {!done && (
-            <button type="button" onClick={() => switchTab(tab === 'signin' ? 'signup' : 'signin')} className="rounded-xl border-2 border-white/80 px-4 py-2 text-sm font-semibold hover:bg-white/10">
-              {tab === 'signin' ? 'New partner? Sign up' : 'Already a partner? Sign in'}
-            </button>
-          )}
+        <header className="relative mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-6">
+          <Wordmark large />
+          <LanguageButton className="border-white/80 px-4 hover:bg-white/10" />
         </header>
 
-        <main className="relative mx-auto grid max-w-6xl gap-10 px-6 pb-16 pt-4 md:grid-cols-2 md:items-center md:pt-12">
+        <main className="relative mx-auto grid max-w-6xl gap-8 px-4 pb-10 pt-2 sm:px-6 md:grid-cols-2 md:items-center md:pt-12">
           <section>
-            <h1 className="text-4xl font-extrabold md:text-6xl">Hello, Partner</h1>
-            <p className="mt-4 text-lg text-brand-100">Drive your business ahead with inspected, trusted cars.</p>
+            <h1 className="text-4xl font-extrabold md:text-6xl">{t.join.hello}</h1>
+            <p className="mt-4 text-lg text-brand-100">{t.join.lead}</p>
             <ul className="mt-8 space-y-3 text-brand-50">
-              {[
-                'Live auctions of inspected cars, every day',
-                'Full inspection report and photos for every car',
-                'Bid from your phone with the Trust Drive Partners app',
-                '48-hour free trial while you complete onboarding',
-              ].map((t) => (
-                <li key={t} className="flex items-start gap-3">
+              {[t.join.points.auctions, t.join.points.report, t.join.points.phone, t.join.points.trial(DEALER_TRIAL_POLICY.hours)].map((point) => (
+                <li key={point} className="flex items-start gap-3">
                   <span aria-hidden className="mt-1 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-500 text-xs font-bold">
                     ✓
                   </span>
-                  {t}
+                  {point}
                 </li>
               ))}
             </ul>
           </section>
 
-          <section className="rounded-2xl bg-white p-6 text-ink shadow-2xl md:p-10">
+          <section className="rounded-2xl bg-white p-5 text-ink shadow-2xl sm:p-6 md:p-10">
             {done ? (
               <Done view={done} appUrl={appUrl} />
             ) : (
               <div className="space-y-5">
-                <div role="tablist" aria-label="Sign in or sign up" className="grid grid-cols-2 rounded-xl bg-canvas p-1">
-                  {(['signin', 'signup'] as const).map((t) => (
+                <div role="tablist" aria-label={t.join.choose} className="grid grid-cols-2 rounded-xl bg-canvas p-1">
+                  {(['signin', 'signup'] as const).map((name) => (
                     <button
-                      key={t}
+                      key={name}
                       role="tab"
                       type="button"
-                      aria-selected={tab === t}
-                      onClick={() => switchTab(t)}
-                      className={`rounded-lg py-2.5 text-sm font-semibold ${tab === t ? 'bg-white text-brand-900 shadow' : 'text-muted'}`}
+                      aria-selected={tab === name}
+                      onClick={() => switchTab(name)}
+                      className={`min-h-11 rounded-lg px-2 text-sm font-semibold ${tab === name ? 'bg-white text-brand-900 shadow' : 'text-muted'}`}
                     >
-                      {t === 'signin' ? 'Sign in' : 'Sign up'}
+                      {name === 'signin' ? t.join.signIn : t.join.signUp}
                     </button>
                   ))}
                 </div>
 
                 {loading ? null : me?.is_staff ? (
-                  <Alert kind="info">You are signed in with a staff account. Partners sign in with their own mobile number: sign out first.</Alert>
+                  <div className="space-y-3">
+                    <Alert kind="info">{t.join.staff}</Alert>
+                    <Button variant="secondary" className="w-full" onClick={() => void useAnotherNumber()}>
+                      {t.join.otherNumber}
+                    </Button>
+                  </div>
                 ) : challenge ? (
                   <form onSubmit={verify} className="space-y-4">
-                    <h2 className="text-center text-2xl font-bold text-brand-900">Verify your mobile number</h2>
-                    <Field label="Enter the 6-digit code" hint={`Sent to ${phone}`}>
+                    <h2 className="text-center text-2xl font-bold text-brand-900">{t.join.codeTitle}</h2>
+                    <Field label={t.join.codeLabel} hint={t.join.sentTo(phone)}>
                       <Input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required autoFocus />
                     </Field>
                     {challenge.dev_code && (
                       <Alert kind="info">
-                        Development mode: your code is <strong>{challenge.dev_code}</strong>
+                        {t.join.devCode} <strong>{challenge.dev_code}</strong>
                       </Alert>
                     )}
                     {error && <Alert>{error}</Alert>}
                     <Button type="submit" className="w-full" disabled={busy || code.length !== 6}>
-                      {busy ? 'Verifying…' : tab === 'signin' ? 'Verify and sign in' : 'Verify and join'}
+                      {busy ? t.join.wait : tab === 'signin' ? t.join.verifySignIn : t.join.verifyJoin}
                     </Button>
-                    <button type="button" className="w-full text-sm text-brand-700 underline" onClick={() => setChallenge(null)}>
-                      {tab === 'signin' ? 'Change number' : 'Change details'}
+                    <button type="button" className="min-h-11 w-full text-sm text-brand-700 underline" onClick={() => setChallenge(null)}>
+                      {tab === 'signin' ? t.join.changeNumber : t.join.changeDetails}
                     </button>
                   </form>
                 ) : tab === 'signin' ? (
                   me ? (
                     <div className="space-y-4">
-                      <h2 className="text-center text-2xl font-bold text-brand-900">Welcome back</h2>
-                      <p className="text-center text-muted">You are signed in on this device as {me.phone_masked}.</p>
+                      <h2 className="text-center text-2xl font-bold text-brand-900">{t.join.back}</h2>
+                      <p className="text-center text-muted">{t.join.signedInAs(me.phone_masked)}</p>
                       {error && <Alert>{error}</Alert>}
                       <Button className="w-full" disabled={busy} onClick={() => void continueSignedIn()}>
-                        {busy ? 'Please wait…' : `Continue as ${me.phone_masked}`}
+                        {busy ? t.join.wait : t.join.continueAs(me.phone_masked)}
                       </Button>
-                      <button type="button" className="w-full text-sm text-brand-700 underline" onClick={() => void useAnotherNumber()}>
-                        Use another number
+                      <button type="button" className="min-h-11 w-full text-sm text-brand-700 underline" onClick={() => void useAnotherNumber()}>
+                        {t.join.otherNumber}
                       </button>
                     </div>
                   ) : (
                     <form onSubmit={requestOtp} className="space-y-4">
-                      <h2 className="text-center text-2xl font-bold text-brand-900">Sign in to your partner account</h2>
+                      <h2 className="text-center text-2xl font-bold text-brand-900">{t.join.signInTitle}</h2>
                       {phoneField}
                       {error && <Alert>{error}</Alert>}
                       <Button type="submit" className="w-full" disabled={busy || !phoneOk}>
-                        {busy ? 'Please wait…' : 'Get OTP'}
+                        {busy ? t.join.wait : t.join.sendCode}
                       </Button>
                     </form>
                   )
                 ) : (
                   <form onSubmit={requestOtp} className="space-y-4">
-                    <h2 className="text-center text-2xl font-bold text-brand-900">Enter your details to join our network</h2>
+                    <h2 className="text-center text-2xl font-bold text-brand-900">{t.join.signUpTitle}</h2>
                     {phoneField}
-                    <div className="grid grid-cols-2 gap-3">
-                      <Field label="First name">
-                        <Input autoComplete="given-name" placeholder="First name" value={first} onChange={(e) => setFirst(e.target.value)} required />
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label={t.join.first}>
+                        <Input autoComplete="given-name" value={first} onChange={(e) => setFirst(e.target.value)} required />
                       </Field>
-                      <Field label="Last name">
-                        <Input autoComplete="family-name" placeholder="Last name" value={last} onChange={(e) => setLast(e.target.value)} required />
+                      <Field label={t.join.last}>
+                        <Input autoComplete="family-name" value={last} onChange={(e) => setLast(e.target.value)} required />
                       </Field>
                     </div>
-                    <Field label="State">
+                    <Field label={t.join.state}>
                       <Select
                         value={state}
                         onChange={(e) => {
@@ -304,35 +301,45 @@ export default function PartnersPage() {
                         }}
                         required
                       >
-                        <option value="">Select your state</option>
+                        <option value="">{t.join.chooseState}</option>
                         {states.map((s) => (
                           <option key={s} value={s}>
-                            {s}
+                            {named(t.states, s)}
                           </option>
                         ))}
                       </Select>
                     </Field>
-                    <Field label="City">
+                    <Field label={t.join.city}>
                       <Select value={city} onChange={(e) => setCity(e.target.value)} disabled={!state} required>
-                        <option value="">Select city</option>
+                        <option value="">{t.join.chooseCity}</option>
                         {stateCities.map((c) => (
                           <option key={c.slug} value={c.slug}>
-                            {c.name}
+                            {placeName(c.name, t)}
                           </option>
                         ))}
                       </Select>
                     </Field>
                     {error && <Alert>{error}</Alert>}
                     <Button type="submit" className="w-full" disabled={busy || !signupOk}>
-                      {busy ? 'Please wait…' : 'Get OTP'}
+                      {busy ? t.join.wait : t.join.sendCode}
                     </Button>
                     {!signupOk && (first || last || phone) && (
-                      <p className="text-center text-xs text-muted">Fill in {[!phoneOk && 'a 10-digit mobile number', !nameOk.test(first.trim()) && 'your first name', !nameOk.test(last.trim()) && 'your last name', !city && 'your state and city'].filter(Boolean).join(', ')}.</p>
+                      <p className="text-center text-sm text-muted">
+                        {t.join.missing} {[!phoneOk && t.join.missingPhone, !nameOk.test(first.trim()) && t.join.first, !nameOk.test(last.trim()) && t.join.last, !city && t.join.city].filter(Boolean).join(', ')}
+                      </p>
                     )}
                   </form>
                 )}
+                {!challenge && !me && !loading && (
+                  <button type="button" onClick={() => switchTab(tab === 'signin' ? 'signup' : 'signin')} className="min-h-11 w-full text-sm font-semibold text-brand-700 underline">
+                    {tab === 'signin' ? t.join.newHere : t.join.already}
+                  </button>
+                )}
               </div>
             )}
+            <div className="mt-4 flex justify-center">
+              <CallLink />
+            </div>
           </section>
         </main>
       </div>
@@ -341,6 +348,7 @@ export default function PartnersPage() {
 }
 
 function Done({ view, appUrl }: { view: DealerOnboardingView; appUrl: string | null }) {
+  const { t } = useLang();
   const [svg, setSvg] = useState<string | null>(null);
   useEffect(() => {
     if (!appUrl) return;
@@ -354,30 +362,28 @@ function Done({ view, appUrl }: { view: DealerOnboardingView; appUrl: string | n
         ✓
       </div>
       <div>
-        <h2 className="text-lg font-semibold">Verification complete</h2>
+        <h2 className="text-lg font-semibold">{t.join.done}</h2>
         <p className="mt-2 text-muted">
-          {submitted
-            ? 'Your onboarding is submitted. Our team is checking your documents; this usually takes one working day.'
-            : `Thanks, ${view.first_name}. We have received your registration request. Download the Trust Drive Partners app to finish onboarding.`}
+          {submitted ? t.onboarding.sent : t.join.doneBody(view.first_name)}
         </p>
       </div>
       <Link href="/partners/onboarding" className="block w-full rounded-xl bg-brand-500 px-4 py-3 text-center font-semibold text-white hover:bg-brand-600">
-        {submitted ? 'View my status' : 'Continue onboarding on the web →'}
+        {submitted ? t.join.status : t.join.continue}
       </Link>
       <hr className="border-line" />
-      <h3 className="text-2xl font-bold text-brand-900">Or scan the QR code to get the app</h3>
+      <h3 className="text-xl font-bold text-brand-900">{t.join.app}</h3>
       {svg ? (
         // The SVG comes from the qrcode library for our own app link.
-        <div className="mx-auto w-52" aria-label="QR code for the Trust Drive Partners app" role="img" dangerouslySetInnerHTML={{ __html: svg }} />
+        <div className="mx-auto w-52" aria-label={t.join.qr} role="img" dangerouslySetInnerHTML={{ __html: svg }} />
       ) : (
         <div className="mx-auto h-52 w-52 animate-pulse rounded-lg bg-canvas" />
       )}
       {appUrl && (
-        <a href={appUrl} className="block text-sm font-semibold text-brand-700 underline" target="_blank" rel="noreferrer">
-          Or open the app link on your phone
+        <a href={appUrl} className="flex min-h-11 items-center justify-center text-sm font-semibold text-brand-700 underline" target="_blank" rel="noreferrer">
+          {t.join.appLink}
         </a>
       )}
-      <p className="text-xs text-muted">Sign in to the app with the same mobile number. In the app you add your business details, photos, KYC, the {formatINR(view.deposit.required_paise)} refundable deposit and documents, then sign the agreement.</p>
+      <p className="text-sm text-muted">{t.join.appHint}</p>
     </div>
   );
 }

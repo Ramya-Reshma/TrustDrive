@@ -1,25 +1,28 @@
-import type { DealerAgreementView } from '@trust-drive/contracts';
+import type { AgreementMethod, DealerAgreementView } from '@trust-drive/contracts';
 import PDFDocument from 'pdfkit';
 
 /**
- * The Trust Drive dealer agreement the dealer signs with Aadhaar eSign at the end of onboarding.
+ * The Trust Drive dealer agreement the dealer signs at the end of onboarding.
  * Bump AGREEMENT_VERSION whenever the text changes: each signature records the version it covered.
  * The text is Trust Drive's own and must be reviewed by counsel before going live.
  */
 export const AGREEMENT_VERSION = 'TD-DA-2026-12';
+/** The privacy and signature clauses differ per signing method, so each has its own version. */
+export const agreementVersion = (method: AgreementMethod) => (method === 'aadhaar' ? AGREEMENT_VERSION : `${AGREEMENT_VERSION}-OTP`);
 
 export interface AgreementParty {
   dealerName: string;
   businessName: string;
   address: string;
   date: Date;
+  method: AgreementMethod;
 }
 
 const day = (d: Date) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
 export function agreementView(p: AgreementParty): DealerAgreementView {
   return {
-    version: AGREEMENT_VERSION,
+    version: agreementVersion(p.method),
     title: 'Trust Drive Dealer Agreement',
     party: { dealer_name: p.dealerName, business_name: p.businessName, date: day(p.date) },
     sections: [
@@ -74,7 +77,9 @@ export function agreementView(p: AgreementParty): DealerAgreementView {
       {
         heading: '7. Privacy',
         body: [
-          'We use your details, photos, documents and the location of your shop photo to verify you and to run the platform, as described in our privacy notice. Your Aadhaar number is used only for eSign through a licensed provider and is not stored by Trust Drive.',
+          `We use your details, photos, documents and the location of your shop photo to verify you and to run the platform, as described in our privacy notice. ${
+            p.method === 'phone_otp' ? 'The photos of your Aadhaar card are used only to verify who you are.' : 'Your Aadhaar number is used only for eSign through a licensed provider and is not stored by Trust Drive.'
+          }`,
         ],
       },
       {
@@ -87,7 +92,7 @@ export function agreementView(p: AgreementParty): DealerAgreementView {
       },
       {
         heading: 'Signature',
-        body: [`Signed electronically with Aadhaar eSign by ${p.dealerName} for ${p.businessName}. An electronic signature with Aadhaar eSign has the same effect as a handwritten signature under the Information Technology Act, 2000.`],
+        body: p.method === 'phone_otp' ? [`Accepted electronically by ${p.dealerName} for ${p.businessName}, with a one-time code sent to the registered mobile number. You agree that entering the code is your acceptance of this agreement.`] : [`Signed electronically with Aadhaar eSign by ${p.dealerName} for ${p.businessName}. An electronic signature with Aadhaar eSign has the same effect as a handwritten signature under the Information Technology Act, 2000.`],
       },
     ],
   };
@@ -95,7 +100,8 @@ export function agreementView(p: AgreementParty): DealerAgreementView {
 
 export interface SignatureStamp {
   signerName: string;
-  aadhaarLast4: string;
+  aadhaarLast4: string | null;
+  phoneLast4: string | null;
   signedAt: Date;
   provider: string;
   txnId: string;
@@ -110,7 +116,10 @@ export function renderAgreementPdf(view: DealerAgreementView, sig: SignatureStam
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
     const W = doc.page.width - 112;
-    const stamp = `Digitally signed by ${sig.signerName} (Aadhaar XXXX XXXX ${sig.aadhaarLast4}) on ${sig.signedAt.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST · ${sig.provider} eSign ${sig.txnId}`;
+    const at = `${sig.signedAt.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`;
+    const stamp = sig.aadhaarLast4
+      ? `Digitally signed by ${sig.signerName} (Aadhaar XXXX XXXX ${sig.aadhaarLast4}) on ${at} · ${sig.provider} eSign ${sig.txnId}`
+      : `Accepted by ${sig.signerName} with a one-time code sent to mobile XXXXXX${sig.phoneLast4} on ${at} · reference ${sig.txnId}`;
     const footer = () => {
       // Write inside the bottom margin without pdfkit starting a new page, then put the cursor back.
       const { x, y } = doc;

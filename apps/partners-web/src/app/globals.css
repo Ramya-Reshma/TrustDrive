@@ -9,6 +9,14 @@ body {
   overflow-wrap: break-word;
 }
 
+/* White words on the logo green are too faint to read outdoors (3.5:1): green buttons use the next shade (AA). */
+.bg-brand-500.text-white:not(:disabled) {
+  background-color: var(--color-brand-600);
+}
+.bg-brand-500.text-white:not(:disabled):hover {
+  background-color: var(--color-brand-700);
+}
+
 @layer base {
   :where(a, button, summary, input, select, textarea):focus-visible {
     outline: 2px solid var(--color-brand-600);

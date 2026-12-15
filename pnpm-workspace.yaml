@@ -4,6 +4,7 @@ packages:
   - "apps/web"
   - "apps/admin-web"
   - "apps/partners-web"
+  - "e2e"
 # apps/inspector and apps/dealer (Expo) are installed separately: React Native's Metro bundler and
 # the Next.js app pin different React versions, so it is kept out of the shared install.
 
