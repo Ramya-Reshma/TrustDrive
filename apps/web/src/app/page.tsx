@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ModeChooser } from '@/components/mode-chooser';
 
 const steps = [
   { title: 'Tell us about your car', body: 'Registration number, kilometres and city. Takes under a minute.' },
@@ -9,6 +10,7 @@ const steps = [
 export default function HomePage() {
   return (
     <div className="space-y-6">
+      <ModeChooser />
       <section className="rounded-3xl bg-gradient-to-br from-brand-500 to-brand-700 p-6 text-white">
         <p className="text-sm/6 opacity-90">Inspected cars · Fair prices · Paperwork handled</p>
         <h1 className="mt-1 text-3xl font-bold leading-tight">Sell your car the easy way</h1>

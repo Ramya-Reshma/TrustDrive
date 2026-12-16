@@ -1,23 +1,24 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode } from 'react';
 import { Bell } from '@trust-drive/web-kit/bell';
 import { useSession } from '@trust-drive/web-kit/session';
 import { Logo } from '@trust-drive/web-kit/logo';
+import { activeMode, tabActive, TABS, type Mode } from '@/lib/mode';
+import { useMode } from './mode';
 
-const tabs = [
-  { href: '/', label: 'Home', icon: 'M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
-  { href: '/buy', label: 'Buy', icon: 'M5 16h14l-1.5-6.5A2 2 0 0 0 15.6 8H8.4a2 2 0 0 0-1.9 1.5zM7 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm10 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z' },
-  { href: '/sell', label: 'Sell', icon: 'M12 3v12m0 0-4-4m4 4 4-4M5 21h14' },
-  { href: '/account', label: 'Account', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0' },
-];
 
 /** Mobile-first shell: compact top bar + bottom tab bar (hidden on desktop widths, where the top bar shows links). */
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { me } = useSession();
+  const { saved, choose } = useMode();
+  // With no choice yet, show the Buy tabs; the home page asks "Buy or Sell?" first.
+  const mode: Mode = activeMode(pathname, saved) ?? 'buy';
+  const tabs = TABS[mode];
   // Staff work on the Admin site; this is only a way there.
   const staffHome = process.env.NEXT_PUBLIC_ADMIN_URL!;
   const showOpsLink = me?.is_staff;
@@ -29,7 +30,23 @@ export function Shell({ children }: { children: ReactNode }) {
           <Link href="/" className="flex min-w-0 shrink items-center" aria-label="Trust Drive home">
             <Logo className="h-10" />
           </Link>
-          <nav className={"ml-auto hidden items-center gap-1 text-sm md:flex"}>
+          <div className="ml-auto flex rounded-full border border-line p-0.5 text-sm" role="group" aria-label="Buy or Sell">
+            {(['buy', 'sell'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  choose(m);
+                  router.push(m === 'buy' ? '/buy' : '/sell');
+                }}
+                aria-pressed={mode === m}
+                className={`min-h-9 rounded-full px-3 font-medium ${mode === m ? 'bg-brand-600 text-white' : 'text-muted'}`}
+              >
+                {m === 'buy' ? 'Buy' : 'Sell'}
+              </button>
+            ))}
+          </div>
+          <nav className={"hidden items-center gap-1 text-sm md:flex"}>
             {tabs.map((t) => (
               <Link key={t.href} href={t.href} className="rounded-lg px-3 py-2 hover:bg-canvas">
                 {t.label}
@@ -47,12 +64,12 @@ export function Shell({ children }: { children: ReactNode }) {
             )}
           </nav>
           {showOpsLink && (
-            <Link href={staffHome} className="ml-auto rounded-lg px-2 py-1 text-sm font-medium text-brand-600 md:hidden">
+            <Link href={staffHome} className="rounded-lg px-2 py-1 text-sm font-medium text-brand-600 md:hidden">
               Back office
             </Link>
           )}
           {me && (
-            <div className={showOpsLink ? '' : 'ml-auto md:ml-0'}>
+            <div>
               <Bell />
             </div>
           )}
@@ -62,9 +79,9 @@ export function Shell({ children }: { children: ReactNode }) {
       <main className="flex-1 px-4 pb-28 pt-4 md:pb-10 print:p-0">{children}</main>
 
       <nav className={`safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface md:hidden print:hidden`} aria-label="Main">
-        <ul className="mx-auto grid max-w-md grid-cols-4">
+        <ul className="mx-auto grid max-w-md" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
           {tabs.map((t) => {
-            const active = t.href === '/' ? pathname === '/' : pathname.startsWith(t.href);
+            const active = tabActive(t.href, pathname);
             return (
               <li key={t.href}>
                 <Link

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { ModeProvider } from '@/components/mode';
 import { Shell } from '@/components/shell';
 import { SessionProvider } from '@trust-drive/web-kit/session';
 import './globals.css';
@@ -22,7 +23,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en-IN">
       <body className="font-sans antialiased">
         <SessionProvider>
-          <Shell>{children}</Shell>
+          <ModeProvider>
+            <Shell>{children}</Shell>
+          </ModeProvider>
         </SessionProvider>
       </body>
     </html>

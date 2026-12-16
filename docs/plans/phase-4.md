@@ -47,3 +47,10 @@ visitor is never asked which one they want. The old dealer pages under `/dealer`
 
 ## Not in this phase
 The TrustDrive Android app (Phase 5), the Admin redesign (Phase 6), other vehicle categories, real payments setup.
+
+## Progress log
+- **16 Dec 2026, step 1 built.** First-visit "What would you like to do?" (Buy a car / Sell a car) on the home page, remembered in
+  the browser (`td-mode`); a Buy | Sell switch in the top bar; tab bars per mode (`apps/web/src/lib/mode.ts`, 6 unit tests pass).
+  A page that belongs to one mode decides the tabs, so links into either mode still work. The site returns 200 on `/`, `/buy`,
+  `/sell`. Not yet looked at in a browser by me (you prefer to look yourself). Saved, Bookings and My vehicles tabs are
+  added with steps 2 and 3.
