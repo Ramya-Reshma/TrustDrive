@@ -1,4 +1,4 @@
-# Phase 3: Inspector app on real phones (DRAFT, waiting for approval)
+# Phase 3: Inspector app on real phones (approved 16 Dec 2026, in progress)
 
 Written 16 Dec 2026. The roadmap (`docs/ROADMAP.md` section 10) says every phase gets a plan that the owner approves
 before code is written. Nothing in this plan is built yet.
@@ -46,3 +46,12 @@ photo upload with hashes, QC reshoots, "Add a car" and "My cars".
 
 ## Not in this phase
 Admin Android app, iOS, other vehicle categories, Tamil for inspectors (unless asked).
+
+## Progress log
+- **16 Dec 2026, step 1 started.** The app runs in Expo Go on the Android emulator (Pixel_6, Android with software graphics).
+  Done there: phone-code sign-in, "waiting for supervisor approval", approval, home with "My cars" and "My jobs",
+  and the "Add a car" form (the location permission question appears and works). Not yet done in step 1: photos with the
+  emulator camera, finishing an add-car, and a full inspection job.
+- Found: the app does not send the phone model when it registers (`staff_devices.model` stays empty). Small fix, to do.
+- How to repeat: emulator `Pixel_6`; Expo `EXPO_PUBLIC_API_URL=http://10.0.2.2:<api port> npx expo start --android`;
+  the first start downloads Expo Go and can show "System UI isn't responding" (tap Wait).
