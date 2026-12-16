@@ -62,3 +62,8 @@ Admin Android app, iOS, other vehicle categories, Tamil for inspectors (unless a
   been looked at or tapped. Next: look at it on the emulator (or a real phone), then add the API-side check that a marked
   damage with its photo reaches QC complete.
 - Emulator tip: it is slow with 2 GB. If Expo Go sticks at "Downloading 99.9%", close Expo Go and open the link again.
+- **16 Dec 2026, step 2 seen running on the emulator.** Opened job INSP-2026-000001, tapped the Boot panel, saved without a
+  photo (refused with "Take a photo of the damage first."), took a photo with the emulator camera, saved. The panel shows a
+  red count and the list row shows the photo. The test database confirms the server received the mark (boot, scratch,
+  size 1) and its photo. Fixed: that error text stayed on screen after a good save, and fault-code errors now have their own
+  message. Not yet tried on the emulator: adding a fault code, editing or removing a mark, submitting the whole job.

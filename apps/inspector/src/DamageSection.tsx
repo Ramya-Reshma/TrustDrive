@@ -71,6 +71,7 @@ export function DamageSection({
   const [codeNote, setCodeNote] = useState('');
   const [codeStatus, setCodeStatus] = useState<(typeof OBD_STATUS)[number]>('stored');
   const [error, setError] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
 
   const countOn = (panel: string) => damages.filter((d) => d.panel === panel).length;
   const open = (panel: string) => {
@@ -101,6 +102,7 @@ export function DamageSection({
     upsert(next);
     if (draft.photoUri) next.photoId = await storePhoto(insp.id, draft.photoUri, { damage_id: draft.id }, null);
     update({ damages: [...(insp.damages ?? []).filter((d) => d.id !== draft.id), next] });
+    setError(null);
     setDraft(null);
     onSaved();
   }
@@ -126,10 +128,10 @@ export function DamageSection({
   function addCode() {
     const c = code.trim().toUpperCase();
     if (!OBD_PATTERN.test(c)) {
-      setError('A fault code looks like P0301: a letter P, B, C or U and four digits or letters A to F.');
+      setCodeError('A fault code looks like P0301: a letter P, B, C or U and four digits or letters A to F.');
       return;
     }
-    setError(null);
+    setCodeError(null);
     const id = uuid();
     queue('ADD_OBD_CODE', { obd_id: id, code: c, description: codeNote.trim() || undefined, status: codeStatus });
     update({ obd: [...obd, { id, code: c, description: codeNote.trim(), status: codeStatus }] });
@@ -247,7 +249,7 @@ export function DamageSection({
                 <Chip key={s} label={s} selected={codeStatus === s} onPress={() => setCodeStatus(s)} />
               ))}
             </View>
-            {!draft && error && <Text style={styles.error}>{error}</Text>}
+            {codeError && <Text style={styles.error}>{codeError}</Text>}
             <Button label="Add code" variant="secondary" onPress={addCode} disabled={!code.trim()} />
           </>
         )}
@@ -261,7 +263,10 @@ export function DamageSection({
           const c = camera;
           setCamera(null);
           if (!c) return;
-          if (c.forDraft) setDraft((d) => (d ? { ...d, photoUri: uri } : d));
+          if (c.forDraft) {
+            setError(null);
+            setDraft((d) => (d ? { ...d, photoUri: uri } : d));
+          }
           else void retake(c.id, uri);
         }}
       />
