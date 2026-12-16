@@ -3,6 +3,7 @@
  * ATTACH_MEDIA), and pulls jobs/templates. Safe to run repeatedly: every step is idempotent on
  * the server (client ids), and the local queue survives app restarts.
  */
+import * as ImageManipulator from 'expo-image-manipulator';
 import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system/legacy';
 import { api, API_URL, ApiError } from './api';
@@ -212,13 +213,30 @@ function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+/**
+ * Makes a photo smaller before it is kept and uploaded: at most 1600 pixels wide, JPEG quality 0.7.
+ * A phone photo of 4 to 8 MB becomes about 300 to 600 KB, which matters on a weak network.
+ * If shrinking fails for any reason, the original photo is used so no photo is ever lost.
+ */
+export async function shrinkPhoto(uri: string): Promise<string> {
+  try {
+    const out = await ImageManipulator.manipulateAsync(uri, [{ resize: { width: 1600 } }], {
+      compress: 0.7,
+      format: ImageManipulator.SaveFormat.JPEG,
+    });
+    return out.uri;
+  } catch {
+    return uri;
+  }
+}
+
 /** Moves a freshly taken photo into the app's document directory (never purged by the OS) and hashes it. */
 export async function keepPhoto(ownerId: string, tempUri: string): Promise<{ id: string; fileUri: string; bytes: number; sha256: string }> {
   const id = uuid();
   const dir = `${FileSystem.documentDirectory}inspections/${ownerId}/`;
   await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
   const fileUri = `${dir}${id}.jpg`;
-  await FileSystem.copyAsync({ from: tempUri, to: fileUri });
+  await FileSystem.copyAsync({ from: await shrinkPhoto(tempUri), to: fileUri });
   const bytes = base64ToBytes(await FileSystem.readAsStringAsync(fileUri, { encoding: FileSystem.EncodingType.Base64 }));
   const digest = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes);
   return { id, fileUri, bytes: bytes.length, sha256: Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('') };

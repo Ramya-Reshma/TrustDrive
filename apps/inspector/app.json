@@ -7,7 +7,10 @@
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.trustdrive.inspector",
-      "permissions": ["CAMERA", "ACCESS_FINE_LOCATION"]
+      "permissions": [
+        "CAMERA",
+        "ACCESS_FINE_LOCATION"
+      ]
     },
     "ios": {
       "bundleIdentifier": "com.trustdrive.inspector",
@@ -16,8 +19,19 @@
     "plugins": [
       "expo-secure-store",
       "expo-sqlite",
-      ["expo-camera", { "cameraPermission": "Trust Drive uses the camera to photograph cars during inspections." }],
-      ["expo-location", { "locationWhenInUsePermission": "Trust Drive records where an inspection takes place to verify the visit." }]
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Trust Drive uses the camera to photograph cars during inspections."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Trust Drive records where an inspection takes place to verify the visit."
+        }
+      ],
+      "expo-background-task"
     ]
   }
 }

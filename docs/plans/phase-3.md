@@ -67,3 +67,8 @@ Admin Android app, iOS, other vehicle categories, Tamil for inspectors (unless a
   red count and the list row shows the photo. The test database confirms the server received the mark (boot, scratch,
   size 1) and its photo. Fixed: that error text stayed on screen after a good save, and fault-code errors now have their own
   message. Not yet tried on the emulator: adding a fault code, editing or removing a mark, submitting the whole job.
+- **16 Dec 2026, step 3 written.** Photos are shrunk on the phone before they are kept (at most 1600 px wide, JPEG 0.7;
+  the original is used if shrinking fails, so no photo is lost). A background task (`apps/inspector/src/background.ts`)
+  runs the sync when the app is closed (Android, at best every 15 minutes). Type-check passes and Metro bundles it
+  (823 modules). Not yet checked on a device: the size of a shrunk photo, and the background task (Expo Go does not
+  support it; it needs the EAS build of step 6).

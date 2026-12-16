@@ -11,6 +11,7 @@ import { AddCarScreen } from './src/AddCarScreen';
 import { answerCar, carsOnPhone, localCar, localCars, newCar, sentCars, wipeCars, type CarData, type SentCar } from './src/cars';
 import { api, ApiError, deviceFingerprint, getToken, setDeviceId, setToken } from './src/api';
 import { listJobs, syncCounts, wipe, type JobView } from './src/store';
+import { registerBackgroundSync } from './src/background';
 import { syncNow, type SyncReport } from './src/sync';
 import { Button, Card, colors, styles, Wordmark } from './src/ui';
 
@@ -195,6 +196,7 @@ function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
   useEffect(() => {
     if (me.is_staff) void refresh();
     // Sync every 30 s while the app is open, and whenever it comes back to the foreground.
+    void registerBackgroundSync();
     const timer = setInterval(() => void syncNow().then((r) => (setReport(r), setJobs(listJobs()))), 30_000);
     const sub = AppState.addEventListener('change', (s) => s === 'active' && void syncNow().then(setReport));
     return () => {
