@@ -25,6 +25,13 @@ interface Device {
   status: 'pending' | 'approved' | 'revoked';
 }
 
+/** The phone's make and model as the system reports it (shown to the supervisor who approves the phone). */
+function phoneModel(): string | undefined {
+  const c = Platform.constants as { Model?: string; Brand?: string } | undefined;
+  const m = [c?.Brand, c?.Model].filter(Boolean).join(' ').trim();
+  return m ? m.slice(0, 80) : undefined;
+}
+
 export default function App() {
   const [booting, setBooting] = useState(true);
   const [me, setMe] = useState<Me | null>(null);
@@ -165,7 +172,7 @@ function Home({ me, onLogout }: { me: Me; onLogout: () => void }) {
     try {
       const res = await api<{ data: Device }>('/inspector/devices', {
         method: 'POST',
-        json: { device_fingerprint: await deviceFingerprint(), platform: Platform.OS === 'ios' ? 'ios' : 'android', app_version: '0.2.0' },
+        json: { device_fingerprint: await deviceFingerprint(), platform: Platform.OS === 'ios' ? 'ios' : 'android', model: phoneModel(), app_version: '0.2.0' },
       });
       await setDeviceId(res.data.id);
       setDevice(res.data);

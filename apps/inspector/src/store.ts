@@ -71,6 +71,23 @@ export interface JobView {
   reshoot: { target_type: 'shot' | 'item' | 'damage'; target_ref: string; reason_code: string }[];
 }
 
+export interface LocalDamage {
+  id: string;
+  panel: string;
+  type: 'scratch' | 'dent' | 'crack' | 'rust' | 'repaint' | 'missing' | 'other';
+  severity: 1 | 2 | 3;
+  note: string;
+  /** Media id of its photo on this phone. */
+  photoId: string | null;
+  deleted?: boolean;
+}
+export interface LocalObd {
+  id: string;
+  code: string;
+  description: string;
+  status: 'stored' | 'pending' | 'permanent';
+}
+
 /** Local working copy of an inspection (what the screens render). */
 export interface LocalInspection {
   id: string;
@@ -82,6 +99,9 @@ export interface LocalInspection {
   tyres: Record<string, string>;
   shots: Record<string, string>; // shot code → media id
   itemPhotos: Record<string, string>; // item code → media id
+  /** Marked body damage and fault codes. Missing on inspections saved by older versions of the app. */
+  damages?: LocalDamage[];
+  obd?: LocalObd[];
   notes: string;
   testDriveSkippedReason: string;
   submittedLocally: boolean;
@@ -146,6 +166,8 @@ export function startInspection(job: JobView): LocalInspection {
     tyres: {},
     shots: {},
     itemPhotos: {},
+    damages: [],
+    obd: [],
     notes: '',
     testDriveSkippedReason: '',
     submittedLocally: false,

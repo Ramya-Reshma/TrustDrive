@@ -55,3 +55,10 @@ Admin Android app, iOS, other vehicle categories, Tamil for inspectors (unless a
 - Found: the app does not send the phone model when it registers (`staff_devices.model` stays empty). Small fix, to do.
 - How to repeat: emulator `Pixel_6`; Expo `EXPO_PUBLIC_API_URL=http://10.0.2.2:<api port> npx expo start --android`;
   the first start downloads Expo Go and can show "System UI isn't responding" (tap Wait).
+- **16 Dec 2026, step 2 written.** New `apps/inspector/src/DamageSection.tsx`: a top view of the car with 13 tappable panels,
+  damage type, size, note and a required photo, and a fault-code (OBD) entry. Marks are sent before their photos. The phone
+  model is now sent when the phone registers. Type-check passes and Metro bundles it (783 modules).
+  **Not yet seen running:** Expo Go on this slow emulator got stuck while loading the new bundle, so the new screen has not
+  been looked at or tapped. Next: look at it on the emulator (or a real phone), then add the API-side check that a marked
+  damage with its photo reaches QC complete.
+- Emulator tip: it is slow with 2 GB. If Expo Go sticks at "Downloading 99.9%", close Expo Go and open the link again.

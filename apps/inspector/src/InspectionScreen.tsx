@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { CameraModal } from "./CameraModal";
+import { DamageSection } from "./DamageSection";
 import { SellerPhotos } from "./SellerPhotos";
 import {
   enqueue,
@@ -658,6 +659,15 @@ export function InspectionScreen({
             ))}
           </Card>
         )}
+
+        <DamageSection
+          insp={insp}
+          update={update}
+          queue={queue}
+          locked={reshootMode || insp.submittedLocally || job.status === "submitted"}
+          photoReopened={new Set(job.reshoot.filter((r) => r.target_type === "damage").map((r) => r.target_ref))}
+          onSaved={refreshCounts}
+        />
 
         <Card>
           <Text style={styles.h2}>Notes</Text>
