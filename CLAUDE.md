@@ -1,6 +1,6 @@
 # Trust Drive: context for Claude (read this first)
 
-Written 15 Dec 2026 so a new session on another machine picks up where the last one stopped. Setup steps are in
+Written 15 Dec 2026, updated 16 Dec 2026, so a new session on another machine picks up where the last one stopped. Setup steps are in
 `docs/RESUME-ON-ANOTHER-MACHINE.md`. The plan being followed is `docs/ROADMAP.md` and `docs/plans/phase-0-1.md`.
 
 ## What the owner is building
@@ -34,18 +34,33 @@ Partners and Admin websites) are built. Next in the roadmap: finish Phase 1's ac
   trial up to Rs 5 lakh, one unfinished win.
 - Migrations are applied by file name; the repeated numbers 0035 and 0036 are fine. Do not rename them.
 
-## Open items (in rough priority)
-1. Partners launch: follow `docs/plans/launch-partners.md` (approved 15 Dec 2026; it includes the phone app of
-   `docs/plans/phase-2.md`).
-2. `HELP_PHONE` in `packages/partners-kit/src/help.ts` is a placeholder number.
-3. A Tamil speaker should check all Tamil wording, above all the `join` and `onboarding` blocks of
-   `packages/partners-kit/src/ta.ts` (new lines were added on 15 Dec 2026).
-4. The dealer agreement needs a lawyer; Aadhaar eSign is simulated. The dealer phone app (`apps/dealer`) was never run on a
-   device and is not in the pnpm workspace.
-5. The browser tests (`e2e/`) run on a developer's computer only, not in CI.
+## State on 16 Dec 2026 (branch `launch-partners`, pushed to origin; no pull request yet)
+- Partners launch steps 1-8 of `docs/plans/launch-partners.md` are built: Partners site, Android dealer app (`apps/dealer`),
+  Inspector app, Admin, deploy files (`deploy/`), CI (`.github/workflows/ci.yml`).
+- Admin now shows each dealer's owner name and shop address. Phone numbers are masked; staff with `dealer.manage` can press
+  "Show phone number" (audited as `dealer.phone_revealed`). Customer phones on Admin Test drives and Sales are masked and
+  only an admin can reveal them (`customer.phone_revealed`).
+- Phase 3 (`docs/plans/phase-3.md`, approved 16 Dec 2026) is built as far as possible without a real phone: damage marks and
+  OBD codes (seen working on the emulator), phone model on sign-in, photos shrunk before upload, background sync task,
+  template-driven tyres, `apps/inspector/eas.json`. **Not checked on a device:** photo size, the background task, the tyre
+  list on screen, fault-code add, edit/remove of a mark, a full submit, airplane mode. The old inspector web page
+  (`apps/admin-web/src/app/inspector`) is kept on purpose until the field pilot proves the app.
+- Phase 4 (customer website) has a draft plan only: `docs/plans/phase-4.md`. No code until the owner approves it.
 
-Done on 15 Dec 2026: the Partners front page and onboarding are in English and Tamil with a "Call us" link, the unused
-wording is gone, and Phase 1's acceptance test exists (`pnpm test:e2e`, see `e2e/README.md`).
+## Open items (in rough priority)
+1. Phase 3 leftovers: run the app on a real Android phone (or finish the emulator checks), a signed EAS build (needs the
+   owner's Expo account and a real API address in `eas.json`), then the field pilot with two inspectors.
+2. Partners launch needs from the owner: Razorpay keys and webhook secret, MSG91 and DLT templates, hosting, domains and
+   https, Firebase `google-services.json`, Google Play account.
+3. `HELP_PHONE` in `packages/partners-kit/src/help.ts` is a placeholder number.
+4. A Tamil speaker should check all Tamil wording, above all the `join` and `onboarding` blocks of
+   `packages/partners-kit/src/ta.ts`.
+5. The dealer agreement needs a lawyer; Aadhaar eSign is simulated. The dealer phone app (`apps/dealer`) was never run on a
+   device and is not in the pnpm workspace.
+6. Known failing API tests (not in the dealer launch path): `plate-mask-flow.test.ts` (damage photos are not queued for
+   masking; cause not found) and two load tests in `load-live.test.ts` (machine speed). The browser tests (`e2e/`) run on a
+   developer's computer only, not in CI.
+7. Cleanup after sessions: my emulator, Metro, test API (4100) and test database `trust_drive_e2e` must be stopped/dropped.
 
 ## Useful facts
 - `pnpm typecheck` and `pnpm test` pass on this commit. The local `.env` needs `WEB_ORIGINS` listing all three sites, or
