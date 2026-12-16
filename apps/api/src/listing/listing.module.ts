@@ -5,6 +5,7 @@ import { NotificationCenterModule } from '../notify/center.module';
 import { AlertsService } from './alerts.service';
 import { VehicleModule } from '../vehicle/vehicle.module';
 import {
+  carDetailsBody,
   changePriceBody,
   createListingBody,
   enquiryBody,
@@ -19,12 +20,16 @@ import { z } from 'zod';
 import { CurrentActor, Meta, Public, RequirePermission, type RequestMeta } from '../common/request-context';
 import { zp } from '../common/zod.pipe';
 import type { Actor } from '../identity/actor';
+import { CarDetailsService } from './car-details.service';
 import { ListingsService } from './listings.service';
 import { ReportPdfService } from './report-pdf.service';
 
 @Controller('ops/listings')
 export class OpsListingsController {
-  constructor(private readonly listings: ListingsService) {}
+  constructor(
+    private readonly listings: ListingsService,
+    private readonly carDetails: CarDetailsService,
+  ) {}
 
   @RequirePermission('listing.manage')
   @Get()
@@ -42,6 +47,19 @@ export class OpsListingsController {
   @Get(':id')
   async get(@Param('id', ParseUUIDPipe) id: string) {
     return { data: await this.listings.adminView(id) };
+  }
+
+  /** Variant, ownership, insurance, specifications and features shown on the car's public page. */
+  @RequirePermission('listing.manage')
+  @Get(':id/details')
+  async details(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return { data: await this.carDetails.view(a, id) };
+  }
+
+  @RequirePermission('listing.manage')
+  @Put(':id/details')
+  async saveDetails(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(carDetailsBody)) b: z.infer<typeof carDetailsBody>, @Meta() m: RequestMeta) {
+    return { data: await this.carDetails.save(a, id, b, m) };
   }
 
   @RequirePermission('listing.manage')
@@ -163,7 +181,7 @@ export class SavedSearchesController {
 @Module({
   imports: [VehicleModule, NotificationCenterModule],
   controllers: [OpsListingsController, CarsController, WishlistController, SavedSearchesController],
-  providers: [ListingsService, AlertsService, ReportPdfService],
+  providers: [ListingsService, CarDetailsService, AlertsService, ReportPdfService],
   exports: [ListingsService, ReportPdfService],
 })
 export class ListingModule {}

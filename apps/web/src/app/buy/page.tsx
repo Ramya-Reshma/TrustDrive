@@ -1,11 +1,12 @@
 "use client";
 
-import type { ListingCard } from "@trust-drive/contracts";
+import type { CityView, ListingCard } from "@trust-drive/contracts";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { CarCard } from "@/components/car-card";
 import { SaveSearchButton } from "@/components/saved-searches";
+import { MAKES } from "@/lib/makes";
 import { Alert, Select, Spinner } from "@trust-drive/web-kit/ui";
 import { api, errorMessage } from "@trust-drive/web-kit/api";
 
@@ -29,6 +30,7 @@ function Buy() {
   // A saved search opens the page with its filters in the URL.
   const params = useSearchParams();
   const [filters, setFilters] = useState({
+    city: params.get("city") ?? "",
     make: params.get("make") ?? "",
     fuel: params.get("fuel") ?? "",
     transmission: params.get("transmission") ?? "",
@@ -39,6 +41,19 @@ function Buy() {
   const [cars, setCars] = useState<ListingCard[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [cities, setCities] = useState<CityView[]>([]);
+  // A make typed on the home page may not be in our list: still show it as the chosen filter.
+  const makes =
+    !filters.make || MAKES.includes(filters.make)
+      ? MAKES
+      : [...MAKES, filters.make];
+
+  useEffect(() => {
+    // Without the list the page still works for all cities.
+    api<{ data: CityView[] }>("/public/cities")
+      .then((r) => setCities(r.data))
+      .catch(() => setCities([]));
+  }, []);
 
   useEffect(() => {
     const q = new URLSearchParams({ limit: "50" });
@@ -69,18 +84,18 @@ function Buy() {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
+        <Select aria-label="City" value={filters.city} onChange={set("city")}>
+          <option value="">All cities</option>
+          {cities.map((c) => (
+            <option key={c.id} value={c.slug}>
+              {c.name}
+            </option>
+          ))}
+        </Select>
         <Select aria-label="Make" value={filters.make} onChange={set("make")}>
           <option value="">All makes</option>
-          {[
-            "Hyundai",
-            "Maruti Suzuki",
-            "Tata",
-            "Mahindra",
-            "Honda",
-            "Toyota",
-            "Kia",
-          ].map((m) => (
+          {makes.map((m) => (
             <option key={m} value={m}>
               {m}
             </option>

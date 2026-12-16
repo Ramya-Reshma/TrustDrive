@@ -1,2 +1,67 @@
 @import "tailwindcss";
 @import "../../../../packages/web-kit/src/theme.css";
+
+/* The Sell pages have their own colours: deep purple, with a red action on the last step. */
+@theme {
+  --color-sell-50: #f5ecfe;
+  --color-sell-100: #e6d3f7;
+  --color-sell-400: #8a2be2;
+  --color-sell-500: #6200a4;
+  --color-sell-600: #4d0083;
+  --color-sell-900: #2e0549;
+  --color-sell-tile: #f3f3f3;
+  --color-sell-red: #ee2d50;
+}
+
+/* Sell page picture: slow camera push, drifting sun haze and floating dust. Still when the visitor asks for less motion. */
+.sell-live-camera {
+  transform-origin: 25% 100%;
+}
+.sell-live-sun {
+  background: radial-gradient(closest-side, rgb(255 214 140 / 0.38), transparent);
+  mix-blend-mode: screen;
+}
+.sell-live-dust {
+  opacity: 0;
+  filter: blur(0.6px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sell-live-camera {
+    animation: sell-live-camera 24s ease-in-out infinite alternate;
+  }
+  .sell-live-sun {
+    animation: sell-live-sun 18s ease-in-out infinite alternate;
+  }
+  .sell-live-dust {
+    animation: sell-live-dust 14s linear infinite;
+  }
+}
+@keyframes sell-live-camera {
+  to {
+    transform: scale(1.045);
+  }
+}
+@keyframes sell-live-sun {
+  from {
+    transform: translateX(-8%);
+    opacity: 0.55;
+  }
+  to {
+    transform: translateX(28%);
+    opacity: 1;
+  }
+}
+@keyframes sell-live-dust {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  25%,
+  70% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate(110px, -70px);
+    opacity: 0;
+  }
+}

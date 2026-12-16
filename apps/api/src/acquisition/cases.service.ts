@@ -76,12 +76,14 @@ export class CasesService {
   async intake(trx: Trx, actor: Actor, body: SellRequestBody, meta: RequestMeta): Promise<{ status: 201 | 202; result: SellRequestResult }> {
     const city = await this.catalog.cityBySlug(trx, body.city_slug);
     const vehicle = await this.vehicles.resolveByRegistration(trx, body.registration);
+    const car = body.car ? await this.catalog.resolveCar(trx, body.car, body.km_driven) : null;
     const payload = JSON.stringify({
       registration: vehicle.registration,
       km_driven: body.km_driven,
       city_slug: city.slug,
       expected_price_paise: body.expected_price_paise ?? null,
       notes: body.notes ?? null,
+      ...(car ? { car: car.submitted } : {}),
     });
 
     const open = await trx
@@ -158,6 +160,23 @@ export class CasesService {
       .executeTakeFirstOrThrow();
     await this.media.attach(trx, body.media_ids, created.id);
     await this.vehicles.recordOdometer(trx, vehicle.id, body.km_driven, 'seller', submission.id);
+    if (car) {
+      // The seller's choices fill gaps in the vehicle record; they never overwrite the RTO record or earlier data.
+      // Model and variant are only taken when they fit the brand and model already on record.
+      await trx
+        .updateTable('vehicle.vehicles')
+        .set({
+          make_id: sql`coalesce(make_id, ${car.makeId}::uuid)`,
+          model_id: sql`case when make_id is null or make_id = ${car.makeId}::uuid then coalesce(model_id, ${car.modelId}::uuid) else model_id end`,
+          variant_id: sql`case when (make_id is null and model_id is null) or model_id = ${car.modelId}::uuid then coalesce(variant_id, ${car.variantId}::uuid) else variant_id end`,
+          mfg_year: sql`coalesce(mfg_year, ${car.submitted.mfg_year}::int)`,
+          fuel: sql`coalesce(fuel, ${car.submitted.fuel})`,
+          transmission: sql`coalesce(transmission, ${car.submitted.transmission})`,
+          updated_at: sql`now()`,
+        })
+        .where('id', '=', vehicle.id)
+        .execute();
+    }
     await this.tasks.create(trx, {
       type: 'call_seller',
       entityType: 'acquisition_case',

@@ -6,6 +6,7 @@ import { type ReactNode } from 'react';
 import { Bell } from '@trust-drive/web-kit/bell';
 import { useSession } from '@trust-drive/web-kit/session';
 import { Logo } from '@trust-drive/web-kit/logo';
+import { HomeSearch } from './home-search';
 
 const tabs = [
   { href: '/', label: 'Home', icon: 'M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
@@ -18,18 +19,25 @@ const tabs = [
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { me } = useSession();
+  // The home page runs edge to edge and has the car search in the top bar; other pages keep a centred column.
+  const isHome = pathname === '/';
+  // The Sell pages also run edge to edge.
+  const full = isHome || pathname === '/sell' || pathname === '/sell/car';
+  // A car's page has its price panel beside the details, so it gets a wider column.
+  const width = pathname.startsWith('/cars/') ? 'max-w-7xl' : 'max-w-5xl';
   // Staff work on the Admin site; this is only a way there.
   const staffHome = process.env.NEXT_PUBLIC_ADMIN_URL!;
   const showOpsLink = me?.is_staff;
   return (
-    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col">
+    <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-20 border-b border-line bg-white print:hidden">
         {/* On a phone the logo, role badge, staff link and bell share 375px: tighter gaps and a logo that may shrink. */}
-        <div className="flex h-14 min-w-0 items-center gap-2 px-4 sm:gap-3">
+        <div className={`mx-auto flex h-14 min-w-0 items-center gap-2 px-4 sm:gap-3 ${isHome ? 'lg:h-16 lg:px-12' : width}`}>
           <Link href="/" className="flex min-w-0 shrink items-center" aria-label="Trust Drive home">
             <Logo className="h-10" />
           </Link>
-          <nav className={"ml-auto hidden items-center gap-1 text-sm md:flex"}>
+          {isHome && <HomeSearch className="ml-6 hidden w-80 shrink lg:flex xl:w-96" />}
+          <nav className={"ml-auto hidden shrink-0 items-center gap-1 whitespace-nowrap text-sm md:flex"}>
             {tabs.map((t) => (
               <Link key={t.href} href={t.href} className="rounded-lg px-3 py-2 hover:bg-canvas">
                 {t.label}
@@ -59,7 +67,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="flex-1 px-4 pb-28 pt-4 md:pb-10 print:p-0">{children}</main>
+      <main className={full ? 'flex flex-1 flex-col pb-20 md:pb-0' : `mx-auto w-full ${width} flex-1 px-4 pb-28 pt-4 md:pb-10 print:p-0`}>{children}</main>
 
       <nav className={`safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface md:hidden print:hidden`} aria-label="Main">
         <ul className="mx-auto grid max-w-md grid-cols-4">

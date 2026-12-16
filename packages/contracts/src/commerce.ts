@@ -94,7 +94,85 @@ export interface ListingCard {
   channel: 'retail' | 'owner' | 'verified';
 }
 
+/** Variant, ownership, insurance and specifications of a car; every field is optional. */
+export interface CarDetails {
+  variant_name: string | null;
+  mfg_month: number | null;
+  /** YYYY-MM: the exact day is never public. */
+  registered_month: string | null;
+  owner_number: number | null;
+  emission_norm: string | null;
+  gearbox_type: string | null;
+  insurance_type: 'comprehensive' | 'third_party' | 'zero_dep' | 'expired' | null;
+  /** YYYY-MM */
+  insurance_valid_month: string | null;
+  mileage_kmpl: number | null;
+  engine_cc: number | null;
+  power_bhp: number | null;
+  torque_nm: number | null;
+  seats: number | null;
+  boot_litres: number | null;
+  fuel_tank_litres: number | null;
+}
+
+export interface CarFeature {
+  category: 'safety' | 'comfort' | 'entertainment' | 'exterior';
+  name: string;
+  is_top: boolean;
+}
+
+export const FEATURE_CATEGORIES = ['safety', 'comfort', 'entertainment', 'exterior'] as const;
+export const INSURANCE_TYPES = ['comprehensive', 'third_party', 'zero_dep', 'expired'] as const;
+
+const day = z
+  .string()
+  .date()
+  .refine((d) => d >= '1950-01-01' && d < '2100-01-01', 'Check the year');
+const whole = (min: number, max: number) => z.number().int().min(min).max(max).nullable();
+const decimal = (max: number) => z.number().min(1).max(max).multipleOf(0.01).nullable();
+const text = (max: number) => z.string().trim().min(1).max(max).nullable();
+
+/** Everything staff enter about a car for its public page. It replaces what was there: null means not known. */
+export const carDetailsBody = z
+  .object({
+    /** The `updated_at` the form was opened with (null when there was nothing), so one person's edit never silently undoes another's. */
+    updated_at: isoTime.nullable(),
+    variant_name: text(80),
+    mfg_month: whole(1, 12),
+    registered_on: day.nullable(),
+    owner_number: whole(1, 10),
+    emission_norm: text(20),
+    gearbox_type: text(40),
+    insurance_type: z.enum(INSURANCE_TYPES).nullable(),
+    insurance_valid_to: day.nullable(),
+    mileage_kmpl: decimal(100),
+    engine_cc: whole(50, 10000),
+    power_bhp: decimal(2000),
+    torque_nm: decimal(5000),
+    seats: whole(1, 12),
+    boot_litres: whole(0, 5000),
+    fuel_tank_litres: whole(1, 500),
+    /** In display order within each category. */
+    features: z
+      .array(z.object({ category: z.enum(FEATURE_CATEGORIES), name: z.string().trim().min(2).max(80), is_top: z.boolean() }).strict())
+      .max(80)
+      .refine((f) => new Set(f.map((x) => `${x.category}:${x.name.toLowerCase()}`)).size === f.length, 'The same feature is listed twice'),
+  })
+  .strict();
+export type CarDetailsBody = z.infer<typeof carDetailsBody>;
+/** Back office: the same fields, with full dates. `updated_at` is null until somebody saves them. */
+export type CarDetailsAdminView = CarDetailsBody;
+
 export interface ListingDetail extends ListingCard {
+  make: string | null;
+  /** First part of the registration, e.g. TN09. Null for verified listings, like the registration itself. */
+  rto_code: string | null;
+  details: CarDetails | null;
+  features: CarFeature[];
+  /** How many customers saved this car. */
+  wishlist_count: number;
+  /** Set when no car with the same fuel listed in this city has run less: how many such cars there are (2 or more). */
+  lowest_km_among: number | null;
   /** Always null for verified listings: their registration never leaves the back office. */
   registration_masked: string | null;
   photos: { url: string; label: string | null }[];
@@ -127,7 +205,7 @@ export interface VerifiedPublicReport {
 /** Every key the public car card may carry; the API builds cards from this list only. */
 export const PUBLIC_CARD_KEYS = ['id', 'slug', 'title', 'price_paise', 'year', 'km', 'fuel', 'transmission', 'city', 'hub', 'score', 'status', 'cover_url', 'highlights', 'channel'] as const;
 /** Every key the public car page may carry, on top of the card's. */
-export const PUBLIC_DETAIL_KEYS = [...PUBLIC_CARD_KEYS, 'registration_masked', 'photos', 'report', 'hub_id', 'in_wishlist', 'verified', 'report_pdf_url'] as const;
+export const PUBLIC_DETAIL_KEYS = [...PUBLIC_CARD_KEYS, 'make', 'rto_code', 'details', 'features', 'wishlist_count', 'lowest_km_among', 'registration_masked', 'photos', 'report', 'hub_id', 'in_wishlist', 'verified', 'report_pdf_url'] as const;
 
 export const enquiryBody = z.object({ message: z.string().trim().min(5).max(1000) }).strict();
 

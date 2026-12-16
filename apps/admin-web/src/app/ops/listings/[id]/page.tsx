@@ -9,6 +9,7 @@ import { Alert, Button, Card, Field, Input, Spinner, StatusBadge } from '@trust-
 import { api, errorMessage } from '@trust-drive/web-kit/api';
 import { uploadFile } from '@trust-drive/web-kit/upload';
 import { useSession } from '@trust-drive/web-kit/session';
+import { CarDetailsCard } from '@/components/car-details-card';
 
 /** Private inspection photo, loaded through a short-lived signed URL. */
 function PrivatePhoto({ mediaId, label }: { mediaId: string; label: string }) {
@@ -247,6 +248,8 @@ export default function ListingDetailPage() {
           </div>
         )
       )}
+
+      <CarDetailsCard listingId={id} />
 
       {canPrice && l.channel !== 'verified' && (l.status === 'draft' || l.status === 'published') && (
         <Card className="space-y-3">

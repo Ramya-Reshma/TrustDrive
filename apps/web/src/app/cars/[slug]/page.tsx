@@ -8,6 +8,18 @@ import type {
 import { COMMERCE_POLICY, formatINR, formatLakh } from "@trust-drive/domain";
 import { CarAddons } from "@/components/addons";
 import { indicativeEmi, ListedByBadge } from "@/components/car-card";
+import {
+  Benefits,
+  Features,
+  Icon,
+  Overview,
+  QualityReport,
+  ReasonsToBuy,
+  Section,
+  SectionTabs,
+  Specifications,
+} from "@/components/car-sections";
+import { EmiCalculator } from "@/components/emi-calculator";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -101,154 +113,257 @@ export default function CarPage() {
   }
 
   const emi = indicativeEmi(car.price_paise);
-  const specs = [
-    ["Year", car.year ?? "—"],
-    ["Km driven", car.km !== null ? car.km.toLocaleString("en-IN") : "—"],
-    ["Fuel", car.fuel ?? "—"],
-    ["Gearbox", car.transmission ?? "—"],
-    ...(car.channel === "verified"
-      ? []
-      : [["Registration", car.registration_masked ?? "—"]]),
-    ["Hub", car.hub ?? car.city],
+  const name = [car.title, car.details?.variant_name].filter(Boolean).join(" ");
+  const canBook = car.status === "published";
+  const step = (by: number) =>
+    setPhoto((photo + by + car.photos.length) % car.photos.length);
+  const crumbs = [
+    { label: "Home", href: "/" },
+    {
+      label: `Used cars in ${car.city}`,
+      href: `/buy?city=${encodeURIComponent(car.city.toLowerCase().replace(/\s+/g, "-"))}`,
+    },
+    ...(car.make
+      ? [
+          {
+            label: `${car.make} cars`,
+            href: `/buy?make=${encodeURIComponent(car.make)}`,
+          },
+        ]
+      : []),
+  ];
+  const tabs = [
+    { id: "overview", label: "Overview" },
+    { id: "report", label: "Quality report" },
+    { id: "benefits", label: "Benefits" },
+    ...(car.details ? [{ id: "specs", label: "Specifications" }] : []),
+    ...(car.features.length ? [{ id: "features", label: "Features" }] : []),
+    { id: "emi", label: "EMI calculator" },
+    ...(canBook ? [{ id: "test-drive", label: "Test drive" }] : []),
   ];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <Link href="/buy" className="text-sm text-brand-600">
-        ← All cars
-      </Link>
+    <div className="space-y-4">
+      <nav aria-label="Breadcrumb" className="overflow-x-auto text-sm">
+        <ol className="flex items-center gap-2 whitespace-nowrap">
+          {crumbs.map((c) => (
+            <li key={c.href} className="flex items-center gap-2">
+              <Link href={c.href} className="font-medium hover:text-brand-700">
+                {c.label}
+              </Link>
+              <span aria-hidden className="text-muted">
+                ›
+              </span>
+            </li>
+          ))}
+          <li aria-current="page" className="text-muted">
+            {car.title}
+          </li>
+        </ol>
+      </nav>
 
-      {/* Gallery */}
-      <div className="space-y-2">
-        <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-canvas">
-          {car.photos[photo] ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={car.photos[photo]!.url}
-              alt={car.photos[photo]!.label ?? car.title}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center text-muted">
-              No photos
+      {/* On a phone: photos, price, then the details. On a wide screen the price stays beside them. */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_23rem] lg:grid-rows-[auto_1fr]">
+        <div className="min-w-0 space-y-3 lg:col-start-1">
+          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-line lg:aspect-[16/10]">
+            {car.photos[photo] ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={car.photos[photo]!.url}
+                alt={`${name}, ${car.photos[photo]!.label ?? "photo"}`}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center text-muted">
+                No photos
+              </div>
+            )}
+            {car.status === "reserved" && (
+              <span className="absolute right-3 top-3 rounded-full bg-ink px-3 py-1 text-sm font-semibold text-white">
+                Reserved
+              </span>
+            )}
+            {car.photos.length > 1 && (
+              <>
+                <button
+                  onClick={() => step(-1)}
+                  aria-label="Previous photo"
+                  className="absolute left-0 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-r-xl bg-black/55 text-white hover:bg-black/75"
+                >
+                  <Icon d="M15 5l-7 7 7 7" />
+                </button>
+                <button
+                  onClick={() => step(1)}
+                  aria-label="Next photo"
+                  className="absolute right-0 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-l-xl bg-black/55 text-white hover:bg-black/75"
+                >
+                  <Icon d="M9 5l7 7-7 7" />
+                </button>
+                <span className="absolute bottom-3 right-3 rounded-full bg-black/65 px-3 py-1 text-xs font-semibold text-white">
+                  {photo + 1} of {car.photos.length}
+                </span>
+              </>
+            )}
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-1">
+            {car.photos.map((p, i) => (
+              <button
+                key={p.url}
+                onClick={() => setPhoto(i)}
+                className={`h-20 w-28 shrink-0 overflow-hidden rounded-xl border-2 sm:h-28 sm:w-40 ${i === photo ? "border-brand-600" : "border-transparent"}`}
+                aria-label={`Photo ${i + 1}: ${p.label ?? ""}`}
+                aria-pressed={i === photo}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={p.url}
+                  alt=""
+                  className="h-full w-full object-cover"
+                  loading="lazy"
+                />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <Card className="space-y-4 lg:sticky lg:top-18">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                {car.channel === "verified" && (
+                  <ListedByBadge className="mb-1" />
+                )}
+                <h1 className="text-xl font-bold leading-snug">{name}</h1>
+                <p className="mt-1">
+                  {[
+                    car.km !== null
+                      ? `${car.km.toLocaleString("en-IN")} km`
+                      : null,
+                    car.fuel,
+                    car.transmission,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+              <div className="shrink-0 text-center">
+                <button
+                  onClick={toggleWishlist}
+                  className="grid h-11 w-11 place-items-center rounded-xl border border-line text-2xl leading-none text-brand-700 hover:bg-canvas"
+                  aria-label={
+                    car.in_wishlist ? "Remove from wishlist" : "Add to wishlist"
+                  }
+                  aria-pressed={car.in_wishlist}
+                >
+                  {car.in_wishlist ? "♥" : "♡"}
+                </button>
+                {car.wishlist_count > 0 && (
+                  <p className="mt-1 text-xs text-muted">
+                    {car.wishlist_count} saved
+                  </p>
+                )}
+              </div>
+            </div>
+            <p className="flex items-center gap-2 text-sm text-muted">
+              <Icon
+                d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11ZM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"
+                className="h-5 w-5 shrink-0"
+              />
+              {car.hub ? `${car.hub}, ${car.city}` : car.city}
+            </p>
+            {car.highlights.length > 0 && (
+              <ul className="flex flex-wrap gap-2">
+                {car.highlights.map((h) => (
+                  <li
+                    key={h}
+                    className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700"
+                  >
+                    {h}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="border-t border-line pt-4">
+              <p className="text-sm font-medium">Car price</p>
+              <p className="text-3xl font-bold">
+                {formatLakh(car.price_paise)}
+              </p>
+              <p className="text-sm text-muted">{formatINR(car.price_paise)}</p>
+            </div>
+            <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
+              <div>
+                <p className="text-lg font-semibold text-brand-700">
+                  {formatINR(emi)}/month
+                </p>
+                <p className="text-xs text-muted">
+                  20% down, 60 months, 10.5% a year
+                </p>
+              </div>
+              <a
+                href="#emi"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-xl border border-line px-3 text-sm font-semibold hover:bg-canvas"
+              >
+                Calculate EMI
+              </a>
+            </div>
+            {error && <Alert>{error}</Alert>}
+            {car.channel === "retail" && canBook && (
+              <div className="grid grid-cols-2 gap-3">
+                <Button
+                  onClick={reserve}
+                  disabled={busy}
+                  className="min-h-14 flex-col"
+                >
+                  {busy ? "Booking…" : "Book now"}
+                  <span className="text-xs font-normal">
+                    {formatINR(COMMERCE_POLICY.reservationDepositPaise)}{" "}
+                    refundable
+                  </span>
+                </Button>
+                <a
+                  href="#test-drive"
+                  className="inline-flex min-h-14 items-center justify-center rounded-xl bg-ink px-3 text-sm font-semibold text-white hover:bg-black/80"
+                >
+                  Free test drive
+                </a>
+              </div>
+            )}
+            {car.channel === "retail" && !canBook && (
+              <Alert kind="info">
+                This car is reserved by another customer. It may come back if
+                they cancel.
+              </Alert>
+            )}
+            {car.channel !== "retail" && (
+              <OwnerContact car={car} onNeedLogin={requireLogin} />
+            )}
+          </Card>
+        </aside>
+
+        <div className="min-w-0 space-y-8 lg:col-start-1">
+          <ReasonsToBuy car={car} />
+          <SectionTabs tabs={tabs} />
+          <Overview car={car} />
+          <QualityReport car={car}>
+            <ReportCard car={car} />
+          </QualityReport>
+          <Benefits car={car} />
+          {/* Add-ons (warranty, service packs) are sold with Trust Drive's own stock only. */}
+          {canBook && car.channel === "retail" && (
+            <CarAddons listingId={car.id} />
+          )}
+          {car.details && <Specifications car={car} d={car.details} />}
+          <Features features={car.features} />
+          <Section id="emi" title="EMI calculator">
+            <EmiCalculator pricePaise={car.price_paise} />
+          </Section>
+          {canBook && (
+            <div id="test-drive" className="scroll-mt-32">
+              <TestDriveCard car={car} onNeedLogin={requireLogin} />
             </div>
           )}
-          {car.status === "reserved" && (
-            <span className="absolute right-3 top-3 rounded-full bg-ink px-3 py-1 text-sm font-semibold text-white">
-              Reserved
-            </span>
-          )}
-        </div>
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {car.photos.map((p, i) => (
-            <button
-              key={p.url}
-              onClick={() => setPhoto(i)}
-              className={`h-16 w-20 shrink-0 overflow-hidden rounded-lg border-2 ${i === photo ? "border-brand-500" : "border-transparent"}`}
-              aria-label={`Photo ${i + 1}: ${p.label ?? ""}`}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={p.url}
-                alt=""
-                className="h-full w-full object-cover"
-                loading="lazy"
-              />
-            </button>
-          ))}
         </div>
       </div>
-
-      {/* Price & actions */}
-      <Card className="space-y-3">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            {car.channel === "verified" && <ListedByBadge className="mb-1" />}
-            <h1 className="text-xl font-bold">{car.title}</h1>
-            <p className="text-sm text-muted">
-              {[
-                car.km !== null ? `${car.km.toLocaleString("en-IN")} km` : null,
-                car.fuel,
-                car.transmission,
-                car.city,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-          </div>
-          <button
-            onClick={toggleWishlist}
-            className="min-h-11 rounded-xl border border-line px-3 text-xl"
-            aria-label={
-              car.in_wishlist ? "Remove from wishlist" : "Add to wishlist"
-            }
-            aria-pressed={car.in_wishlist}
-          >
-            {car.in_wishlist ? "♥" : "♡"}
-          </button>
-        </div>
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <p className="text-3xl font-bold">{formatINR(car.price_paise)}</p>
-            <p className="text-xs text-muted">
-              Fixed price · {formatLakh(car.price_paise)}
-            </p>
-          </div>
-          <p className="text-sm">
-            EMI from{" "}
-            <span className="font-semibold">{formatINR(emi)}/month</span>
-            <span className="block text-xs text-muted">
-              20% down, 60 months, 10.5% p.a. (indicative)
-            </span>
-          </p>
-        </div>
-        {car.highlights.length > 0 && (
-          <ul className="flex flex-wrap gap-2">
-            {car.highlights.map((h) => (
-              <li
-                key={h}
-                className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700"
-              >
-                ✓ {h}
-              </li>
-            ))}
-          </ul>
-        )}
-        {error && <Alert>{error}</Alert>}
-        {car.channel !== "retail" ? (
-          <OwnerContact car={car} onNeedLogin={requireLogin} />
-        ) : car.status === "published" ? (
-          <Button onClick={reserve} disabled={busy} className="w-full">
-            {busy
-              ? "Reserving…"
-              : `Reserve for ${formatINR(COMMERCE_POLICY.reservationDepositPaise)} (fully refundable)`}
-          </Button>
-        ) : (
-          <Alert kind="info">
-            This car is reserved by another customer. It may come back if they
-            cancel.
-          </Alert>
-        )}
-      </Card>
-
-      <Card>
-        <h2 className="mb-2 font-semibold">Overview</h2>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
-          {specs.map(([k, v]) => (
-            <div key={k as string}>
-              <dt className="text-xs text-muted">{k}</dt>
-              <dd className="font-medium capitalize">{v}</dd>
-            </div>
-          ))}
-        </dl>
-      </Card>
-
-      <ReportCard car={car} />
-      {/* Add-ons (warranty, service packs) are sold with Trust Drive's own stock only. */}
-      {car.status === "published" && car.channel === "retail" && <CarAddons listingId={car.id} />}
-      {car.status === "published" && (
-        <TestDriveCard car={car} onNeedLogin={requireLogin} />
-      )}
     </div>
   );
 }

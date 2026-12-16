@@ -32,22 +32,24 @@ export function CarAddons({ listingId }: { listingId: string }) {
   }, [listingId]);
   if (!offers?.length) return null;
   return (
-    <Card className="space-y-2">
-      <h2 className="font-semibold">Protect your car</h2>
-      <p className="text-xs text-muted">Add these when you book; they start on the day of delivery.</p>
-      <ul className="space-y-2">
+    <section>
+      <h2 className="text-xl font-bold">Protection plans</h2>
+      <p className="mt-0.5 text-sm text-muted">Add these when you book; they start on the day of delivery.</p>
+      <ul className="mt-3 space-y-3">
         {offers.map((o) => (
-          <li key={o.id} className="flex items-start gap-3">
-            <AddonIcon kind={o.kind} />
-            <div className="min-w-0 flex-1">
-              <p className="font-medium">{o.name}</p>
-              <p className="text-xs text-muted">{o.description}</p>
-            </div>
-            <span className="shrink-0 font-semibold tabular-nums">{formatINR(o.price_paise)}</span>
+          <li key={o.id}>
+            <Card className="flex items-center gap-4">
+              <AddonIcon kind={o.kind} />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">{o.name}</p>
+                <p className="text-sm text-muted">{o.description}</p>
+              </div>
+              <span className="shrink-0 font-semibold tabular-nums">{formatINR(o.price_paise)}</span>
+            </Card>
           </li>
         ))}
       </ul>
-    </Card>
+    </section>
   );
 }
 

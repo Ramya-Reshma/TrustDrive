@@ -406,6 +406,9 @@ export class ListingsService {
         'l.hub_id',
         'l.published_at',
         'l.inspection_report_id',
+        'l.vehicle_id',
+        'l.city_id',
+        'mk.name as make',
         'v.mfg_year',
         'v.fuel',
         'v.transmission',
@@ -478,9 +481,10 @@ export class ListingsService {
   async detail(slug: string, actor: Actor | undefined): Promise<ListingDetail> {
     const r = await this.publicBase(this.db).where('l.slug', '=', slug).executeTakeFirst();
     if (!r) throw Errors.notFound('Car');
-    const [photos, wish] = await Promise.all([
+    const [photos, wish, extra] = await Promise.all([
       this.db.selectFrom('listing.listing_media as lm').select(['lm.public_key', 'lm.label']).where('lm.listing_id', '=', r.id).where(outsiderVisibleListingMedia('lm')).orderBy('lm.position').execute(),
       actor ? this.db.selectFrom('listing.wishlists').select('listing_id').where('user_id', '=', actor.userId).where('listing_id', '=', r.id).executeTakeFirst() : undefined,
+      this.carExtras(r),
     ]);
     const p = r.public_payload as {
       sections: { code: string; label: string; score: number }[];
@@ -493,6 +497,9 @@ export class ListingsService {
     const body = {
       ...this.cardFields(r),
       // Verified listings never reveal the registration, not even masked (ADR 0016).
+      make: r.make,
+      rto_code: verified ? null : (/^[A-Z]{2}\d{1,2}/.exec(p.registration_masked ?? '')?.[0] ?? null),
+      ...extra,
       registration_masked: verified ? null : (p.registration_masked ?? null),
       photos: photos.map((ph) => ({ url: this.storage.publicUrl(ph.public_key), label: ph.label })),
       report: {
@@ -519,6 +526,51 @@ export class ListingsService {
       assertNoIdentifiers(out, { registration: ids.registration_normalized, tdNumber: ids.td_number }, `car ${r.id}`);
     }
     return out;
+  }
+
+  /** Car page only: details, features, how many people saved it, and whether it has the lowest km of its kind in the city. */
+  private async carExtras(r: { id: string; vehicle_id: string; city_id: string; fuel: string | null; km: number | null }): Promise<Pick<ListingDetail, 'details' | 'features' | 'wishlist_count' | 'lowest_km_among'>> {
+    const [d, features, saved, peers] = await Promise.all([
+      this.db
+        .selectFrom('vehicle.vehicle_details')
+        .selectAll()
+        .select([sql<string | null>`to_char(registered_on, 'YYYY-MM')`.as('registered_month'), sql<string | null>`to_char(insurance_valid_to, 'YYYY-MM')`.as('insurance_valid_month')])
+        .where('vehicle_id', '=', r.vehicle_id)
+        .executeTakeFirst(),
+      this.db.selectFrom('vehicle.vehicle_features').select(['category', 'name', 'is_top']).where('vehicle_id', '=', r.vehicle_id).orderBy('category').orderBy('position').orderBy('name').execute(),
+      this.db.selectFrom('listing.wishlists').select(sql<number>`count(*)::int`.as('n')).where('listing_id', '=', r.id).executeTakeFirstOrThrow(),
+      r.fuel && r.km !== null
+        ? this.db
+            .selectFrom(this.publicBase(this.db).where('l.city_id', '=', r.city_id).where('v.fuel', '=', r.fuel).as('s'))
+            .select([sql<number>`count(*)::int`.as('n'), sql<number | null>`min(s.km)`.as('min_km')])
+            .executeTakeFirstOrThrow()
+        : undefined,
+    ]);
+    const num = (v: string | null) => (v === null ? null : Number(v));
+    return {
+      details: d
+        ? {
+            variant_name: d.variant_name,
+            mfg_month: d.mfg_month,
+            registered_month: d.registered_month,
+            owner_number: d.owner_number,
+            emission_norm: d.emission_norm,
+            gearbox_type: d.gearbox_type,
+            insurance_type: d.insurance_type,
+            insurance_valid_month: d.insurance_valid_month,
+            mileage_kmpl: num(d.mileage_kmpl),
+            engine_cc: d.engine_cc,
+            power_bhp: num(d.power_bhp),
+            torque_nm: num(d.torque_nm),
+            seats: d.seats,
+            boot_litres: d.boot_litres,
+            fuel_tank_litres: d.fuel_tank_litres,
+          }
+        : null,
+      features,
+      wishlist_count: Number(saved.n),
+      lowest_km_among: peers && Number(peers.n) >= 2 && Number(peers.min_km) === Number(r.km) ? Number(peers.n) : null,
+    };
   }
 
   /** Listing row for the commerce module (test drives, reservations). Locks it when given a transaction. */
