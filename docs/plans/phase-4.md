@@ -54,3 +54,8 @@ The TrustDrive Android app (Phase 5), the Admin redesign (Phase 6), other vehicl
   A page that belongs to one mode decides the tabs, so links into either mode still work. The site returns 200 on `/`, `/buy`,
   `/sell`. Not yet looked at in a browser by me (you prefer to look yourself). Saved, Bookings and My vehicles tabs are
   added with steps 2 and 3.
+- **16 Dec 2026, steps 2 and 3 built.** Buy: new `/saved` (saved cars and saved searches) and `/bookings` (reservations, test
+  drives, invoices with status). Sell: new `/my-vehicles` (listed with TrustDrive, live listings, sell-to-Trust-Drive requests,
+  dealer bids, each with its status) and `/offers`; the Sell page now explains the two ways to sell in plain words. All pages
+  return 200 on the dev server; the type-check passes. The Account page still shows the same lists (left alone for now).
+  Not yet checked: pages with real data in a browser.
