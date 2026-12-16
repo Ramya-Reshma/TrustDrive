@@ -79,6 +79,13 @@ export class OpsDealersController {
     return { data: await this.dealers.addMember(a, id, b, m) };
   }
 
+  @RequirePermission('dealer.manage')
+  @Post(':id/members/:userId/phone')
+  @HttpCode(200)
+  async revealPhone(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Param('userId', ParseUUIDPipe) userId: string, @Meta() m: RequestMeta) {
+    return { data: await this.dealers.revealMemberPhone(a, id, userId, m) };
+  }
+
   @RequirePermission('commerce.payment.record')
   @Post(':id/receipts')
   async receipt(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(zp(dealerReceiptBody)) b: z.infer<typeof dealerReceiptBody>, @Meta() m: RequestMeta) {

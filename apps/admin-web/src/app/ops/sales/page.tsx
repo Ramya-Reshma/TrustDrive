@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Input, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
 import { api, errorMessage } from '@trust-drive/web-kit/api';
 import { useSession } from '@trust-drive/web-kit/session';
+import { CustomerPhone } from '@/components/customer-phone';
 
 export default function SalesPage() {
   const { me } = useSession();
@@ -88,7 +89,7 @@ export default function SalesPage() {
                 <StatusBadge status={o.status} />
               </div>
               <p className="text-xs text-muted">
-                {o.so_number} · {o.registration} · buyer {o.buyer_phone_masked}
+                {o.so_number} · {o.registration} · buyer <CustomerPhone userId={o.buyer_user_id} masked={o.buyer_phone_masked} />
               </p>
               <dl className="grid grid-cols-3 gap-2 text-sm">
                 <div>

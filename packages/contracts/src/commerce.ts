@@ -140,6 +140,7 @@ export interface TestDriveView {
   listing_id: string;
   listing_title: string;
   listing_slug: string;
+  customer_user_id: string;
   customer_phone_masked: string;
   hub: string | null;
   slot_start: string;
@@ -267,6 +268,7 @@ export interface SaleOrderView {
   listing_title: string;
   vehicle_id: string;
   registration: string | null;
+  buyer_user_id: string;
   buyer_phone_masked: string;
   agreed_price_paise: number;
   addons: AddonItemView[];

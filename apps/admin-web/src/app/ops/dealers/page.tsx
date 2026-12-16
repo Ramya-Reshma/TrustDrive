@@ -31,6 +31,32 @@ function DocLink({ mediaId, label }: { mediaId: string; label: string }) {
   );
 }
 
+/** A masked phone number with a button that shows the full number. Each look is recorded against the staff member. */
+function MemberPhone({ orgId, member, canReveal }: { orgId: string; member: DealerView['members'][number]; canReveal: boolean }) {
+  const [phone, setPhone] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  async function show() {
+    setFailed(false);
+    try {
+      setPhone((await api<{ data: { phone: string } }>(`/ops/dealers/${orgId}/members/${member.user_id}/phone`, { method: 'POST' })).data.phone);
+    } catch {
+      setFailed(true);
+    }
+  }
+  return (
+    <span>
+      {member.name ? `${member.name} · ` : ''}
+      {phone ?? member.phone_masked} ({member.member_role})
+      {canReveal && !phone && (
+        <button onClick={show} className="ml-2 text-xs font-semibold text-brand-600 underline">
+          Show phone number
+        </button>
+      )}
+      {failed && <span className="ml-2 text-xs text-red-700">Could not show it</span>}
+    </span>
+  );
+}
+
 export default function DealersPage() {
   const { me } = useSession();
   const canManage = !!me?.permissions.includes('dealer.manage');
@@ -100,8 +126,23 @@ export default function DealersPage() {
                   {d.legal_name} · {d.gstin ? `GSTIN ${d.gstin}` : 'GSTIN not given yet'} · {d.operating_cities.join(', ')} · strikes {d.strikes}
                 </p>
                 <p className="text-xs text-muted">
-                  Deposit {formatINR(d.deposit_held_paise)} of {formatINR(d.deposit_required_paise)} · owes {formatINR(d.commission_due_paise)} · members{' '}
-                  {d.members.map((m) => `${m.phone_masked} (${m.member_role})`).join(', ')}
+                  Deposit {formatINR(d.deposit_held_paise)} of {formatINR(d.deposit_required_paise)} · owes {formatINR(d.commission_due_paise)}
+                </p>
+                {(d.owner_name || d.address) && (
+                  <p className="text-xs text-muted">
+                    {d.owner_name && <>Owner {d.owner_name}</>}
+                    {d.owner_name && d.address && ' · '}
+                    {d.address && <>Address {d.address}</>}
+                  </p>
+                )}
+                <p className="text-xs text-muted">
+                  Members:{' '}
+                  {d.members.map((m, i) => (
+                    <span key={m.user_id}>
+                      {i > 0 && ', '}
+                      <MemberPhone orgId={d.organisation_id} member={m} canReveal={canManage} />
+                    </span>
+                  ))}
                 </p>
                 {d.onboarding && (
                   <p className="text-xs text-muted">

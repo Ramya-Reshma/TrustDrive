@@ -60,6 +60,12 @@ export class StaffController {
     return { data: await this.staff.registerDevice(actor, body) };
   }
 
+  @Post('ops/customers/:id/phone')
+  @HttpCode(200)
+  async customerPhone(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Meta() meta: RequestMeta) {
+    return { data: await this.staff.revealCustomerPhone(actor, id, meta) };
+  }
+
   @RequirePermission('identity.device.manage')
   @Get('ops/staff-devices')
   async listDevices(@CurrentActor() actor: Actor, @Query('status') status?: string) {

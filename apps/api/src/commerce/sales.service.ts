@@ -252,6 +252,7 @@ export class SalesService {
       listing_title: so.title,
       vehicle_id: so.vehicle_id,
       registration: staff ? so.registration_normalized : null,
+      buyer_user_id: so.buyer_user_id,
       buyer_phone_masked: maskPhone(so.phone_e164),
       agreed_price_paise: Number(so.agreed_price_paise),
       addons: await this.addons.items(this.db, so.id),

@@ -231,6 +231,24 @@ export class StaffService {
     }));
   }
 
+  /** A customer's full phone number. Only an admin may look, only at customers (never staff or dealers), and every look is audited. */
+  async revealCustomerPhone(actor: Actor, userId: string, meta: RequestMeta): Promise<{ phone: string }> {
+    if (!actor.roles.some((r) => r.role === 'admin')) throw Errors.forbidden();
+    return this.db.transaction().execute(async (trx) => {
+      const u = await trx.selectFrom('identity.users').select('phone_e164').where('id', '=', userId).executeTakeFirst();
+      const staffOrDealer = await trx
+        .selectFrom('identity.role_assignments as ra')
+        .innerJoin('identity.roles as r', 'r.id', 'ra.role_id')
+        .select('r.code')
+        .where('ra.user_id', '=', userId)
+        .where('r.code', '!=', 'customer')
+        .executeTakeFirst();
+      if (!u || staffOrDealer) throw Errors.notFound('Customer');
+      await this.audit.record(trx, { actorUserId: actor.userId, action: 'customer.phone_revealed', entityType: 'user', entityId: userId, meta });
+      return { phone: u.phone_e164 };
+    });
+  }
+
   async decideDevice(actor: Actor, deviceId: string, event: 'approve' | 'revoke', version: number, meta: RequestMeta) {
     this.authz.require(actor, 'identity.device.manage');
     return this.db.transaction().execute(async (trx) => {

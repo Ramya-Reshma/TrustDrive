@@ -118,7 +118,7 @@ export class DealersService {
       .selectFrom('identity.organisations as o')
       .innerJoin('identity.dealer_profiles as d', 'd.organisation_id', 'o.id')
       .innerJoin('vehicle.cities as c', 'c.id', 'o.city_id')
-      .select(['o.id', 'o.legal_name', 'o.trade_name', 'o.gstin', 'o.created_at', 'c.name as city', 'c.id as city_id', 'd.status', 'd.status_reason', 'd.strikes', 'd.operating_city_ids', 'd.version'])
+      .select(['o.id', 'o.legal_name', 'o.trade_name', 'o.gstin', 'o.address', 'o.created_at', 'c.name as city', 'c.id as city_id', 'd.status', 'd.status_reason', 'd.strikes', 'd.operating_city_ids', 'd.version'])
       .where('o.id', '=', orgId)
       .executeTakeFirst();
     if (!o) throw Errors.notFound('Dealer');
@@ -152,6 +152,8 @@ export class DealersService {
       commission_due_paise: f.owedPaise,
       eligible_reasons: dealerIneligibility(f.facts, f.facts.operatingCityIds[0] ?? o.city_id),
       documents: docs.map((d) => ({ doc_type: d.doc_type, media_id: d.media_id, status: d.status })),
+      address: o.address ?? null,
+      owner_name: ([ob?.first_name, ob?.last_name].filter(Boolean).join(' ') || members.find((m) => m.member_role === 'owner')?.name) ?? null,
       members: members.map((m) => ({ user_id: m.user_id, phone_masked: maskPhone(m.phone_e164), name: m.name, member_role: m.member_role })),
       onboarding: ob
         ? {
@@ -166,6 +168,23 @@ export class DealersService {
       created_at: o.created_at.toISOString(),
       version: o.version,
     };
+  }
+
+  /** Shows one member's full phone number to staff who manage dealers. Every look is written to the audit log. */
+  async revealMemberPhone(actor: Actor, orgId: string, userId: string, meta: RequestMeta): Promise<{ phone: string }> {
+    this.authz.require(actor, 'dealer.manage');
+    return this.db.transaction().execute(async (trx) => {
+      const m = await trx
+        .selectFrom('identity.organisation_members as m')
+        .innerJoin('identity.users as u', 'u.id', 'm.user_id')
+        .select('u.phone_e164')
+        .where('m.organisation_id', '=', orgId)
+        .where('m.user_id', '=', userId)
+        .executeTakeFirst();
+      if (!m) throw Errors.notFound('Member');
+      await this.audit.record(trx, { actorUserId: actor.userId, action: 'dealer.phone_revealed', entityType: 'dealer', entityId: orgId, after: { member_user_id: userId }, meta });
+      return { phone: m.phone_e164 };
+    });
   }
 
   /** KYC check by staff. The person who uploaded a document cannot verify it. */

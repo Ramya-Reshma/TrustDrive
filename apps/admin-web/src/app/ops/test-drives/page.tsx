@@ -4,6 +4,7 @@ import type { TestDriveView } from '@trust-drive/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Select, Spinner, StatusBadge } from '@trust-drive/web-kit/ui';
 import { api, errorMessage } from '@trust-drive/web-kit/api';
+import { CustomerPhone } from '@/components/customer-phone';
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
@@ -66,7 +67,7 @@ export default function TestDrivesPage() {
                 </div>
                 <p className="text-sm">{t.listing_title}</p>
                 <p className="text-xs text-muted">
-                  {t.customer_phone_masked}
+                  <CustomerPhone userId={t.customer_user_id} masked={t.customer_phone_masked} />
                   {t.hub ? ` · ${t.hub}` : ''}
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">

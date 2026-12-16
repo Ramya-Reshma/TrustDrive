@@ -135,15 +135,16 @@ export class TestDrivesService {
       .innerJoin('listing.listings as l', 'l.id', 't.listing_id')
       .innerJoin('identity.users as u', 'u.id', 't.customer_user_id')
       .leftJoin('vehicle.hubs as h', 'h.id', 't.hub_id')
-      .select(['t.id', 't.listing_id', 'l.title', 'l.slug', 'u.phone_e164', 'h.name as hub', 't.status', 't.version', sql<Date>`lower(t.slot)`.as('slot_start'), sql<Date>`upper(t.slot)`.as('slot_end')]);
+      .select(['t.id', 't.listing_id', 'l.title', 'l.slug', 't.customer_user_id', 'u.phone_e164', 'h.name as hub', 't.status', 't.version', sql<Date>`lower(t.slot)`.as('slot_start'), sql<Date>`upper(t.slot)`.as('slot_end')]);
   }
 
-  private toView(r: { id: string; listing_id: string; title: string; slug: string; phone_e164: string; hub: string | null; status: string; version: number; slot_start: Date; slot_end: Date }): TestDriveView {
+  private toView(r: { id: string; listing_id: string; title: string; slug: string; customer_user_id: string; phone_e164: string; hub: string | null; status: string; version: number; slot_start: Date; slot_end: Date }): TestDriveView {
     return {
       id: r.id,
       listing_id: r.listing_id,
       listing_title: r.title,
       listing_slug: r.slug,
+      customer_user_id: r.customer_user_id,
       customer_phone_masked: maskPhone(r.phone_e164),
       hub: r.hub,
       slot_start: new Date(r.slot_start).toISOString(),

@@ -47,6 +47,9 @@ export interface DealerView {
   commission_due_paise: number;
   eligible_reasons: string[];
   documents: { doc_type: string; media_id: string; status: string }[];
+  /** Business address and owner's name, as the dealer gave them at sign-up. Staff only. */
+  address: string | null;
+  owner_name: string | null;
   members: { user_id: string; phone_masked: string; name: string | null; member_role: string }[];
   /** Dealers who joined through the Trust Drive Partners app: where the shop photo was taken, eSign and trial. */
   onboarding: {
