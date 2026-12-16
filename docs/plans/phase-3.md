@@ -72,3 +72,11 @@ Admin Android app, iOS, other vehicle categories, Tamil for inspectors (unless a
   runs the sync when the app is closed (Android, at best every 15 minutes). Type-check passes and Metro bundles it
   (823 modules). Not yet checked on a device: the size of a shrunk photo, and the background task (Expo Go does not
   support it; it needs the EAS build of step 6).
+- **16 Dec 2026, steps 4 and 5.** Tyre positions now come from the template (`tyre_positions`, with a fallback to the four road
+  tyres for old cached templates); the app asks for exactly the required ones and marks the others optional. Step 5: the API
+  tests that cover the offline flow pass (submit before photos upload, replayed changes reported as duplicates, late older
+  edits do not overwrite newer ones). An airplane-mode run on the emulator has not been done.
+- **Step 6 started.** `apps/inspector/eas.json` has a `preview` (installable APK) and a `production` profile. Its
+  `EXPO_PUBLIC_API_URL` is a placeholder (`https://api.example.com`) until the real API address exists. **Not done on purpose:**
+  removing the old inspector web page (`apps/admin-web/src/app/inspector`), because the plan says to remove it once the app
+  is proven; it stays until the field pilot. The EAS build itself needs the owner's Expo account.
