@@ -1,0 +1,48 @@
+# Phase 3: Inspector app on real phones (DRAFT, waiting for approval)
+
+Written 16 Dec 2026. The roadmap (`docs/ROADMAP.md` section 10) says every phase gets a plan that the owner approves
+before code is written. Nothing in this plan is built yet.
+
+## Why
+Dealers only bid on cars that were inspected, and the report comes from the Inspector app. Today the app
+(`apps/inspector`) is type-checked and bundled, but it has **never run on a phone or an emulator**. The "add a car"
+flow was added for the Partners launch, and it is also untested on a device.
+
+## Done when (from the roadmap)
+A partly offline inspection arrives complete, and two inspectors have used it in a field pilot.
+
+## What is already there
+Phone-code sign-in, device approval, job list, guided camera, checklist, tyre depths, notes, offline queue in SQLite,
+photo upload with hashes, QC reshoots, "Add a car" and "My cars".
+
+## What is missing
+1. **Real-device test.** Run on an Android emulator first (the machine has a Pixel_6 virtual phone), then on a real
+   phone. Fix what breaks (camera, location, file paths, keyboard, back button).
+2. **Damage diagram and OBD codes.** The API accepts both; the app has no screens for them.
+3. **Photos:** compress on the phone before upload (size and time on weak networks); keep uploading when the app is in
+   the background.
+4. **Template-driven tyres** (roadmap): tyre positions and rules come from the passenger template, not from code.
+5. **Offline checks:** a test that goes offline in the middle of an inspection and finishes later, with no lost photo
+   and no duplicate submit.
+6. **Remove the old inspector web page** once the app does everything it did.
+7. **Words:** inspectors read English. Tamil wording is added for field labels only if the owner asks.
+8. **Release:** EAS build setup, app name, icon, a signed Android build for the two pilot inspectors.
+
+## Steps
+| Step | Work | Check |
+|---|---|---|
+| 1 | Emulator run of the whole inspection and add-car journey; fix crashes | Journey finishes on the emulator |
+| 2 | Damage diagram screen and OBD entry | API tests plus emulator run |
+| 3 | Photo compression and background upload | Photo size drops; upload resumes after the app is closed |
+| 4 | Template-driven tyres | Change the template, the app shows the new tyres |
+| 5 | Offline test (airplane mode mid-inspection) | Arrives complete, once |
+| 6 | Remove the old web page; EAS build; real-phone test | Signed build installs on a phone |
+| 7 | Field pilot with 2 inspectors (needs the owner) | Both finish inspections without help |
+
+## Needs from the owner
+- Approve this plan (or change it).
+- An Android phone and two inspectors for the pilot.
+- An Expo account (and a Google Play account if the app is to be listed).
+
+## Not in this phase
+Admin Android app, iOS, other vehicle categories, Tamil for inspectors (unless asked).
