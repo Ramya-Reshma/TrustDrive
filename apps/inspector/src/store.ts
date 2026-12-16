@@ -53,6 +53,8 @@ export interface TemplateView {
   shots: { code: string; label: string; required: boolean }[];
   /** False for the verified checklist, which rates tyres as an item instead (older cached copies lack it). */
   tyre_readings_required?: boolean;
+  /** Tyre positions to ask for, from the template (older cached copies lack it; the app then asks for the four road tyres). */
+  tyre_positions?: { position: string; required: boolean }[];
 }
 export interface JobView {
   id: string;

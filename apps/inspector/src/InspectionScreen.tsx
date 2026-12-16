@@ -50,13 +50,33 @@ const VERIFIED_LABEL: Record<Severity, string> = {
   major: "Poor",
   na: "Not verified",
 };
-const TYRES: { code: string; label: string }[] = [
-  { code: "fl", label: "Front left" },
-  { code: "fr", label: "Front right" },
-  { code: "rl", label: "Rear left" },
-  { code: "rr", label: "Rear right" },
-  { code: "spare", label: "Spare (optional)" },
-];
+/** Names for tyre positions. Which positions to ask for comes from the template (see tyreList). */
+const TYRE_LABELS: Record<string, string> = {
+  fl: "Front left",
+  fr: "Front right",
+  rl: "Rear left",
+  rr: "Rear right",
+  spare: "Spare",
+};
+
+/** The tyres to ask for, from the template; an unknown position is shown by its code. */
+function tyreList(
+  positions: { position: string; required: boolean }[] | undefined,
+): { code: string; label: string }[] {
+  const list = positions?.length
+    ? positions
+    : [
+        { position: "fl", required: true },
+        { position: "fr", required: true },
+        { position: "rl", required: true },
+        { position: "rr", required: true },
+        { position: "spare", required: false },
+      ];
+  return list.map((p) => ({
+    code: p.position,
+    label: (TYRE_LABELS[p.position] ?? p.position.toUpperCase()) + (p.required ? "" : " (optional)"),
+  }));
+}
 
 type CameraTarget =
   | { kind: "shot"; code: string; label: string }
@@ -323,8 +343,12 @@ export function InspectionScreen({
   if (unanswered.length && !reshootMode)
     missing.push(`${unanswered.length} checklist item(s)`);
   const needsTyres = template.tyre_readings_required !== false;
+  const tyres = tyreList(template.tyre_positions);
+  const tyreRequired = template.tyre_positions?.length
+    ? template.tyre_positions.filter((p) => p.required).map((p) => p.position)
+    : ["fl", "fr", "rl", "rr"];
   const tyresMissing = needsTyres
-    ? ["fl", "fr", "rl", "rr"].filter((p) => !insp.tyres[p])
+    ? tyreRequired.filter((p) => !insp.tyres[p])
     : [];
   if (tyresMissing.length && !reshootMode) missing.push("Tyre readings");
 
@@ -634,7 +658,7 @@ export function InspectionScreen({
         {needsTyres && (
           <Card>
             <Text style={styles.h2}>Tyres (tread depth, mm)</Text>
-            {TYRES.map((t) => (
+            {tyres.map((t) => (
               <View
                 key={t.code}
                 style={[styles.row, { justifyContent: "space-between" }]}
