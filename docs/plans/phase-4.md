@@ -1,6 +1,9 @@
 # Phase 4: TrustDrive website (customer site), plan
 
-**Status: DRAFT, waiting for the owner's approval. No code is written for it.** Written 16 Dec 2026.
+**Status: APPROVED by the owner on 16 Dec 2026, with the defaults below.** Written 16 Dec 2026.
+
+Decisions: customer pages stay **English only**. The old `/dealer` pages on the customer site become **redirects** to Partners
+(the API's alert links and the Account link are changed first); the redirects are removed later, not now.
 Roadmap section 3 and section 10 describe it. Partners launches first and alone (`launch-partners.md`), so this phase
 does not block the dealer launch.
 
@@ -23,8 +26,8 @@ visitor is never asked which one they want. The old dealer pages under `/dealer`
    TrustDrive" (20 photos, then a verified listing at an agreed price), with what each one means for money and time.
 5. **Filters from configuration:** the Search filters (make, price, fuel, body type, owners and so on) come from the API's
    category configuration instead of being written in the page. Only Cars is enabled, so no category choice is shown.
-6. **Clean up:** remove the leftover `/dealer` pages and the `/partners` redirect from the customer site if Partners no longer
-   needs them (checked first with a search and the e2e tests).
+6. **Clean up:** change the API's `/dealer/...` alert links to the Partners addresses, remove the Account link, and turn each old
+   `/dealer/...` page into a redirect to the matching Partners page (checked with a search and the e2e tests).
 7. **End-to-end tests:** a browser test of "buyer reserves" and "seller submits" on a phone-sized screen (the `e2e/` setup).
 
 ## Steps
@@ -34,7 +37,7 @@ visitor is never asked which one they want. The old dealer pages under `/dealer`
 | 2 | Buy: Saved and Bookings pages | A reserved car and a test drive show in Bookings |
 | 3 | Sell: My vehicles with stages; explanation of the two forms | Each of a seller's cars shows the right stage |
 | 4 | Filters from configuration | Changing the configuration changes the filters |
-| 5 | Remove leftover dealer pages; fix links | Typecheck, unit tests and e2e pass |
+| 5 | Alert links to Partners; old dealer pages redirect | Typecheck, unit tests and e2e pass |
 | 6 | Browser tests for reserve and submit; phone-size review | Both journeys pass in the e2e run |
 
 ## Needs from the owner
