@@ -81,8 +81,8 @@ export default function SellPage() {
               : 'We already have a request for this car. We have added your details to it and our team will be in touch.'}
           </p>
         </Card>
-        <Link href="/account" className="block text-center text-sm font-semibold text-brand-600">
-          View my requests
+        <Link href="/my-vehicles" className="block text-center text-sm font-semibold text-brand-600">
+          View my vehicles
         </Link>
       </div>
     );

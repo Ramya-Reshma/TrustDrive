@@ -194,7 +194,7 @@ export default function AccountPage() {
         </section>
       )}
 
-      <Link href="/dealer">
+      <Link href="/partners">
         <Card className="text-sm hover:border-brand-500">
           <span className="font-semibold text-brand-700">Dealer partner?</span> Apply or bid on auctions →
         </Card>

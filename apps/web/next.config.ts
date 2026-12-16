@@ -10,6 +10,9 @@ export default siteConfig(__dirname, {
       { source: `/${area}`, destination: `${admin}/${area}`, permanent: false },
       { source: `/${area}/:path*`, destination: `${admin}/${area}/:path*`, permanent: false },
     ]),
+    // Old dealer pages and the links already sent to dealers: Partners knows these addresses and moves them on.
+    { source: '/dealer', destination: `${partners}/home`, permanent: false },
+    { source: '/dealer/:path*', destination: `${partners}/dealer/:path*`, permanent: false },
     { source: '/partners', destination: `${partners}/`, permanent: false },
     { source: '/partners/:path*', destination: `${partners}/partners/:path*`, permanent: false },
   ],

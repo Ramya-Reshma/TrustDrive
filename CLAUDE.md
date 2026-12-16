@@ -45,7 +45,10 @@ Partners and Admin websites) are built. Next in the roadmap: finish Phase 1's ac
   template-driven tyres, `apps/inspector/eas.json`. **Not checked on a device:** photo size, the background task, the tyre
   list on screen, fault-code add, edit/remove of a mark, a full submit, airplane mode. The old inspector web page
   (`apps/admin-web/src/app/inspector`) is kept on purpose until the field pilot proves the app.
-- Phase 4 (customer website) has a draft plan only: `docs/plans/phase-4.md`. No code until the owner approves it.
+- Phase 4 (customer website, `docs/plans/phase-4.md`, approved 16 Dec 2026: English only, old dealer pages redirect) is built:
+  Buy/Sell first screen and switch, tabs per mode, Saved, Bookings, My vehicles, Offers, filters from `/v1/cars/filters`, browser
+  test `e2e/tests/seller-and-modes.spec.ts`. Not yet pushed unless the git log says so. Next roadmap phase: 5 (TrustDrive Android app);
+  it needs its own plan approved first.
 
 ## Open items (in rough priority)
 1. Phase 3 leftovers: run the app on a real Android phone (or finish the emulator checks), a signed EAS build (needs the

@@ -59,3 +59,15 @@ The TrustDrive Android app (Phase 5), the Admin redesign (Phase 6), other vehicl
   dealer bids, each with its status) and `/offers`; the Sell page now explains the two ways to sell in plain words. All pages
   return 200 on the dev server; the type-check passes. The Account page still shows the same lists (left alone for now).
   Not yet checked: pages with real data in a browser.
+- **16 Dec 2026, steps 4, 5 and 6 built.** Step 4: the Buy filters (fuel, gearbox, budget, sort, makes) come from the API
+  (`GET /v1/cars/filters`, settings in `packages/domain/src/categories.ts`, makes from the catalogue); the page falls back to the
+  passenger defaults while it loads. Step 5: the old `/dealer` pages on the customer site are deleted and `/dealer/...` now
+  redirects to Partners, which already moves old addresses on (`/dealer/won/abc` ends at `/won/abc`). **Changed from the plan:**
+  the API's alert links stay as `/dealer/...`, because the dealer phone app reads them (`placeOf`) and Partners redirects them;
+  changing them would risk the phone app. The Account link now goes to `/partners`. Step 6: browser test
+  `e2e/tests/seller-and-modes.spec.ts` (new visitor chooses Sell, submits a car, sees it in My vehicles, switches to Buy,
+  Saved and Bookings open, old dealer address redirects) passes, and `buyer-reserves` still passes. Type-check clean, 6 web
+  unit tests and 3 new API filter tests pass.
+- **Not done / for the owner to look at:** the pages have been seen only through tests and one screenshot; the Account page still
+  repeats the lists that now have their own tabs; the Next.js dev indicator covers the first tab in development only.
+
