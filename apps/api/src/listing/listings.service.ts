@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { PUBLIC_CARD_KEYS, PUBLIC_DETAIL_KEYS, type ListingAdminView, type ListingCard, type ListingDetail, type listingSearchQuery } from '@trust-drive/contracts';
-import { inventoryUnitMachine, listingMachine, needsPlateMask, listingSlug, MARKETPLACE_POLICY } from '@trust-drive/domain';
+import { PUBLIC_CARD_KEYS, PUBLIC_DETAIL_KEYS, type ListingAdminView, type ListingCard, type ListingDetail, type SearchConfigView, type listingSearchQuery } from '@trust-drive/contracts';
+import { inventoryUnitMachine, listingMachine, needsPlateMask, listingSlug, MARKETPLACE_POLICY, searchFilterConfig } from '@trust-drive/domain';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import type { z } from 'zod';
@@ -535,6 +535,13 @@ export class ListingsService {
   }
 
   // ---------------------------------------------------------------- wishlist & enquiries
+  /** Filters for the Buy page: the category's settings, and the makes that exist in the catalogue. */
+  async searchConfig(category = 'passenger'): Promise<SearchConfigView> {
+    const cfg = searchFilterConfig(category);
+    const makes = await this.db.selectFrom('vehicle.makes').select('name').orderBy('name').execute();
+    return { category: cfg.category, makes: makes.map((m) => m.name), fuels: cfg.fuels, transmissions: cfg.transmissions, budgets: cfg.budgets, sorts: cfg.sorts };
+  }
+
   async wishlist(actor: Actor): Promise<ListingCard[]> {
     const rows = await this.publicBase(this.db)
       .innerJoin('listing.wishlists as w', 'w.listing_id', 'l.id')

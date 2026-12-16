@@ -1,6 +1,6 @@
 "use client";
 
-import type { ListingCard } from "@trust-drive/contracts";
+import type { ListingCard, SearchConfigView } from "@trust-drive/contracts";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -8,14 +8,7 @@ import { CarCard } from "@/components/car-card";
 import { SaveSearchButton } from "@/components/saved-searches";
 import { Alert, Select, Spinner } from "@trust-drive/web-kit/ui";
 import { api, errorMessage } from "@trust-drive/web-kit/api";
-
-const BUDGETS = [
-  { label: "Any budget", value: "" },
-  { label: "Under ₹5 lakh", value: "50000000" },
-  { label: "Under ₹8 lakh", value: "80000000" },
-  { label: "Under ₹12 lakh", value: "120000000" },
-  { label: "Under ₹20 lakh", value: "200000000" },
-];
+import { searchFilterConfig } from "@trust-drive/domain";
 
 export default function BuyPage() {
   return (
@@ -36,6 +29,13 @@ function Buy() {
     listed_by: params.get("listed_by") === "trustdrive" ? "trustdrive" : "",
     sort: "newest",
   });
+  // The filters come from the API (category settings). Until they arrive, the passenger defaults are shown.
+  const [config, setConfig] = useState<SearchConfigView>({ ...searchFilterConfig(), makes: [] });
+  useEffect(() => {
+    api<{ data: SearchConfigView }>("/cars/filters")
+      .then((r) => setConfig(r.data))
+      .catch(() => {});
+  }, []);
   const [cars, setCars] = useState<ListingCard[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -72,15 +72,7 @@ function Buy() {
       <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
         <Select aria-label="Make" value={filters.make} onChange={set("make")}>
           <option value="">All makes</option>
-          {[
-            "Hyundai",
-            "Maruti Suzuki",
-            "Tata",
-            "Mahindra",
-            "Honda",
-            "Toyota",
-            "Kia",
-          ].map((m) => (
+          {config.makes.map((m) => (
             <option key={m} value={m}>
               {m}
             </option>
@@ -91,7 +83,7 @@ function Buy() {
           value={filters.price_max}
           onChange={set("price_max")}
         >
-          {BUDGETS.map((b) => (
+          {config.budgets.map((b) => (
             <option key={b.value} value={b.value}>
               {b.label}
             </option>
@@ -99,10 +91,11 @@ function Buy() {
         </Select>
         <Select aria-label="Fuel" value={filters.fuel} onChange={set("fuel")}>
           <option value="">Any fuel</option>
-          <option value="petrol">Petrol</option>
-          <option value="diesel">Diesel</option>
-          <option value="cng">CNG</option>
-          <option value="electric">Electric</option>
+          {config.fuels.map((f) => (
+            <option key={f.value} value={f.value}>
+              {f.label}
+            </option>
+          ))}
         </Select>
         <Select
           aria-label="Transmission"
@@ -110,15 +103,18 @@ function Buy() {
           onChange={set("transmission")}
         >
           <option value="">Any gearbox</option>
-          <option value="manual">Manual</option>
-          <option value="automatic">Automatic</option>
+          {config.transmissions.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
         </Select>
         <Select aria-label="Sort" value={filters.sort} onChange={set("sort")}>
-          <option value="newest">Newest first</option>
-          <option value="price_asc">Price: low to high</option>
-          <option value="price_desc">Price: high to low</option>
-          <option value="km_asc">Lowest km</option>
-          <option value="year_desc">Newest model year</option>
+          {config.sorts.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
         </Select>
       </div>
 

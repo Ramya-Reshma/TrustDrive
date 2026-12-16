@@ -81,6 +81,13 @@ export class CarsController {
     return { data: r.data, total: r.total };
   }
 
+  /** The filters the Buy page shows. Registered before `:slug` so "filters" is not taken for a car. */
+  @Public()
+  @Get('filters')
+  async filters() {
+    return { data: await this.listings.searchConfig() };
+  }
+
   /** The branded PDF report of a verified listing (no registration, TrustDrive id or seller details in it). */
   @Public()
   @Get(':slug/report.pdf')

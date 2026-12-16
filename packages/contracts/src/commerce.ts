@@ -72,6 +72,16 @@ export const listingSearchQuery = z.object({
   offset: z.coerce.number().int().min(0).max(5000).default(0),
 });
 
+/** What the Buy page offers as filters: from the category's settings, plus the makes in the catalogue. */
+export interface SearchConfigView {
+  category: string;
+  makes: string[];
+  fuels: { value: string; label: string }[];
+  transmissions: { value: string; label: string }[];
+  budgets: { value: string; label: string }[];
+  sorts: { value: string; label: string }[];
+}
+
 export interface ListingCard {
   id: string;
   slug: string;
