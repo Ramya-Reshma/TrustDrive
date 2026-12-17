@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { STORAGE, type Storage } from '../media/storage';
 import { loadPlateDetectionConfig, loadPlateMaskConfig, PlateDetector, PlateMaskingPipeline, type PlateModel } from '../plate-masking';
 import { PlateMaskService } from '../plate-masking/plate-mask.service';
-import { activeDealer, certifiedStockCar, type ActiveDealer } from './fixtures';
+import { activeDealer, certifiedStockCar, makeInspector, uploadFile, type ActiveDealer } from './fixtures';
 import { bootApp, loginStaff, migratorQuery, type Session, type TestApp } from './helpers';
 
 /**
@@ -66,9 +66,17 @@ describe('plate masking in the app: raw for staff, approved masked copies for bu
   /** This test's own photos (the queue also holds photos left by other test files). */
   let mine: string[] = [];
 
-  it('the scan queues front, rear and corner photos, already-live ones included; nothing is public yet', async () => {
+  it('the scan queues front, rear, corner and damage photos, already-live ones included; nothing is public yet', async () => {
     const car = await certifiedStockCar(t, ops, qc);
     listing = (await ops.auth(t.http.post('/v1/ops/listings')).send({ inventory_unit_id: car.unitId, price_paise: 61000000, highlights: ['Single owner'] }).expect(201)).body.data;
+    // The sample car comes without damage photos; an inspector who adds a car can take up to three.
+    const inspector = (await makeInspector(t)).session;
+    for (const shot of PLATE_VISIBLE_SHOTS.filter((code) => code.startsWith('damage_')))
+      await migratorQuery(
+        `insert into inspection.inspection_media (inspection_id, media_id, shot_code, captured_at)
+         select r.inspection_id, $2, $3, now() from listing.listings l join inspection.inspection_reports r on r.id = l.inspection_report_id where l.id = $1`,
+        [listing.id, await uploadFile(t, inspector, 'inspection'), shot],
+      );
     const shots = await shotsOf(listing.id);
     front = shots.find((s) => s.shot_code === 'front')!;
     rear = shots.find((s) => s.shot_code === 'rear')!;
