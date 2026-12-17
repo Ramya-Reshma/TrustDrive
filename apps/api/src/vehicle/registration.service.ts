@@ -73,7 +73,7 @@ export class RegistrationService {
           if (make) {
             fill.make_id = make.id;
             if (!v.model_id && record.model) {
-              const model = await trx.selectFrom('vehicle.models').select('id').where('make_id', '=', make.id).where(sql<boolean>`upper(${record.model}) like upper(name) || '%'`).executeTakeFirst();
+              const model = await trx.selectFrom('vehicle.models').select('id').where('make_id', '=', make.id).where(sql<boolean>`upper(${record.model}) like upper(name) || '%'`).orderBy(sql`char_length(name)`, 'desc').executeTakeFirst();
               if (model) fill.model_id = model.id;
             }
           }

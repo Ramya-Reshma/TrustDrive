@@ -8,7 +8,7 @@ import { api, ApiRequestError, errorMessage } from '@trust-drive/web-kit/api';
 import { useSession } from '@trust-drive/web-kit/session';
 import { Button, Card } from '@trust-drive/web-kit/ui';
 
-type Filters = { make?: string; fuel?: string; transmission?: string; price_max?: string };
+type Filters = { city?: string; make?: string; fuel?: string; transmission?: string; price_max?: string };
 
 /** On the Buy page: save the current filters and get told about new matching cars. */
 export function SaveSearchButton({ filters }: { filters: Filters }) {
@@ -19,7 +19,7 @@ export function SaveSearchButton({ filters }: { filters: Filters }) {
   useEffect(() => {
     setState('idle');
     setMessage(null);
-  }, [filters.make, filters.fuel, filters.transmission, filters.price_max]);
+  }, [filters.city, filters.make, filters.fuel, filters.transmission, filters.price_max]);
   const save = async () => {
     if (!me) {
       router.push('/login?next=/buy');
@@ -30,6 +30,7 @@ export function SaveSearchButton({ filters }: { filters: Filters }) {
     try {
       const body = {
         filters: {
+          ...(filters.city ? { city: filters.city } : {}),
           ...(filters.make ? { make: filters.make } : {}),
           ...(filters.fuel ? { fuel: filters.fuel } : {}),
           ...(filters.transmission ? { transmission: filters.transmission } : {}),
@@ -70,7 +71,7 @@ export function SavedSearches() {
   if (!rows || rows.length === 0) return null;
   const toBuy = (s: SavedSearchView) => {
     const q = new URLSearchParams();
-    for (const k of ['make', 'fuel', 'transmission', 'price_max'] as const) if (s.filters[k] !== undefined) q.set(k, String(s.filters[k]));
+    for (const k of ['city', 'make', 'fuel', 'transmission', 'price_max'] as const) if (s.filters[k] !== undefined) q.set(k, String(s.filters[k]));
     return `/buy?${q}`;
   };
   return (

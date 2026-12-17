@@ -248,6 +248,16 @@ export interface ModelView {
   name: string;
   slug: string;
   body_type: string | null;
+  /** When it was sold new in India; null = not known / still sold. Used to narrow choices, never to refuse a car. */
+  launch_year: number | null;
+  discontinued_year: number | null;
+  /** Empty = not known. */
+  fuels: string[];
+  is_popular: boolean;
+}
+export interface VariantView {
+  id: string;
+  name: string;
 }
 
 // ---------------------------------------------------------------- media
@@ -282,6 +292,46 @@ export interface MediaView {
 }
 
 // ---------------------------------------------------------------- acquisition: seller
+export const SELL_OWNERS = ['first', 'second', 'third', 'fourth', 'fifth_plus', 'dealer'] as const;
+export const SELL_WHEN = ['now', 'month', 'later', 'price_only'] as const;
+const carName = z.string().trim().min(1).max(60).optional();
+/** What the seller chose about the car, step by step. A brand, model or variant that is not in our list comes as typed text. */
+export const sellCarBody = z
+  .object({
+    make_slug: z.string().min(2).max(60).optional(),
+    make_other: carName,
+    model_id: uuid.optional(),
+    model_other: carName,
+    /** Neither variant field = the seller does not know it. */
+    variant_id: uuid.optional(),
+    variant_other: carName,
+    mfg_year: z.number().int().min(1980).max(2100),
+    fuel: z.enum(['petrol', 'diesel', 'cng', 'electric', 'hybrid']),
+    transmission: z.enum(['manual', 'automatic']),
+    owner: z.enum(SELL_OWNERS),
+    /** Upper end of the chosen range (km_driven is its lower end); null = and above. */
+    km_to: z.number().int().min(1).max(2_000_000).nullable(),
+    sell_when: z.enum(SELL_WHEN),
+  })
+  .strict()
+  .refine((c) => !!c.make_slug !== !!c.make_other, { message: 'Choose the brand', path: ['make_slug'] })
+  .refine((c) => !!c.model_id !== !!c.model_other, { message: 'Choose the model', path: ['model_id'] })
+  .refine((c) => !(c.make_other && c.model_id) && !(c.model_other && c.variant_id) && !(c.variant_id && c.variant_other), { message: 'Choose the car again', path: ['model_id'] });
+export type SellCarBody = z.infer<typeof sellCarBody>;
+/** Stored with the submission and shown to staff: names, not ids. */
+export interface SubmittedCar {
+  make: string;
+  model: string;
+  variant: string | null;
+  mfg_year: number;
+  fuel: string;
+  transmission: string;
+  owner: (typeof SELL_OWNERS)[number];
+  km_from: number;
+  km_to: number | null;
+  sell_when: (typeof SELL_WHEN)[number];
+}
+
 export const sellRequestBody = z
   .object({
     registration: z.string().trim().min(4).max(20),
@@ -290,6 +340,7 @@ export const sellRequestBody = z
     expected_price_paise: z.number().int().min(0).max(100_00_00_000_00).optional(),
     notes: z.string().max(2000).optional(),
     media_ids: z.array(uuid).max(30).default([]),
+    car: sellCarBody.optional(),
   })
   .strict();
 export type SellRequestBody = z.infer<typeof sellRequestBody>;

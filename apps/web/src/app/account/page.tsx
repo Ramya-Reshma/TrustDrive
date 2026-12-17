@@ -244,6 +244,12 @@ export default function AccountPage() {
           ))
         )}
       </section>
+      <p className="text-sm text-muted">
+        Want buyers to see your car?{' '}
+        <Link href="/sell/listing" className="font-semibold text-brand-600">
+          List it with TrustDrive
+        </Link>
+      </p>
       <SavedSearches />
 
       <MyRtoTransfers uploadContext="vehicle_document" />

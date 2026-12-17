@@ -1,6 +1,6 @@
 'use client';
 
-import type { OpsCaseDetail } from '@trust-drive/contracts';
+import type { OpsCaseDetail, SubmittedCar } from '@trust-drive/contracts';
 import { formatINR } from '@trust-drive/domain';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -34,6 +34,25 @@ const NEXT: Record<string, { step: number; text: string; link?: { href: string; 
   route_active: { step: 5, text: 'Follow the route below: make an offer, the seller accepts, then the purchase order and payment.' },
   completed: { step: 6, text: 'This car is done.' },
 };
+
+const OWNER: Record<SubmittedCar['owner'], string> = { first: '1st owner', second: '2nd owner', third: '3rd owner', fourth: '4th owner', fifth_plus: 'Beyond 4th owner', dealer: 'Is a car dealer' };
+const WHEN: Record<SubmittedCar['sell_when'], string> = { now: 'Wants to sell now', month: 'Wants to sell within a month', later: 'Wants to sell after a month', price_only: 'Only checking the price' };
+
+/** The seller's own answers from the Sell pages. Not checked: the inspection and the RC decide. */
+function SubmittedCarFacts({ car }: { car: SubmittedCar }) {
+  const km = (n: number) => n.toLocaleString('en-IN');
+  return (
+    <div className="mt-1 space-y-0.5">
+      <p className="font-medium">
+        {car.mfg_year} {car.make} {car.model} {car.variant ?? '(variant not known)'}
+      </p>
+      <p className="text-muted">
+        {car.fuel} · {car.transmission} · {OWNER[car.owner]} · {km(car.km_from)} {car.km_to === null ? 'km or more' : `to ${km(car.km_to)} km`}
+      </p>
+      <p>{WHEN[car.sell_when]}</p>
+    </div>
+  );
+}
 
 function NextStep({ status }: { status: string }) {
   const n = NEXT[status];
@@ -215,6 +234,7 @@ export default function OpsCaseDetailPage() {
               {s.payload.notes ? ` · ${String(s.payload.notes)}` : ''}
               {s.media_ids.length ? ` · ${s.media_ids.length} photo(s)` : ''}
             </p>
+            {s.payload.car ? <SubmittedCarFacts car={s.payload.car as SubmittedCar} /> : null}
           </div>
         ))}
       </Card>

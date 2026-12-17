@@ -275,6 +275,23 @@ export interface ModelsTable {
   name: string;
   slug: string;
   body_type: string | null;
+  launch_year: number | null;
+  discontinued_year: number | null;
+  fuels: Generated<string[]>;
+  is_popular: Generated<boolean>;
+}
+
+export interface VariantsTable {
+  id: Generated<string>;
+  model_id: string;
+  name: string;
+  slug: string;
+  fuel: string | null;
+  transmission: string | null;
+  engine_cc: number | null;
+  launch_year: number | null;
+  discontinued_year: number | null;
+  position: Generated<number>;
 }
 
 export interface VehiclesTable {
@@ -298,6 +315,34 @@ export interface VehiclesTable {
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
   version: Generated<number>;
+}
+
+export interface VehicleDetailsTable {
+  vehicle_id: string;
+  variant_name: string | null;
+  mfg_month: number | null;
+  registered_on: Date | null;
+  owner_number: number | null;
+  emission_norm: string | null;
+  gearbox_type: string | null;
+  insurance_type: 'comprehensive' | 'third_party' | 'zero_dep' | 'expired' | null;
+  insurance_valid_to: Date | null;
+  mileage_kmpl: string | null;
+  engine_cc: number | null;
+  power_bhp: string | null;
+  torque_nm: string | null;
+  seats: number | null;
+  boot_litres: number | null;
+  fuel_tank_litres: number | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+export interface VehicleFeaturesTable {
+  vehicle_id: string;
+  category: 'safety' | 'comfort' | 'entertainment' | 'exterior';
+  name: string;
+  is_top: Generated<boolean>;
+  position: Generated<number>;
 }
 
 export interface OdometerReadingsTable {
@@ -1783,7 +1828,10 @@ export interface Database {
   'vehicle.hubs': HubsTable;
   'vehicle.makes': MakesTable;
   'vehicle.models': ModelsTable;
+  'vehicle.variants': VariantsTable;
   'vehicle.vehicles': VehiclesTable;
+  'vehicle.vehicle_details': VehicleDetailsTable;
+  'vehicle.vehicle_features': VehicleFeaturesTable;
   'vehicle.vehicle_odometer_readings': OdometerReadingsTable;
   'acquisition.acquisition_cases': AcquisitionCasesTable;
   'acquisition.case_submissions': CaseSubmissionsTable;
