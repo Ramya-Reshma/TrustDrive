@@ -10,7 +10,7 @@ A buyer reserves a car and a seller submits a car on the app.
 - The customer website now has Buy and Sell modes (Phase 4): the same screens, rules and API calls the app needs.
 - Two apps already exist in Expo SDK 58: the dealer app (`apps/dealer`) and the Inspector app (`apps/inspector`). Each has its own
   copy of the server connection, sign-in storage, colours and buttons (about 95 + 94 lines of `api.ts`, 219 + 97 of `ui.tsx`).
-- Push alerts (`apps/dealer/src/push.ts`) and the phone table `identity.user_devices` already exist on the server.
+- Push alerts (`apps/dealer/src/home/push.ts`) and the phone table `identity.user_devices` already exist on the server.
 - Neither phone app has run on a real phone yet (Phase 3 and the Partners launch still wait for one).
 
 ## Steps

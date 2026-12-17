@@ -10,6 +10,8 @@ coverage/
 !deploy/.env.staging.example
 .pg-superuser.local
 dev-users.local.md
+# Firebase service account key: a real secret. (google-services.json is different: it ships inside the app and is committed.)
+*firebase-adminsdk*.json
 .data/
 .storage/
 # Plate detection model weights: downloaded by `plate:download-model`, never committed.

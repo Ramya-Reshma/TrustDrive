@@ -14,6 +14,9 @@ there fails if a word is typed straight into a screen.
 
 Not in the app: the fixed-price trade pages (switched off for launch) and printing an invoice (use the website).
 
+**Where things are:** `src/signup/`, `src/home/` and `src/auctions/` hold the screens, and `src/shared/` holds what they all use.
+During the test launch each folder has one owner: [docs/plans/partners-launch](../../docs/plans/partners-launch/README.md).
+
 ## Run it
 
 It is not part of the pnpm workspace, but it uses the workspace's code, so install both:
@@ -24,6 +27,8 @@ cd apps/dealer
 npm install
 EXPO_PUBLIC_API_URL=http://<your-computer-LAN-IP>:4000 npx expo start
 ```
+
+Step by step on a real phone, with the Windows (PowerShell) command: [docs/RESUME-ON-ANOTHER-MACHINE.md](../../docs/RESUME-ON-ANOTHER-MACHINE.md#3-run-the-dealer-app-on-your-phone).
 
 Scan the QR code with Expo Go, or press `a` for an Android emulator (there the default address is
 `http://10.0.2.2:4000`). Codes show on the screen while the API has `OTP_DEV_ECHO=true`, and payments are simulated until
