@@ -26,6 +26,8 @@ Where all three of us are, and what changed for the others. Read it at the start
 - **Waiting for:** by 23 Dec, the MSG91 key from Jency, and the Razorpay, RazorpayX and Firebase keys from Ramya
 
 ### The others must know (from Naveen)
+- 17 Dec: every commit now comes with documentation, here in `docs/team/`. If you started before this, merge `main` and let your
+  Claude read `CLAUDE.md` again.
 - 17 Dec: the screens and words of the dealer app are now split by person: one folder and one words file each. Older branches
   still have them in the old places, so start your branch from `main`.
 - 17 Dec: GitHub runs the server tests in another order than your computer. If a test fails only there, see the last row of

@@ -94,8 +94,8 @@ step-up codes; conflict-of-interest rules) and Phase 1 (separate Partners and Ad
 4. A Tamil speaker should check all Tamil wording, above all `packages/partners-kit/src/words/signup.ta.ts`.
 5. The dealer agreement needs a lawyer. It is signed with a phone code; there is no Aadhaar check. The dealer phone app
    (`apps/dealer`) was never run on a real phone and is not in the pnpm workspace.
-6. All 314 API tests passed on 17 Dec 2026. On a slow computer two load tests in `load-live.test.ts` can fail. The browser
-   tests (`e2e/`) run on a developer's computer only, not in CI.
+6. All 314 API tests passed on 17 Dec 2026. On a slow computer two load tests in `load-live.test.ts` can go
+   over their 300 ms limit; on GitHub that limit is looser. The browser tests (`e2e/`) run on a developer's computer only, not in CI.
 7. Cleanup after sessions: my emulator, Metro, test API (4100) and test database `trust_drive_e2e` must be stopped/dropped.
 
 ## Useful facts
