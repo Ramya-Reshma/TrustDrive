@@ -2,8 +2,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, Text, View } from 'react-native';
 import { CaptureModal, type Guide } from './CaptureModal';
-import { useLang } from './i18n';
-import { colors } from './ui';
+import { useLang } from '../shared/i18n';
+import { colors } from '../shared/ui';
 import { uploadDealerPhoto } from './upload';
 
 export interface Uploaded {

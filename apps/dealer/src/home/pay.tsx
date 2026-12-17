@@ -4,9 +4,9 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import { Alert, Linking, Modal, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
-import { api } from './api';
-import { useLang } from './i18n';
-import { colors } from './ui';
+import { api } from '../shared/api';
+import { useLang } from '../shared/i18n';
+import { colors } from '../shared/ui';
 
 interface Paid {
   razorpay_payment_id: string;

@@ -5,15 +5,15 @@ import { nextStep, type NextStep } from '@trust-drive/partners-kit/next-step';
 import { canBid, hoursLeft } from '@trust-drive/partners-kit/onboarding';
 import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { api, list } from './api';
-import { AuctionCard } from './Auctions';
-import { CallLink, Manager, useNow, usePolling } from './bits';
-import { useLang } from './i18n';
+import { api, list } from '../shared/api';
+import { AuctionCard } from '../auctions/AuctionCard';
+import { CallLink, Manager, useNow, usePolling } from '../shared/bits';
+import { useLang } from '../shared/i18n';
 import { InvoiceCard } from './Invoice';
-import { useNav, type Route } from './nav';
+import { useNav, type Route } from '../shared/nav';
 import { PhoneAlerts } from './PhoneAlerts';
 import { RcTransfers } from './RcTransfers';
-import { Banner, Button, Card, colors, Line, Loading, Screen, styles, TextLink, Wordmark, type Tone } from './ui';
+import { Banner, Button, Card, colors, Line, Loading, Screen, styles, TextLink, Wordmark, type Tone } from '../shared/ui';
 
 interface Activity {
   live: DealerAuctionView[];

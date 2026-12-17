@@ -1,11 +1,11 @@
 import type { AgreementMethod, DealerAgreementView, DealerOnboardingView, EsignStartResult } from '@trust-drive/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { api } from './api';
-import { digits } from './bits';
-import { useLang } from './i18n';
-import { useBack } from './nav';
-import { Banner, Button, Card, Checkbox, colors, Field, Input, Loading, Screen, styles, TextLink } from './ui';
+import { api } from '../shared/api';
+import { digits } from '../shared/bits';
+import { useLang } from '../shared/i18n';
+import { useBack } from '../shared/nav';
+import { Banner, Button, Card, Checkbox, colors, Field, Input, Loading, Screen, styles, TextLink } from '../shared/ui';
 
 /**
  * Read the dealer agreement, then sign it with a code sent to the dealer's registered number. If Aadhaar eSign is

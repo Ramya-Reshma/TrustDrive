@@ -2,7 +2,7 @@ import { sseReader } from '@trust-drive/partners-kit/sse';
 import { fetch as streamingFetch } from 'expo/fetch';
 import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { API_URL, getToken } from './api';
+import { API_URL, getToken } from '../shared/api';
 
 /** The server pings every 15 seconds; a longer silence means the connection is gone without telling us. */
 const SILENCE_MS = 40_000;

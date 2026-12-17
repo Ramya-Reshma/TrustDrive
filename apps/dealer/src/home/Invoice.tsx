@@ -3,11 +3,11 @@ import { formatINR } from '@trust-drive/domain';
 import { day } from '@trust-drive/partners-kit/format';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { api } from './api';
-import { CallLink } from './bits';
-import { useLang } from './i18n';
-import { useNav } from './nav';
-import { Banner, Button, Card, colors, Line, Loading, Screen, styles } from './ui';
+import { api } from '../shared/api';
+import { CallLink } from '../shared/bits';
+import { useLang } from '../shared/i18n';
+import { useNav } from '../shared/nav';
+import { Banner, Button, Card, colors, Line, Loading, Screen, styles } from '../shared/ui';
 
 function Status({ invoice }: { invoice: InvoiceView }) {
   const { t } = useLang();

@@ -7,13 +7,13 @@ import * as Location from 'expo-location';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { AgreementScreen } from './Agreement';
-import { api, list } from './api';
-import { CallLink, digits, useNow } from './bits';
-import { useLang } from './i18n';
-import { useNav } from './nav';
-import { usePay } from './pay';
+import { api, list } from '../shared/api';
+import { CallLink, digits, useNow } from '../shared/bits';
+import { useLang } from '../shared/i18n';
+import { useNav } from '../shared/nav';
+import { usePay } from '../home/pay';
 import { PhotoSlot, type Uploaded } from './PhotoSlot';
-import { Banner, Button, Card, Chip, colors, Field, Input, Screen, styles } from './ui';
+import { Banner, Button, Card, Chip, colors, Field, Input, Screen, styles } from '../shared/ui';
 
 type OnSaved = (v: DealerOnboardingView) => void;
 

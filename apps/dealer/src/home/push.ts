@@ -1,6 +1,6 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
-import { api } from './api';
+import { api } from '../shared/api';
 
 export type AlertState = 'on' | 'ask' | 'blocked' | 'missing';
 

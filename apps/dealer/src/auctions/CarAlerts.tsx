@@ -3,10 +3,10 @@ import { formatINR } from '@trust-drive/domain';
 import { placeName } from '@trust-drive/partners-kit/format';
 import { useCallback, useEffect, useState } from 'react';
 import { Text } from 'react-native';
-import { api, list } from './api';
-import { digits } from './bits';
-import { useLang } from './i18n';
-import { Banner, Button, Card, Field, Input, Loading, Screen, Select, styles } from './ui';
+import { api, list } from '../shared/api';
+import { digits } from '../shared/bits';
+import { useLang } from '../shared/i18n';
+import { Banner, Button, Card, Field, Input, Loading, Screen, Select, styles } from '../shared/ui';
 
 interface Named {
   id: string;

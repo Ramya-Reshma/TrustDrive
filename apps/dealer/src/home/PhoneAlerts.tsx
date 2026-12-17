@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking, Text } from 'react-native';
-import { useLang } from './i18n';
+import { useLang } from '../shared/i18n';
 import { turnOnAlerts, type AlertState } from './push';
-import { Banner, Button, Card, styles } from './ui';
+import { Banner, Button, Card, styles } from '../shared/ui';
 
 /** Whether this phone shows our alerts. On the home screen it appears only while the dealer can still say yes. */
 export function PhoneAlerts({ onlyToAsk = false }: { onlyToAsk?: boolean }) {

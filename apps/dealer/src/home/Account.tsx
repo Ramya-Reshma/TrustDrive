@@ -1,12 +1,12 @@
 import type { MeView } from '@trust-drive/contracts';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { api } from './api';
-import { CallLink, LanguageSwitch } from './bits';
-import { useLang } from './i18n';
-import { useNav } from './nav';
+import { api } from '../shared/api';
+import { CallLink, LanguageSwitch } from '../shared/bits';
+import { useLang } from '../shared/i18n';
+import { useNav } from '../shared/nav';
 import { PhoneAlerts } from './PhoneAlerts';
-import { Banner, Button, Card, Field, Input, Screen, styles } from './ui';
+import { Banner, Button, Card, Field, Input, Screen, styles } from '../shared/ui';
 
 export function Account({ me, onChange, onSignOut }: { me: MeView; onChange: (me: MeView) => void; onSignOut: () => void }) {
   const { t, error } = useLang();

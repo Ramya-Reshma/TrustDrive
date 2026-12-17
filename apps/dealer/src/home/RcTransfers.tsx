@@ -3,10 +3,10 @@ import { day } from '@trust-drive/partners-kit/format';
 import { dayTyped } from '@trust-drive/partners-kit/typed-day';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { api, list } from './api';
-import { useLang } from './i18n';
-import { PhotoSlot, type Uploaded } from './PhotoSlot';
-import { Banner, Button, Card, colors, Field, Input, styles } from './ui';
+import { api, list } from '../shared/api';
+import { useLang } from '../shared/i18n';
+import { PhotoSlot, type Uploaded } from '../signup/PhotoSlot';
+import { Banner, Button, Card, colors, Field, Input, styles } from '../shared/ui';
 
 /** RC transfers for the dealer's cars; when the dealer files one, the new RC is sent from here. */
 export function RcTransfers() {

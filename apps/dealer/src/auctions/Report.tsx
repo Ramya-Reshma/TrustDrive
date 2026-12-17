@@ -3,8 +3,8 @@ import { formatINR } from '@trust-drive/domain';
 import { day, named } from '@trust-drive/partners-kit/format';
 import { historyLine } from '@trust-drive/partners-kit/history';
 import { Text, View } from 'react-native';
-import { useLang } from './i18n';
-import { Card, colors, Line, styles } from './ui';
+import { useLang } from '../shared/i18n';
+import { Card, colors, Line, styles } from '../shared/ui';
 
 /** The inspection report, with the server's codes written out in the dealer's language. */
 export function Report({ report, info }: { report: NonNullable<DealerAuctionView['report']>; info: DealerVehicleInfoView | null }) {

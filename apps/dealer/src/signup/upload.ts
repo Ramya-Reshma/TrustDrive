@@ -1,6 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system/legacy';
-import { api, ApiError, reachable } from './api';
+import { api, ApiError, reachable } from '../shared/api';
 
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);

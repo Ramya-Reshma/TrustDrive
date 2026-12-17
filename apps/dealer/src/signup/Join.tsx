@@ -5,10 +5,10 @@ import * as SecureStore from 'expo-secure-store';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, list, setToken } from './api';
-import { CallLink, digits, LanguageSwitch } from './bits';
-import { useLang } from './i18n';
-import { Banner, Button, Card, Checkbox, colors, Field, Input, Screen, Select, styles, TextLink, Wordmark } from './ui';
+import { api, list, setToken } from '../shared/api';
+import { CallLink, digits, LanguageSwitch } from '../shared/bits';
+import { useLang } from '../shared/i18n';
+import { Banner, Button, Card, Checkbox, colors, Field, Input, Screen, Select, styles, TextLink, Wordmark } from '../shared/ui';
 
 interface City {
   slug: string;

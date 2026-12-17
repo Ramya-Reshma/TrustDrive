@@ -2,8 +2,8 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useRef, useState } from 'react';
 import { Linking, Modal, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLang } from './i18n';
-import { Button, colors, styles } from './ui';
+import { useLang } from '../shared/i18n';
+import { Button, colors, styles } from '../shared/ui';
 
 export type Guide = 'oval' | 'box' | 'card' | 'free';
 

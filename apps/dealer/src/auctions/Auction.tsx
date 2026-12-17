@@ -7,14 +7,14 @@ import { standing } from '@trust-drive/partners-kit/standing';
 import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
-import { api, reachable } from './api';
-import { STANDING_LOOK } from './Auctions';
-import { digits, useNow } from './bits';
-import { useLang } from './i18n';
+import { api, reachable } from '../shared/api';
+import { STANDING_LOOK } from './AuctionCard';
+import { digits, useNow } from '../shared/bits';
+import { useLang } from '../shared/i18n';
 import { useAuctionStream } from './live';
-import { useNav } from './nav';
+import { useNav } from '../shared/nav';
 import { Papers, Report } from './Report';
-import { Banner, Button, Card, colors, Field, Input, Line, Loading, Screen, styles } from './ui';
+import { Banner, Button, Card, colors, Field, Input, Line, Loading, Screen, styles } from '../shared/ui';
 
 type Notice = 'placed' | 'autoSaved' | 'autoStopped' | 'extended';
 

@@ -3,11 +3,11 @@ import { dateTime } from '@trust-drive/partners-kit/format';
 import { placeOf } from '@trust-drive/partners-kit/links';
 import { useCallback, useState } from 'react';
 import { Pressable, Text } from 'react-native';
-import { api } from './api';
-import { useNow, usePolling } from './bits';
-import { useLang } from './i18n';
-import { useNav } from './nav';
-import { Banner, Button, Card, Loading, Screen, styles } from './ui';
+import { api } from '../shared/api';
+import { useNow, usePolling } from '../shared/bits';
+import { useLang } from '../shared/i18n';
+import { useNav } from '../shared/nav';
+import { Banner, Button, Card, Loading, Screen, styles } from '../shared/ui';
 
 export function Messages() {
   const { t, error } = useLang();

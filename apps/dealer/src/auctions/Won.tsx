@@ -4,13 +4,13 @@ import { countdown, dateTime, named } from '@trust-drive/partners-kit/format';
 import { randomUUID } from 'expo-crypto';
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
-import { api } from './api';
-import { digits, useNow, usePolling } from './bits';
-import { useLang } from './i18n';
-import { useNav } from './nav';
-import { usePay } from './pay';
-import { PhotoSlot, type Uploaded } from './PhotoSlot';
-import { Banner, Button, Card, colors, Field, Input, Loading, Screen, styles } from './ui';
+import { api } from '../shared/api';
+import { digits, useNow, usePolling } from '../shared/bits';
+import { useLang } from '../shared/i18n';
+import { useNav } from '../shared/nav';
+import { usePay } from '../home/pay';
+import { PhotoSlot, type Uploaded } from '../signup/PhotoSlot';
+import { Banner, Button, Card, colors, Field, Input, Loading, Screen, styles } from '../shared/ui';
 
 const HOURS: Partial<Record<string, number>> = { confirm: AUCTION_POLICY.confirmHours, pdi: AUCTION_POLICY.pdiHours, payment: AUCTION_POLICY.paymentHours };
 

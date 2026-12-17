@@ -4,11 +4,11 @@ import { dateTime } from '@trust-drive/partners-kit/format';
 import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { api } from './api';
-import { CallLink, digits, Manager } from './bits';
-import { useLang } from './i18n';
+import { api } from '../shared/api';
+import { CallLink, digits, Manager } from '../shared/bits';
+import { useLang } from '../shared/i18n';
 import { usePay } from './pay';
-import { Banner, Button, Card, Chip, colors, Field, Input, Line, Loading, Screen, styles } from './ui';
+import { Banner, Button, Card, Chip, colors, Field, Input, Line, Loading, Screen, styles } from '../shared/ui';
 
 const QUICK = [10_000, 25_000, 50_000];
 const LEAST = 1000;
