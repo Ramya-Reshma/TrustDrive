@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { en } from './en';
 import { ta } from './ta';
+import { auctionsWords } from './words/auctions.en';
+import { commonWords } from './words/common.en';
+import { homeWords } from './words/home.en';
+import { signupWords } from './words/signup.en';
 
 const TAMIL = /[஀-௿]/;
 /** Lines that are the same in both languages on purpose: the product name and the date settings. */
@@ -26,6 +30,12 @@ describe('Partners dictionary', () => {
   it('has every English line in Tamil, of the same kind, and nothing extra', () => {
     expect([...tamil.keys()].sort()).toEqual(english.map((l) => l.path).sort());
     for (const { path, value } of english) expect(typeof tamil.get(path), path).toBe(typeof value);
+  });
+
+  it('keeps each block of words in one file, because joining the files would silently drop the other one', () => {
+    const blocks = [commonWords, signupWords, homeWords, auctionsWords].flatMap((words) => Object.keys(words));
+    expect(blocks.filter((name, i) => blocks.indexOf(name) !== i)).toEqual([]);
+    expect(Object.keys(en).sort()).toEqual([...blocks].sort());
   });
 
   it('leaves no line empty', () => {
