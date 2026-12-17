@@ -42,6 +42,12 @@ One entry a day, newest on top.
   - The main `README.md` still says dealers sign the agreement with Aadhaar. They sign with a phone code
   - `docs/runbook.md` and `deploy/.env.staging.example` name a "Messages to dealers" list that does not exist
   - The test data commands print old links on port 3000. Admin is on 3002 and Partners on 3001
+- **Done:** Ramya's Money screen, which I did myself because Ramya is busy: Deposit and Withdraw tabs, a balance card with
+  "See statement", and two rows that open (UPI or card, bank transfer), like a wallet screen I liked, in our colours
+- **Decided:** no cash deposits. Ask the accountant before taking cash, and it would need new server work
+- **Checked:** the project's types, the app's types and the shared tests
+- **Not checked:** the Money screen on any phone or browser; the new Tamil words
+- **Problem:** I found no Trust Drive bank account number in the app or the agreement, so the screen says to call for it
 - **Next:** look at the new screens on my iPhone; company documents to Jency and Razorpay access to Ramya (by 18 Dec); choose the
   hosting
 

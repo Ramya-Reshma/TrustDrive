@@ -46,6 +46,14 @@ export const homeWords: typeof english = {
 
   wallet: {
     title: 'பணம்',
+    depositTab: 'டெபாசிட்',
+    withdrawTab: 'திரும்பப் பெற',
+    freeToBid: 'ஏலத்துக்கு மீதம்',
+    seeStatement: 'கணக்கு விவரம்',
+    online: 'UPI அல்லது கார்டு',
+    byBank: 'வங்கி மூலம்',
+    bankSteps: 'Trust Drive வங்கிக் கணக்கைக் கேட்க எங்களை அழையுங்கள். NEFT, RTGS அல்லது IMPS மூலம் அனுப்புங்கள். எங்கள் குழு பதிவு செய்யும்.',
+    canTakeBack: 'நீங்கள் திரும்பப் பெறக்கூடியது',
     deposit: 'உங்கள் டெபாசிட் (திரும்பக் கிடைக்கும்)',
     limit: 'வாங்கும் வரம்பு',
     limitFrom: (times: number) => `உங்கள் டெபாசிட்டின் ${times} மடங்கு`,

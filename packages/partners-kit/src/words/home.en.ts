@@ -46,6 +46,14 @@ export const homeWords = {
 
   wallet: {
     title: 'Money',
+    depositTab: 'Deposit',
+    withdrawTab: 'Withdraw',
+    freeToBid: 'Free to bid',
+    seeStatement: 'See statement',
+    online: 'UPI or card',
+    byBank: 'Bank transfer',
+    bankSteps: "Call us for Trust Drive's bank account. Send by NEFT, RTGS or IMPS. Our team records it.",
+    canTakeBack: 'You can take back',
     deposit: 'Your deposit (you get it back)',
     limit: 'Buying limit',
     limitFrom: (times: number) => `${times} times your deposit`,

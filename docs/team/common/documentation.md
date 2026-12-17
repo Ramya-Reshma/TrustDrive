@@ -32,6 +32,10 @@ Where all three of us are, and what changed for the others. Read it at the start
   the safe space below (`insets.bottom`): a Bid button right above the menu invites bidding by mistake. (2) If you want them in
   the shared look, the big green button (62 high, 22 text) and the slide-up window are in `auctions/BidBar.tsx` and
   `auctions/BidWindows.tsx`.
+- 17 Dec, for Ramya: you were busy, so I changed your Money screen (`home/Money.tsx`) and added words to `home.en.ts` and
+  `home.ta.ts`: Deposit and Withdraw tabs, a statement page, and two ways to add money. Please pull `main` before you touch
+  them. The website's Money page is unchanged. Still open for you: the words about paying an invoice say the Trust Drive bank
+  account is in the agreement, and I did not find it there.
 - 17 Dec, for Jency: in Admin → Plate masks, a photo where no number plate is found can't be approved. The page has no button for
   it, so dealers never see that photo. Close-ups of damage are like that. The server can do it already:
   `POST /v1/ops/plate-masks/<id>/correct` with `regions: []` and `confirmed_no_plate: true`, then approve. Please add a button
