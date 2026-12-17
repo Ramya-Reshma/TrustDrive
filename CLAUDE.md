@@ -5,24 +5,36 @@ Updated 17 Dec 2026. Setting up a computer, running the apps on a phone, and tes
 ## What we are building now: the Trust Partners dealer app (test launch 31 Dec 2026)
 Three people work at the same time, each with their own Claude. **The branch tells you whose session this is:**
 
-| Branch starts with | Whose session | Their brief, in `docs/plans/partners-launch/` |
-|---|---|---|
-| `partners/signup` | Jency | `a-signup-jency.md` |
-| `partners/home` | Ramya | `b-home-money-ramya.md` |
-| `partners/auctions` | The owner | `c-auctions.md` |
+| Branch starts with | Whose session | Their brief, in `docs/plans/partners-launch/` | Their documentation, in `docs/team/` |
+|---|---|---|---|
+| `partners/signup` | Jency | `a-signup-jency.md` | `jency/documentation.md` |
+| `partners/home` | Ramya | `b-home-money-ramya.md` | `ramya/documentation.md` |
+| `partners/auctions` | Naveen | `c-auctions.md` | `naveen/documentation.md` |
 
-On any other branch, ask who is working and on which part before you change anything.
+On any other branch, ask who is working and on which part before you change anything. Older documents say "the owner": that is
+Naveen.
 
-1. **Read that person's brief first,** then `docs/plans/partners-launch/README.md` (dates, rules, what can block the launch).
+1. **Read these first, every session:** that person's brief; `docs/plans/partners-launch/README.md` (dates, rules, what can block
+   the launch); `docs/team/common/documentation.md` (where everyone is, what changed for the others); and the newest day in
+   their own documentation.
 2. **Edit only the files their brief lists.** If the work needs a change in someone else's file, stop. Say whose file it is and
    write the message to send them. Don't make the change yourself, however small.
 3. Take one unticked item at a time, and agree how to do it before writing code.
-4. **At the end of a session:** run the checks in that README, tick what is really finished in the brief, and say what is next.
-5. Nobody works on the Partners website or the TrustDrive site until the test launch is out.
-6. Treat this repository as if anyone can read it: no keys, passwords, real phone numbers or dealers' details, in files or in
+4. **Write the work down every time, without being asked. Never commit work without it.** In the same commit:
+   - **Their own documentation:** add to today's entry in the work log: what was done, how it was checked, what was not checked,
+     problems, decisions, what is next. If the way something works has changed, correct "How my part works" as well.
+   - **The common documentation, only in that person's own section:** what they are on now, what is next, what they wait for,
+     and anything the others must know.
+   - **Their brief:** tick what is really finished.
+
+   When the person stops for the day with no code to commit, write it all the same: a decision or a new account is work too.
+   How to write it, with an example: `docs/team/README.md`.
+5. **Before a pull request:** run the checks in the launch README, and say what is next.
+6. Nobody works on the Partners website or the TrustDrive site until the test launch is out.
+7. Treat this repository as if anyone can read it: no keys, passwords, real phone numbers or dealers' details, in files or in
    commit messages.
 
-## What the owner is building
+## The whole platform
 A used-car platform in four applications that share one API (`apps/api`, port 4000): the customer site (`apps/web`, 3000),
 **Trust Partners** for dealers (`apps/partners-web`, 3001), the staff **Admin** site (`apps/admin-web`, 3002) and phone apps.
 Roadmap order: **dealers first (Partners)**, then buyers and sellers. Launch is passenger cars only.
@@ -31,20 +43,20 @@ Only Trust Drive's own cars are auctioned; dealers accept the agreement with a p
 `docs/plans/launch-partners.md`. The long roadmap is `docs/ROADMAP.md`. Phase 0 (a session belongs to one app; per-app cookies;
 step-up codes; conflict-of-interest rules) and Phase 1 (separate Partners and Admin websites) are built.
 
-## How the owner wants to work
+## How Naveen wants to work
 - Dealer-facing pages: **very simple, short sentences, English and Tamil, and only a small "Call us" link.** Dealers are
   often not well educated.
 - Ask before pushing, opening pull requests or doing anything outward-facing; the person you are working with will say "push"
   when they want it. Nobody pushes straight to `main`: it changes only through pull requests.
 - Commit messages end with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
-- The owner prefers to look at the running screens themselves; do not drive their browser unless asked.
+- Naveen prefers to look at the running screens themselves; do not drive their browser unless asked.
 - Do not stop processes you did not start. Stop your own by process id.
 
 ## Decisions already made
-- Ramya built number-plate masking and dealer onboarding while the owner built Phase 0-1. Both were merged (commit `3374674`).
-- **Dealer sign-up and onboarding live on the Partners site, not the customer site.** The owner asked for the teammate's
+- Ramya built number-plate masking and dealer onboarding while Naveen built Phase 0-1. Both were merged (commit `3374674`).
+- **Dealer sign-up and onboarding live on the Partners site, not the customer site.** Naveen asked for the teammate's
   pages **copied as designed**: her sign-in/sign-up page is now the Partners front page `/`, and her five onboarding steps
-  are at `/partners/onboarding`. The owner's earlier landing page and a simpler bilingual rebuild were removed on purpose
+  are at `/partners/onboarding`. Naveen's earlier landing page and a simpler bilingual rebuild were removed on purpose
   (the landing page is in git history before `3374674`).
 - Sign-in on Partners sends `app: 'partners'`; the `dealers/signup` route is allowed for Partners only (test in
   `apps/api/src/test/apps.test.ts`). The customer site's `/partners` redirects to the Partners site.
@@ -75,7 +87,7 @@ step-up codes; conflict-of-interest rules) and Phase 1 (separate Partners and Ad
 
 ## Open items (in rough priority)
 1. Inspector app (Phase 3 leftovers, now in Jency's brief): run it on a real Android phone (or finish the emulator checks), a
-   signed EAS build (needs the owner's Expo account and a real API address in `eas.json`), then the field pilot with two inspectors.
+   signed EAS build (needs Naveen's Expo account and a real API address in `eas.json`), then the field pilot with two inspectors.
 2. Accounts, keys, hosting and who gets each of them: `docs/plans/partners-launch/README.md`. The Google Play account comes
    after the test launch.
 3. `HELP_PHONE` in `packages/partners-kit/src/help.ts` is a placeholder number.

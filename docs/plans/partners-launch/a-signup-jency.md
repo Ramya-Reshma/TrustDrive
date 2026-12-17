@@ -24,11 +24,12 @@ A new dealer opens the app on a real phone, gets a real SMS code, finishes every
 | Inspector app | `apps/inspector/` |
 | Admin pages (fix only what blocks the test) | In `apps/admin-web/src/app/ops/`: `dealers`, `new-cars`, `plate-masks`, `devices` |
 | Server tests | `auth`, `dealer-onboarding`, `agreement-otp`, `msg91-sender`, `intake`, `plate-mask`, `plate-mask-flow`, `plate-photo-hold` |
+| Documentation | [My documentation](../../team/jency/documentation.md), my section in the [common documentation](../../team/common/documentation.md), and the ticks in this brief |
 
 **Not mine. Ask first:**
 - Ramya: buttons, colours and the language switch (`shared/`), the payment window (`home/pay.tsx`), the error sentences such
   as "Wrong code" (`words/common.*`), the sign-in types (`contracts/src/index.ts`), any new package.
-- The owner: everything about auctions, and the test server.
+- Naveen: everything about auctions, and the test server.
 
 **Others use these, so ask before changing what goes in or comes out:** `PhotoSlot` (the won-car page uses it), `canBid` and
 `hoursLeft` in `onboarding.ts` (Home uses them).
@@ -36,10 +37,10 @@ A new dealer opens the app on a real phone, gets a real SMS code, finishes every
 ## Accounts to set up
 **MSG91 with DLT approval, today.** In India every business SMS needs an approved text, and approval can take days.
 1. Open a paid MSG91 account.
-2. Register the company on DLT. Ask the owner for the company documents.
+2. Register the company on DLT. Ask Naveen for the company documents.
 3. Get one **code template** approved, with `##OTP##` where the code goes. The app needs nothing else for the test launch:
    other messages reach dealers inside the app and as phone alerts.
-4. Give the owner the MSG91 key and the template id privately, by 23 Dec. The test server won't start without them.
+4. Give Naveen the MSG91 key and the template id privately, by 23 Dec. The test server won't start without them.
 
 More detail: [real-verification.md](../real-verification.md).
 
@@ -67,13 +68,13 @@ More detail: [real-verification.md](../real-verification.md).
 - [ ] Step 5, GST certificate and cancelled cheque
 - [ ] Every photo tested on a real phone and on a weak signal. Photos go up at full camera size today; the Inspector app makes
       them smaller first
-- [ ] MSG91 key and template id given to the owner (by 23 Dec)
+- [ ] MSG91 key and template id given to Naveen (by 23 Dec)
 
 ### 26-27 Dec: agreement and real SMS
 - [ ] Agreement: read, tick, code, signed
 - [ ] "Waiting for approval" and "rejected" screens
 - [ ] A real SMS code arrives on a real phone (`SMS_DRIVER=msg91`)
-- [ ] **If DLT is not approved by 27 Dec, tell the owner that day.** The dealer test then moves
+- [ ] **If DLT is not approved by 27 Dec, tell Naveen that day.** The dealer test then moves
 - [ ] Every sign-up screen read once in Tamil on a phone
 
 ### 28 Dec: feature stop

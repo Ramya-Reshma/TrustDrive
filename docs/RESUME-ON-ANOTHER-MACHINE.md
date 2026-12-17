@@ -144,6 +144,7 @@ Use different numbers for staff and dealers: one person can't be both.
 | Inspector app | `apps/inspector` |
 | Partners website, Admin, customer site | `apps/partners-web`, `apps/admin-web`, `apps/web` |
 | Every word a dealer reads, English and Tamil | `packages/partners-kit/src/words/` |
+| What each of us did, and how each part works | [docs/team/](team/README.md) |
 
 - Access rules for each app: `packages/domain/src/apps.ts`. A route with no rule is refused.
 - Database changes are applied by file name. The repeated numbers (0035, 0036, 0039, 0040) are fine; don't rename them.

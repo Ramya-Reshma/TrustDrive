@@ -1,20 +1,22 @@
 # Trust Partners app: test launch on 31 Dec 2026
 
-Agreed with the owner on 17 Dec 2026. Trust Partners, the dealer app, launches for testing before the TrustDrive customer site.
+Agreed on 17 Dec 2026. Trust Partners, the dealer app, launches for testing before the TrustDrive customer site.
 
 Every screen of the app (`apps/dealer`) already exists and works with the server, but it has **never run on a real phone**.
 So the work is to redesign every screen, make the real services work (SMS, payments, phone alerts), and test on real phones.
 
 ## Who does what
 
-| | Jency: Sign-up | Ramya: Home and money | The owner: Auctions and won cars |
+| | Jency: Sign-up | Ramya: Home and money | Naveen: Auctions and won cars |
 |---|---|---|---|
 | **Brief** | [a-signup-jency.md](a-signup-jency.md) | [b-home-money-ramya.md](b-home-money-ramya.md) | [c-auctions.md](c-auctions.md) |
+| **Documentation** | [What was done](../../team/jency/documentation.md) | [What was done](../../team/ramya/documentation.md) | [What was done](../../team/naveen/documentation.md) |
 | **Branch** | `partners/signup` | `partners/home` | `partners/auctions` |
 | **The dealer sees** | Language, phone number, code, five joining steps, agreement, waiting for approval | Home and the next step, deposit, invoices, RC transfers, messages, account, phone alerts | Auction lists and filters, car page, live bidding, auto-bid, car alerts, won car to delivery |
 | **Also looks after** | Real SMS, the Inspector app, getting real cars in | Razorpay, Firebase, the shared look, every shared file | Test server, app builds, this plan and `CLAUDE.md` |
 
-Each brief lists the exact files that person may edit.
+Each brief lists the exact files that person may edit. Where all three of us are right now:
+[common documentation](../../team/common/documentation.md).
 
 ## Already decided
 - **Phone app first.** The Partners website gets the new design after the test launch.
@@ -27,12 +29,15 @@ Each brief lists the exact files that person may edit.
 ## Every working day
 - **Morning:** *"Merge the latest main into my branch, tell me what changed, and what my next item is."*
 - **Working:** one checklist item at a time, checked on a real phone.
+- **Every commit:** your Claude also writes down what was done, in your documentation and in your section of the common one
+  ([how](../../team/README.md#how-to-write-it)). You don't have to ask for it.
 - **Evening:** *"Run the checks, tick what is finished in my brief, push my branch and open a pull request."* One teammate
-  looks at it, then it is merged.
+  looks at it, also that the work is written down, then it is merged.
 - **One 10-minute call:** what was merged, what is blocked, who needs a shared file changed.
 
 ## Rules that stop conflicts
-1. **Edit only your own files.** If you need a change in someone else's file, ask them.
+1. **Edit only your own files.** If you need a change in someone else's file, ask them. The common documentation is the one file
+   we all write in, each only in their own section.
 2. **Ramya owns every shared file,** and any file that no brief lists. These changes go in their own small pull request, merged
    the same day.
 3. **New packages go through Ramya,** one at a time. Two people adding packages at once always clash.
@@ -44,9 +49,9 @@ Each brief lists the exact files that person may edit.
    |---|---|---|
    | `signup/PhotoSlot.tsx` | Jency | Won car (photos for a claim) |
    | `home/pay.tsx` (`usePay`) | Ramya | Joining step 4 (deposit), Won car |
-   | `auctions/AuctionCard.tsx` | The owner | Home |
+   | `auctions/AuctionCard.tsx` | Naveen | Home |
 
-6. **Database changes get new files.** Jency uses numbers 0050-0059, Ramya 0060-0069, the owner 0070-0079. Never edit an old one.
+6. **Database changes get new files.** Jency uses numbers 0050-0059, Ramya 0060-0069, Naveen 0070-0079. Never edit an old one.
 7. **Nobody pushes straight to `main`.** Make small pull requests and merge at least every two days.
 8. **On GitHub choose "Create a merge commit", never "Squash and merge".** Squashing makes a branch you keep working on clash
    with itself the next time.
@@ -56,7 +61,7 @@ Each brief lists the exact files that person may edit.
 
 ## Roadmap
 
-| When | Jency: Sign-up | Ramya: Home and money | The owner: Auctions and won cars |
+| When | Jency: Sign-up | Ramya: Home and money | Naveen: Auctions and won cars |
 |---|---|---|---|
 | **18-19 Dec** Set up | MSG91 and DLT; Inspector app on a real phone | **Design kit, merged by the end of 19 Dec** | Dealer app on a real phone; choose hosting |
 | **20-22 Dec** Redesign 1 | Language, phone number, code | Home and the next-step card | Auction lists and the car card |
@@ -76,13 +81,13 @@ messages. They keep today's look and still work. Never skip sign-up, deposit, bi
 
 | By | From | To | What |
 |---|---|---|---|
-| 18 Dec | The owner | Jency | The company documents that MSG91 and DLT ask for |
-| 18 Dec | The owner | Ramya | Access to the company's Razorpay account |
+| 18 Dec | Naveen | Jency | The company documents that MSG91 and DLT ask for |
+| 18 Dec | Naveen | Ramya | Access to the company's Razorpay account |
 | 19 Dec, end of day | Ramya | Both | The design kit, merged |
-| 23 Dec | Jency | The owner | MSG91 key and code template id. The test server won't start without them |
-| 23 Dec | Ramya | The owner | Razorpay and RazorpayX test keys, the Firebase key. The test server won't start without the first two |
-| 25 Dec | The owner | Both | The test server's address and the first APK. Phone alerts can't be tested without an APK |
-| 28 Dec | Jency | The owner | 5-10 approved cars to put in auctions |
+| 23 Dec | Jency | Naveen | MSG91 key and code template id. The test server won't start without them |
+| 23 Dec | Ramya | Naveen | Razorpay and RazorpayX test keys, the Firebase key. The test server won't start without the first two |
+| 25 Dec | Naveen | Both | The test server's address and the first APK. Phone alerts can't be tested without an APK |
+| 28 Dec | Jency | Naveen | 5-10 approved cars to put in auctions |
 
 Send keys privately, person to person.
 
@@ -94,8 +99,8 @@ Send keys privately, person to person.
 | **Real cars** | Jency | Cars are added only in the Inspector app, which has never run on a real phone. Staff then approve the car and its photos in Admin. Until then dealers don't see the outside photos |
 | **RazorpayX keys** | Ramya | The test server won't start without them, although this launch pays no sellers. Get test keys, or add an "off" setting |
 | **Razorpay test keys** | Ramya | For deposits and car payments. Test keys first, so no real money moves |
-| **Server, web address, https, photo storage** | The owner | A finished Android app refuses plain http |
-| **Help number, lawyer, Tamil check** | The owner | The "Call us" number is a placeholder. Real dealers will sign the agreement and upload ID photos |
+| **Server, web address, https, photo storage** | Naveen | A finished Android app refuses plain http |
+| **Help number, lawyer, Tamil check** | Naveen | The "Call us" number is a placeholder. Real dealers will sign the agreement and upload ID photos |
 
 ## Checks before every pull request
 From the main folder:

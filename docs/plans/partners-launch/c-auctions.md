@@ -1,4 +1,4 @@
-# The owner: Auctions and won cars
+# Naveen: Auctions and won cars
 
 **Branch:** `partners/auctions` · **Dates and rules:** [README.md](README.md) · **Database change numbers:** 0070 to 0079
 
@@ -21,8 +21,9 @@ and keep the plan up to date.
 | Server | In `apps/api/src/`: `auction/`, `dealer/eligibility.ts` |
 | Shared types | In `packages/contracts/src/`: `auction.ts`, `auction-v2.ts` (the wallet types are here too) |
 | Admin pages (fix only what blocks the test) | `apps/admin-web/src/app/ops/auctions` |
-| Server tests | Every `auction*` test except `auction-wallet`; also `alerts` |
+| Server tests | Every `auction*` test except `auction-wallet`; also `alerts`, `load`, `load-live` |
 | Test server and builds | `deploy/`, `apps/dealer/eas.json` |
+| Documentation | [My documentation](../../team/naveen/documentation.md), my section in the [common documentation](../../team/common/documentation.md) and its list "Where to find things", [roles and how we write](../../team/README.md) |
 | The plan | `CLAUDE.md`, `docs/plans/partners-launch/` (Jency and Ramya tick their own briefs) |
 
 **Not mine. Ask first:**

@@ -24,18 +24,19 @@ they are outbid. You also own the shared look that all three of you build on.
 | Shared types | In `packages/contracts/src/`: `notifications.ts`, `rto.ts`, `commerce.ts`, `index.ts` |
 | Admin pages (fix only what blocks the test) | Deposits (on the Dealers page, which is Jency's: tell them first), `apps/admin-web/src/app/ops/finance` |
 | Server tests | `auction-wallet`, `push`, `notifications`, `rto`, `payouts`, `commerce` |
+| Documentation | [My documentation](../../team/ramya/documentation.md), my section in the [common documentation](../../team/common/documentation.md), and the ticks in this brief |
 | **Everything no brief lists** | Yours too: the others ask you before touching it |
 
 **Not mine. Ask first:**
 - Jency: sign-up, the joining steps, `PhotoSlot`.
-- The owner: auctions, `AuctionCard` (Home shows it), and the wallet types (they are in `contracts/src/auction-v2.ts`).
+- Naveen: auctions, `AuctionCard` (Home shows it), and the wallet types (they are in `contracts/src/auction-v2.ts`).
 
 **Others use these, so ask before changing what goes in or comes out:** `usePay` (the deposit step and the won-car page), and
 everything in `shared/`.
 
 ## Accounts to set up
 1. **Razorpay test keys:** the key id, the key secret and a webhook secret. The webhook address is
-   `https://<server>/v1/webhooks/razorpay`, with the events `payment.captured` and `order.paid`. The owner gives you access.
+   `https://<server>/v1/webhooks/razorpay`, with the events `payment.captured` and `order.paid`. Naveen gives you access.
 2. **RazorpayX test keys.** The test server won't start without them. If you can't get them by 23 Dec, add an "off" setting
    instead (`config/env.ts` and `finance/payout-provider.ts`).
 3. **Firebase project** with an Android app named `com.trustdrive.partners`. It gives you two files:
@@ -44,7 +45,7 @@ everything in `shared/`.
    - The **service account key**: a real secret. Never commit or post it. Git ignores its usual name
      (`…-firebase-adminsdk-….json`), so don't rename the file. The server uses it as `FCM_SERVICE_ACCOUNT`.
 
-Give the owner the keys privately, by 23 Dec.
+Give Naveen the keys privately, by 23 Dec.
 
 ## Checklist
 
@@ -52,7 +53,7 @@ Give the owner the keys privately, by 23 Dec.
 - [ ] Razorpay, RazorpayX and Firebase accounts started
 - [ ] The project runs on my computer and the dealer app opens on my phone ([setup guide](../../RESUME-ON-ANOTHER-MACHINE.md))
 - [ ] The three of us agreed sketches of the code screen, Home and live bidding
-- [ ] **New look in `shared/ui.tsx`, merged by the end of 19 Dec.** Jency and the owner build on it from 20 Dec
+- [ ] **New look in `shared/ui.tsx`, merged by the end of 19 Dec.** Jency and Naveen build on it from 20 Dec
   - Keep the names and inputs of `Button`, `Card`, `Banner`, `Chip`, `Field`, `Input`, `Select`, `Checkbox`, `Line` and
     `Screen`, so every screen gets the new look without being touched
   - Buttons at least 48 high, main text at least 16, readable in sunlight, and room for longer Tamil words
@@ -66,11 +67,11 @@ Give the owner the keys privately, by 23 Dec.
 - [ ] Money page: deposit, add money, every change, ask for it back
 - [ ] The real Razorpay window with test keys: deposit, adding money, and paying for a won car
 - [ ] Money is added **once**, also when the dealer presses twice, closes the window or loses the signal
-- [ ] Keys given to the owner (by 23 Dec)
+- [ ] Keys given to Naveen (by 23 Dec)
 
 ### 26-27 Dec: account and alerts
 - [ ] Messages and account pages
-- [ ] "You are outbid" arrives with the app closed, and tapping it opens the right car. This needs the owner's APK (25 Dec):
+- [ ] "You are outbid" arrives with the app closed, and tapping it opens the right car. This needs Naveen's APK (25 Dec):
       Expo Go can't show alerts
   - If the SMS approval is late, nobody can sign in on the test server. Then make a build on your own computer instead: phone on
     USB, Android Studio installed, `npx expo run:android` in `apps/dealer`, with your own API and `PUSH_DRIVER=fcm`
