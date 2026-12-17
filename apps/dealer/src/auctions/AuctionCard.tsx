@@ -1,54 +1,63 @@
 import type { DealerAuctionView } from '@trust-drive/contracts';
-import { formatINR } from '@trust-drive/domain';
 import { carFacts } from '@trust-drive/partners-kit/car';
-import { countdown, dateTime } from '@trust-drive/partners-kit/format';
-import { standing, type Standing } from '@trust-drive/partners-kit/standing';
+import { dateTime } from '@trust-drive/partners-kit/format';
+import { phaseOf, plateOf, shortTimeLeft } from '@trust-drive/partners-kit/plate';
 import { Image, Pressable, Text, View } from 'react-native';
-import { reachable } from '../shared/api';
 import { useLang } from '../shared/i18n';
 import { useNav } from '../shared/nav';
-import { Card, colors, styles } from '../shared/ui';
+import { colors } from '../shared/ui';
+import { LATE_MS } from './BidBar';
+import { photoLink } from './Photos';
+import { SmallPlate } from './Plate';
+import { ClockSign } from './signs';
 
-export const STANDING_LOOK: Record<Standing, { bg: string; fg: string }> = {
-  winning: { bg: colors.greenLight, fg: colors.greenDark },
-  waiting: { bg: colors.greenLight, fg: colors.greenDark },
-  outbid: { bg: '#fef3c7', fg: colors.amber },
-  notBidding: { bg: colors.canvas, fg: colors.ink },
-  notHighest: { bg: colors.canvas, fg: colors.ink },
-  gone: { bg: colors.canvas, fg: colors.ink },
-  notSold: { bg: colors.canvas, fg: colors.ink },
-  cancelled: { bg: colors.canvas, fg: colors.ink },
-};
-
-/** One car in a list: photo, what it is, the price now, the time left and where the dealer stands. */
-export function AuctionCard({ a, now }: { a: DealerAuctionView; now: number }) {
-  const { t } = useLang();
+/** One car in a list: photo, what it is, the time left, and the price on its number plate. */
+export function AuctionRow({ a, now }: { a: DealerAuctionView; now: number }) {
+  const { t, lang } = useLang();
   const nav = useNav();
-  const running = a.status === 'scheduled' || a.status === 'live';
-  const upcoming = running && Date.parse(a.start_at) > now;
-  const time = countdown(a.end_at, now, t);
-  const bidding = a.format === 'live' && a.current_bid_paise !== null;
-  const price = a.award ? a.award.amount_paise : bidding ? a.current_bid_paise! : a.start_price_paise;
-  const line = standing(a, running && (upcoming || !time.over));
+  const phase = phaseOf(a, now);
+  const left = Date.parse(a.end_at) - now;
+  const late = phase === 'open' && left <= LATE_MS;
+  const time = phase === 'open' && !a.award ? shortTimeLeft(left, t) : null;
+  // A won car asks to be confirmed; once that is done its plate says enough.
+  const when = a.award ? (a.award.confirmed ? null : t.auction.won.confirmBy(dateTime(a.award.confirm_deadline, t))) : phase === 'upcoming' ? t.auctions.opens(dateTime(a.start_at, t)) : phase === 'over' ? t.auctions.closed : time;
+  const badge = { position: 'absolute', color: colors.white, fontSize: 13, fontWeight: '700', borderRadius: 6, overflow: 'hidden', paddingHorizontal: 7, paddingVertical: 3 } as const;
+
   return (
-    <Pressable accessibilityRole="button" onPress={() => nav.open({ screen: 'auction', id: a.id })}>
-      <Card style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
-        {a.photos[0] && <Image source={{ uri: reachable(a.photos[0].url) }} style={{ width: '100%', aspectRatio: 1.6, backgroundColor: colors.canvas }} resizeMode="cover" />}
-        {a.report && <Text style={{ position: 'absolute', top: 10, right: 10, backgroundColor: colors.green, color: colors.white, fontWeight: '800', fontSize: 14, borderRadius: 12, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 4 }}>{t.auction.outOfTen(a.report.overall_score.toFixed(1))}</Text>}
-        {a.watching && <Text style={{ position: 'absolute', top: 10, left: 10, backgroundColor: 'rgba(0,0,0,0.7)', color: colors.white, fontWeight: '700', fontSize: 14, borderRadius: 12, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 4 }}>★ {t.auctions.saved}</Text>}
-        <View style={{ padding: 14, gap: 6 }}>
-          <Text style={styles.h2}>{a.title}</Text>
-          <Text style={styles.muted}>{carFacts(a, t)}</Text>
-          <View style={[styles.between, { alignItems: 'flex-end' }]}>
-            <View>
-              <Text style={styles.muted}>{a.award ? t.auctions.tabs.won : bidding ? t.auctions.currentBid : t.auctions.startsAt}</Text>
-              <Text style={styles.price}>{formatINR(price)}</Text>
-            </View>
-            {!a.award && <Text style={{ fontSize: 16, fontWeight: '700', color: running && !upcoming && time.urgent ? colors.red : running ? colors.greenDark : colors.muted }}>{upcoming ? t.auctions.opens(dateTime(a.start_at, t)) : running && !time.over ? `⏱ ${t.time.left(time.text)}` : t.auctions.closed}</Text>}
-          </View>
-          {line && line !== 'notBidding' && <Text style={{ borderRadius: 10, overflow: 'hidden', padding: 8, fontSize: 15, fontWeight: '700', backgroundColor: STANDING_LOOK[line].bg, color: STANDING_LOOK[line].fg }}>{t.auction.standing[line]}</Text>}
+    <Pressable accessibilityRole="button" onPress={() => nav.open({ screen: 'auction', id: a.id })} style={({ pressed }) => ({ gap: 10, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16, backgroundColor: pressed ? colors.canvas : colors.white })}>
+      <View style={{ flexDirection: 'row', gap: 12 }}>
+        <View style={{ width: 132, height: 92, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.line }}>
+          {a.photos[0] && <Image source={{ uri: photoLink(a.photos[0].url) }} style={{ width: 132, height: 92 }} resizeMode="cover" />}
+          {a.report && <Text style={[badge, { left: 6, bottom: 6, backgroundColor: colors.greenDark }]}>{t.auction.outOfTen(a.report.overall_score.toFixed(1))}</Text>}
+          {a.watching && (
+            <Text accessibilityLabel={t.auctions.saved} style={[badge, { left: 6, top: 6, backgroundColor: 'rgba(0,0,0,0.65)' }]}>
+              ★
+            </Text>
+          )}
         </View>
-      </Card>
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={{ fontSize: 17, fontWeight: '700', color: colors.ink }}>{a.title}</Text>
+          <Text style={{ fontSize: 14, color: colors.muted }}>{carFacts(a, t)}</Text>
+          {when && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <ClockSign size={18} colour={late ? colors.red : colors.ink} />
+              <Text accessibilityLabel={time ? t.time.left(time) : undefined} style={{ flexShrink: 1, fontSize: lang === 'ta' ? 15 : 16, fontWeight: '700', color: late ? colors.red : colors.ink }}>
+                {when}
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+      <SmallPlate face={plateOf(a, now)} />
     </Pressable>
+  );
+}
+
+/** The same car on its own, as Home shows it. */
+export function AuctionCard({ a, now }: { a: DealerAuctionView; now: number }) {
+  return (
+    <View style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 16, overflow: 'hidden' }}>
+      <AuctionRow a={a} now={now} />
+    </View>
   );
 }

@@ -15,9 +15,9 @@ and keep the plan up to date.
 
 | What | Where |
 |---|---|
-| Screens | `apps/dealer/src/auctions/`: `Auctions` (lists and filters), `AuctionCard`, `Auction` (car page, bidding), `Report`, `live.ts`, `Won`, `CarAlerts` |
+| Screens | `apps/dealer/src/auctions/`: `Auctions` (lists and filters), `AuctionCard`, `Auction` (car page, bidding), `Report`, `live.ts`, `Won`, `CarAlerts`, `Plate`, `BidBar`, `BidWindows`, `Photos`, `signs` |
 | Words | In `packages/partners-kit/src/words/`: `auctions.en.ts`, `auctions.ta.ts` |
-| Small rules | In `packages/partners-kit/src/`: `bids.ts`, `standing.ts`, `car.ts`, `history.ts`, `sse.ts`, `help.ts` |
+| Small rules | In `packages/partners-kit/src/`: `bids.ts`, `standing.ts`, `car.ts`, `history.ts`, `sse.ts`, `help.ts`, `plate.ts`, `photo-links.ts`, `live-price.ts` |
 | Server | In `apps/api/src/`: `auction/`, `dealer/eligibility.ts` |
 | Shared types | In `packages/contracts/src/`: `auction.ts`, `auction-v2.ts` (the wallet types are here too) |
 | Admin pages (fix only what blocks the test) | `apps/admin-web/src/app/ops/auctions` |
@@ -50,7 +50,8 @@ and keep the plan up to date.
 
 ### 18-19 Dec: set up
 - [ ] Company documents sent to Jency; Razorpay access given to Ramya
-- [ ] The dealer app opens on my phone ([setup guide](../../RESUME-ON-ANOTHER-MACHINE.md))
+- [x] The dealer app opens on my phone ([setup guide](../../RESUME-ON-ANOTHER-MACHINE.md)). An iPhone, with Expo Go; still to
+      try on an Android phone
 - [ ] Hosting, web address and photo storage chosen
 - [ ] The three of us agreed a sketch of live bidding
 

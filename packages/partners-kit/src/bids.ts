@@ -14,6 +14,12 @@ export function quickBids(current: number | null, minNext: number): { add: numbe
   });
 }
 
+/** The + and − next to an amount: one price step up or down, never below the lowest bid the server takes. */
+export function stepAmount(paise: number, direction: 1 | -1, least: number): number {
+  // Going down uses the step just below the amount, so that − undoes what + did.
+  return Math.max(least, paise + direction * incrementFor(direction === 1 ? paise : paise - 1));
+}
+
 /** A bid above twice the price now is usually a typing mistake, so it needs a second tap. */
 export function needsConfirm(paise: number, current: number | null, minNext: number): boolean {
   const price = current ?? minNext;

@@ -2,9 +2,15 @@ import type { DealerAuctionView, DealerVehicleInfoView } from '@trust-drive/cont
 import { formatINR } from '@trust-drive/domain';
 import { day, named } from '@trust-drive/partners-kit/format';
 import { historyLine } from '@trust-drive/partners-kit/history';
+import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { useLang } from '../shared/i18n';
-import { Card, colors, Line, styles } from '../shared/ui';
+import { colors, Line, styles } from '../shared/ui';
+
+/** A part of the car's page: the whole width, with a line above it. */
+function Section({ children }: { children: ReactNode }) {
+  return <View style={{ gap: 10, padding: 16, borderTopWidth: 1, borderTopColor: colors.line }}>{children}</View>;
+}
 
 /** The inspection report, with the server's codes written out in the dealer's language. */
 export function Report({ report, info }: { report: NonNullable<DealerAuctionView['report']>; info: DealerVehicleInfoView | null }) {
@@ -14,7 +20,7 @@ export function Report({ report, info }: { report: NonNullable<DealerAuctionView
   const tyres = info?.report?.tyres ?? [];
   const look = (score: number) => (score >= 7 ? { backgroundColor: colors.greenLight, color: colors.greenDark } : score >= 4 ? { backgroundColor: colors.amberLight, color: colors.amber } : { backgroundColor: colors.redLight, color: colors.red });
   return (
-    <Card>
+    <Section>
       <Text style={styles.h2}>{r.title}</Text>
       {report.red_flags.length > 0 && (
         <View style={{ borderRadius: 12, padding: 12, backgroundColor: colors.redLight, gap: 4 }}>
@@ -46,7 +52,7 @@ export function Report({ report, info }: { report: NonNullable<DealerAuctionView
           <Text style={styles.text}>{info.report.notes}</Text>
         </>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -58,7 +64,7 @@ export function Papers({ info }: { info: DealerVehicleInfoView }) {
   const reg = info.registration;
   const challans = !c ? p.notChecked : c.status === 'clear' ? p.noChallans : c.status === 'pending' ? p.challansPending(c.count, formatINR(c.total_paise)) : p.notDone;
   return (
-    <Card>
+    <Section>
       <Text style={styles.h2}>{p.title}</Text>
       <Line label={p.challans} value={challans} />
       <Line label={p.owner} value={reg?.owner_serial != null ? String(reg.owner_serial) : p.notChecked} />
@@ -75,6 +81,6 @@ export function Papers({ info }: { info: DealerVehicleInfoView }) {
           </View>
         );
       })}
-    </Card>
+    </Section>
   );
 }

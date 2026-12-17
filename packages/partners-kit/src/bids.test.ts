@@ -1,6 +1,6 @@
 import { incrementFor } from '@trust-drive/domain';
 import { describe, expect, it } from 'vitest';
-import { needsConfirm, quickBids } from './bids';
+import { needsConfirm, quickBids, stepAmount } from './bids';
 
 describe('quick bid buttons', () => {
   it('add one, two and five steps to the highest bid', () => {
@@ -28,5 +28,21 @@ describe('quick bid buttons', () => {
     expect(needsConfirm(6_00_000_00, 3_00_000_00, 3_05_000_00)).toBe(false);
     expect(needsConfirm(6_01_000_00, 3_00_000_00, 3_05_000_00)).toBe(true);
     expect(needsConfirm(7_00_000_00, null, 3_00_000_00)).toBe(true);
+  });
+});
+
+describe('the + and − buttons', () => {
+  const least = 4_98_000_00;
+
+  it('move by one price step, and come back the same way', () => {
+    expect(stepAmount(4_98_000_00, 1, least)).toBe(5_00_000_00); // ₹2,000 steps below 5 lakh
+    expect(stepAmount(5_00_000_00, 1, least)).toBe(5_05_000_00); // ₹5,000 steps from 5 lakh
+    expect(stepAmount(5_05_000_00, -1, least)).toBe(5_00_000_00);
+    expect(stepAmount(5_00_000_00, -1, least)).toBe(4_98_000_00);
+  });
+
+  it('never go below the lowest bid the server takes', () => {
+    expect(stepAmount(least, -1, least)).toBe(least);
+    expect(stepAmount(5_01_000_00, -1, 5_00_000_00)).toBe(5_00_000_00);
   });
 });

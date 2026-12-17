@@ -21,11 +21,21 @@ Where all three of us are, and what changed for the others. Read it at the start
 - Nothing yet.
 
 ## Naveen: Auctions and won cars, test server, app builds
-- **Now:** `main` is ready, so everyone can start (17 Dec)
-- **Next:** open the dealer app on my phone; choose the hosting
+- **Now:** live bidding is built in the number plate look (17 Dec). I still have to look at it on my phone
+- **Next:** check it on the phone; choose the hosting
 - **Waiting for:** by 23 Dec, the MSG91 key from Jency, and the Razorpay, RazorpayX and Firebase keys from Ramya
 
 ### The others must know (from Naveen)
+- 17 Dec, for everyone: I built the first of the [sketches of live bidding](../../plans/partners-launch/sketches/), the number
+  plate. If you would rather have another, say so soon. It also shows the look of buttons for the other screens.
+- 17 Dec, for Ramya: two things in your files. (1) In `App.tsx`, please hide the bottom menu while a car's page is open, and keep
+  the safe space below (`insets.bottom`): a Bid button right above the menu invites bidding by mistake. (2) If you want them in
+  the shared look, the big green button (62 high, 22 text) and the slide-up window are in `auctions/BidBar.tsx` and
+  `auctions/BidWindows.tsx`.
+- 17 Dec, for Jency: in Admin → Plate masks, a photo where no number plate is found can't be approved. The page has no button for
+  it, so dealers never see that photo. Close-ups of damage are like that. The server can do it already:
+  `POST /v1/ops/plate-masks/<id>/correct` with `regions: []` and `confirmed_no_plate: true`, then approve. Please add a button
+  before real cars go in (28 Dec).
 - 17 Dec: every commit now comes with documentation, here in `docs/team/`. If you started before this, merge `main` and let your
   Claude read `CLAUDE.md` again.
 - 17 Dec: the screens and words of the dealer app are now split by person: one folder and one words file each. Older branches

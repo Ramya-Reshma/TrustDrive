@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, list } from '../shared/api';
-import { AuctionCard } from './AuctionCard';
+import { AuctionRow } from './AuctionCard';
 import { digits, useNow, usePolling } from '../shared/bits';
 import { useLang } from '../shared/i18n';
 import { useNav } from '../shared/nav';
@@ -16,6 +16,8 @@ const SORTS = ['ending_soonest', 'newest', 'price_low', 'price_high'] as const;
 const FUELS = ['petrol', 'diesel', 'cng', 'electric', 'hybrid'];
 const GEARS = ['manual', 'automatic'];
 const BODIES = ['hatchback', 'sedan', 'suv', 'muv', 'coupe', 'convertible'];
+/** The grey band between two cars. */
+const BAND = '#eef1ee';
 const EMPTY = { make: '', model: '', year_from: '', year_to: '', max_km: '', min_score: '', fuel: '', transmission: '', body_type: '', city: '', price_min: '', price_max: '' };
 type Filters = typeof EMPTY;
 interface Named {
@@ -25,7 +27,7 @@ interface Named {
 
 /** The dealer's car list: six lists, filters, and cards with the time left. */
 export function Auctions({ start }: { start?: Feed }) {
-  const { t, error } = useLang();
+  const { t, lang, error } = useLang();
   const nav = useNav();
   const now = useNow();
   const [tab, setTab] = useState<Feed>(start ?? 'live');
@@ -53,12 +55,19 @@ export function Auctions({ start }: { start?: Feed }) {
   usePolling(load, 15_000, nav.pages === 0);
 
   const active = Object.values(filters).filter(Boolean).length;
+  const filterLabel = active ? t.auctions.filtersOn(active) : t.auctions.filters;
   return (
-    <>
+    <View style={{ flex: 1, backgroundColor: colors.white }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 }}>
+        <Text style={[styles.title, { flexShrink: 1 }]}>{t.auctions.title}</Text>
+        <Pressable accessibilityRole="button" onPress={() => setSheet(true)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderWidth: 1.5, borderRadius: 10, borderColor: '#9fb0a4' }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: colors.greenDark }}>{filterLabel}</Text>
+        </Pressable>
+      </View>
       <FlatList
         data={cars ?? []}
         keyExtractor={(c) => c.id}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={{ paddingBottom: 24 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -68,37 +77,48 @@ export function Auctions({ start }: { start?: Feed }) {
             }}
           />
         }
-        renderItem={({ item }) => <AuctionCard a={item} now={now} />}
-        ListHeaderComponent={
-          <View style={{ gap: 12 }}>
-            <View style={[styles.row, { justifyContent: 'space-between' }]}>
-              <Text style={styles.title}>{t.auctions.title}</Text>
-              <Button variant="secondary" label={active ? t.auctions.filtersOn(active) : t.auctions.filters} onPress={() => setSheet(true)} />
-            </View>
-            {/* All six lists stay in view: a row that scrolls sideways hides the ones off the screen. */}
-            <View style={styles.row}>
-              {FEEDS.map((k) => (
-                <Chip key={k} label={t.auctions.tabs[k]} selected={tab === k} onPress={() => setTab(k)} />
-              ))}
-            </View>
-            {failed !== null && <Banner tone="error">{error(failed)}</Banner>}
+        renderItem={({ item }) => (
+          <View style={{ borderTopWidth: 8, borderTopColor: BAND }}>
+            <AuctionRow a={item} now={now} />
           </View>
+        )}
+        ListHeaderComponent={
+          <>
+            {/* All six lists stay in view: a row that scrolls sideways hides the ones off the screen. */}
+            <View accessibilityRole="tablist" accessibilityLabel={t.auctions.lists} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingBottom: 14 }}>
+              {FEEDS.map((k) => {
+                const on = tab === k;
+                return (
+                  <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setTab(k)} style={{ flexBasis: '31%', flexGrow: 1, minHeight: 42, justifyContent: 'center', padding: 4, borderRadius: 10, backgroundColor: on ? '#000000' : BAND }}>
+                    <Text style={{ fontSize: lang === 'ta' ? 14 : 15, fontWeight: '600', textAlign: 'center', color: on ? colors.white : colors.ink }}>{t.auctions.tabs[k]}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {failed !== null && (
+              <View style={{ paddingHorizontal: 16, paddingBottom: 14 }}>
+                <Banner tone="error">{error(failed)}</Banner>
+              </View>
+            )}
+          </>
         }
         ListEmptyComponent={
-          cars ? (
-            <Card>
-              <Text style={[styles.text, { textAlign: 'center' }]}>{tab === 'live' ? t.auctions.emptyLive : t.auctions.empty}</Text>
-              <TextLink label={t.home.wanted} onPress={() => nav.open({ screen: 'alerts' })} style={{ textAlign: 'center' }} />
-            </Card>
-          ) : failed === null ? (
-            <Loading />
-          ) : (
-            <Button label={t.app.retry} variant="secondary" onPress={() => void load()} />
-          )
+          <View style={{ padding: 16, borderTopWidth: 8, borderTopColor: BAND }}>
+            {cars ? (
+              <Card>
+                <Text style={[styles.text, { textAlign: 'center' }]}>{tab === 'live' ? t.auctions.emptyLive : t.auctions.empty}</Text>
+                <TextLink label={t.home.wanted} onPress={() => nav.open({ screen: 'alerts' })} style={{ textAlign: 'center' }} />
+              </Card>
+            ) : failed === null ? (
+              <Loading />
+            ) : (
+              <Button label={t.app.retry} variant="secondary" onPress={() => void load()} />
+            )}
+          </View>
         }
       />
       <FilterSheet open={sheet} onClose={() => setSheet(false)} filters={filters} setFilters={setFilters} sort={sort} setSort={setSort} />
-    </>
+    </View>
   );
 }
 
