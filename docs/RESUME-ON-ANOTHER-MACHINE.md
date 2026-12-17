@@ -133,6 +133,7 @@ Use different numbers for staff and dealers: one person can't be both.
 | "Too many tries" when asking for a code | One number can ask 5 times an hour: use another number. One phone can ask 20 times an hour: set `OTP_MAX_PER_IP_PER_HOUR=200` in your `.env` and restart the API |
 | `No eligible dealers in this city yet` | There is no dealer who can bid. Run the test data steps in order |
 | Photos don't upload from the Partners website | `WEB_ORIGINS` in `.env` must list all three sites |
+| A server test fails on GitHub but passes on your computer | GitHub runs the test files in another order, and one file can leave data behind for the next. Run them in GitHub's order: `pnpm --filter @trust-drive/api exec vitest run --no-cache` |
 
 ## Where things are
 

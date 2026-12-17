@@ -14,6 +14,8 @@ describe('saved searches and price alerts', () => {
   beforeAll(async () => {
     t = await bootApp();
     [ops, qc, pricing] = await Promise.all([loginStaff(t, 'ops'), loginStaff(t, 'qc_reviewer'), loginStaff(t, 'pricing_manager')]);
+    // Cars published by other test files are not this test's business: sent later, they would match the searches saved below.
+    await drainOutbox(t);
   });
   afterAll(async () => {
     await t.close();
