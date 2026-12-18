@@ -8,6 +8,27 @@ How to write: [README](../README.md#how-to-write-it)
 ## Work log
 One entry a day, newest on top.
 
+### 18 Dec 2026
+- **Done:** set up. Branch `partners/signup` from `main`, packages installed, database updated, servers running, and the
+  dealer app open on my phone in Expo Go
+- **Done:** a new look for the sign-in screen (`signup/Join.tsx`): a car photo banner, "Hello, Partner" with a lime line, four
+  small cards (live auctions with a breathing LIVE dot, full report, bid from your phone, free trial), a floating white card
+  with a sliding Sign in / Sign up switch, "Call us" as a pill, and three trust lines. Only the look changed: sending and
+  checking the code, joining and the saved number work as before
+- **New words:** `join.live` and `join.trust` in `signup.en.ts` and `signup.ta.ts`
+- **New files:** `signup/images/`: the banner photo (CC0, 57 KB), five icons and `CREDITS.txt`
+- **Checked:** on my iPhone in Expo Go; the words tests (66), the Partners tests, `npx tsc --noEmit` and
+  `npx expo export --platform android` in `apps/dealer`
+- **Not checked:** on an Android phone; on a weak signal; with "reduce motion" on (the screen should then appear without
+  moving); the Tamil of the new words by a Tamil speaker
+- **Decided:** no "200-point inspection" line: the real checklist has 26 points, so the strip says "Every car checked by our
+  team". One photo, not a slideshow, to keep the app small on slow data. No new packages: the shade is in the photo, and the
+  font is the phone's own, so Tamil stays safe
+- **Problem:** the phone could not reach the computer. Fixed on my computer: the Wi-Fi set to Private, Node.js allowed
+  through the firewall (also check K7 Total Security), and Expo Go allowed under Local Network on the iPhone
+- **Not started:** MSG91 and DLT. The company documents are still needed from Naveen
+- **Next:** MSG91 and DLT; the Inspector app on a phone; send this screen to Naveen and Ramya as my sketch
+
 ### 17 Dec 2026
 - **Starting point:** every sign-up screen exists and works with the server, in English and Tamil
 - **Not checked:** none of them has run on a real phone yet
@@ -17,7 +38,7 @@ One entry a day, newest on top.
 
 | Screen, in `apps/dealer/src/signup/` | What it does | Server routes, after `/v1` |
 |---|---|---|
-| `Join` | Sign in, or join with a phone number, name and city. Both are confirmed with a code | `/auth/otp/request`, `/auth/otp/verify`, `/dealers/signup` |
+| `Join` | Sign in, or join with a phone number, name and city. Both are confirmed with a code. The photo and icons are in `signup/images/` | `/auth/otp/request`, `/auth/otp/verify`, `/dealers/signup` |
 | `Onboarding` | The five joining steps and the free trial. Each step saves by itself, so the dealer can stop and come back | `/dealer/onboarding`, and after it: `/business`, `/photos`, `/kyc`, `/deposit/later`, `/documents`, `/trial` |
 | `Agreement` | The dealer reads the agreement and signs it with a code | `/dealer/onboarding/agreement`, `/dealer/onboarding/esign`, `/dealer/onboarding/esign/verify` |
 | `PhotoSlot`, `CaptureModal`, `upload.ts` | One photo: take it, send it at once, and send it again if that fails | `/media/upload-slots`, `/media/<id>/complete` |

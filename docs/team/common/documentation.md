@@ -5,12 +5,17 @@ Where all three of us are, and what changed for the others. Read it at the start
 **Write only in your own section.** Then our changes never clash. Roles, and how to write: [README](../README.md).
 
 ## Jency: Sign-up
-- **Now:** not started (17 Dec)
-- **Next:** the MSG91 account and the DLT registration
-- **Waiting for:** the company documents, from Naveen, by 18 Dec
+- **Now:** set up, and the dealer app runs on my phone. The sign-in screen has a new look (18 Dec)
+- **Next:** MSG91 and DLT; the Inspector app on a phone
+- **Waiting for:** the company documents for MSG91 and DLT, from Naveen
 
 ### The others must know (from Jency)
-- Nothing yet.
+- 18 Dec, for both: please look at the new sign-in screen (`signup/Join.tsx`) as my sketch for the look: a car photo banner,
+  small see-through cards with icons, a floating white card. Say soon if you would rather have something else.
+- 18 Dec, for Ramya: `Join.tsx` has a few colours of its own (night green, mint, lime), in one place at the top of the file.
+  When your design kit is merged, I will switch them to yours. The buttons are still the shared ones.
+- 18 Dec: if the phone can't reach your computer, set the Wi-Fi to Private, allow Node.js through the firewall (and through
+  any antivirus firewall), and on an iPhone allow Expo Go under Settings → Privacy → Local Network.
 
 ## Ramya: Home and money, the shared look
 - **Now:** not started (17 Dec)

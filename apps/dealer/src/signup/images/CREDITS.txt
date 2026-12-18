@@ -1,0 +1,6 @@
+Pictures on the sign-in screen (Join.tsx)
+
+hero.jpg      "Early morning car yard", CC0 (no rights reserved), from rawpixel:
+              https://www.rawpixel.com/image/4021310/photo-image-mirror-car
+              Changed: made smaller and given a dark green shade.
+icon-*.png    Drawn for Trust Drive, free to use.

@@ -27,6 +27,8 @@ export const signupWords = {
       phone: 'Bid from your phone',
       trial: (hours: number) => `${hours} hours free trial`,
     },
+    live: 'LIVE',
+    trust: { checked: 'Every car checked by our team', dealers: 'Only approved dealers', pay: 'Pay safely in the app' },
     signInTitle: 'Sign in to your account',
     signUpTitle: 'Tell us about you',
     mobile: 'Mobile number',

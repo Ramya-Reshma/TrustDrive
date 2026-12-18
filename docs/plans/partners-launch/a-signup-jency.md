@@ -48,7 +48,7 @@ More detail: [real-verification.md](../real-verification.md).
 
 ### 18-19 Dec: set up
 - [ ] MSG91 account opened and DLT registration sent. Date sent: ______
-- [ ] The project runs on my computer and the dealer app opens on my phone ([setup guide](../../RESUME-ON-ANOTHER-MACHINE.md))
+- [x] The project runs on my computer and the dealer app opens on my phone ([setup guide](../../RESUME-ON-ANOTHER-MACHINE.md))
 - [ ] The Inspector app runs on my phone. I added one car with photos, and it was approved in Admin ([steps below](#how-to-test))
 - [ ] The three of us agreed a sketch of the code screen
 
