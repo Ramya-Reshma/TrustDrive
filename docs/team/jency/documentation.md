@@ -22,6 +22,12 @@ One entry a day, newest on top.
   (`apps/partners-web/src/app/page.tsx`, with `public/images/auth/`). Looks only: every handler, field, tab and route is as
   before, and no new package (CSS motion, the heading font from `next/font`). The page is Ramya's and the website is frozen,
   so it waits for her review. Checked in a browser at desktop and phone width, English and Tamil; typecheck and tests pass
+- **Done, also on `partners/signup-web-look`:** Admin sign-in (`apps/admin-web/src/app/login/page.tsx`) drawn as a staff pass
+  on a lanyard over the car yard, around the shared sign-in form, which is unchanged. Admin home (`ops/page.tsx`): a green
+  welcome band and bigger tiles with icons; counts, links and permissions as before. The company logo now shows in Admin's
+  header, because `apps/admin-web/public/brand/trust-drive-logo.png` was added (the shared logo looks for that file).
+  Checked signed in, at desktop and phone width; Admin typecheck passes
+- **Found:** with only `super_admin`, Admin home shows 3 tiles and the menu 2 groups, because of what that role may open
 - **New words:** `join.live` and `join.trust` in `signup.en.ts` and `signup.ta.ts`
 - **New files:** `signup/images/`: the banner photo (CC0, 57 KB), five icons and `CREDITS.txt`
 - **Checked:** on my iPhone in Expo Go; the words tests (66), the Partners tests, `npx tsc --noEmit` and

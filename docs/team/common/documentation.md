@@ -16,6 +16,11 @@ Where all three of us are, and what changed for the others. Read it at the start
   sign-in page (`apps/partners-web/src/app/page.tsx`) the same look and the company logo as the app's sign-in screen. Only
   the look changed, nothing it does. I know the website is frozen until the test launch: merge it now, after 31 Dec, or
   not at all. It is kept apart from my sign-up branch, so my pull requests don't depend on it.
+- 18 Dec, for Ramya and Naveen: the same branch also has Admin's sign-in page as a "staff pass" and a new look for Admin
+  home (`apps/admin-web/src/app/login/page.tsx`, `ops/page.tsx`), looks only. The shared sign-in form is untouched. Adding
+  `apps/admin-web/public/brand/trust-drive-logo.png` makes the company logo show in Admin's header. Colours used: yard green
+  `#0E3B22`, brand green `#17832C`, lime `#A3E635`, tag yellow `#F2C230`; heading font Barlow Condensed. Could the design kit
+  use these, so all apps match?
 - 18 Dec, for Ramya: `Join.tsx` has a few colours of its own (night green, mint, lime), in one place at the top of the file.
   When your design kit is merged, I will switch them to yours. The buttons are still the shared ones.
 - 18 Dec: if the phone can't reach your computer, set the Wi-Fi to Private, allow Node.js through the firewall (and through
