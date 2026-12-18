@@ -18,6 +18,10 @@ One entry a day, newest on top.
 - **Done:** the company logo (car outline, TRUST DRIVE, tick) at the top of the sign-in screen, in a copy with white letters
   (`signup/images/logo-light.png`) so it shows on the dark photo. Only on this screen: the shared text logo elsewhere is
   unchanged. Seen on my iPhone
+- **Done, on the separate branch `partners/signup-web-look`:** the same look and logo on the Partners website sign-in page
+  (`apps/partners-web/src/app/page.tsx`, with `public/images/auth/`). Looks only: every handler, field, tab and route is as
+  before, and no new package (CSS motion, the heading font from `next/font`). The page is Ramya's and the website is frozen,
+  so it waits for her review. Checked in a browser at desktop and phone width, English and Tamil; typecheck and tests pass
 - **New words:** `join.live` and `join.trust` in `signup.en.ts` and `signup.ta.ts`
 - **New files:** `signup/images/`: the banner photo (CC0, 57 KB), five icons and `CREDITS.txt`
 - **Checked:** on my iPhone in Expo Go; the words tests (66), the Partners tests, `npx tsc --noEmit` and

@@ -12,6 +12,10 @@ Where all three of us are, and what changed for the others. Read it at the start
 ### The others must know (from Jency)
 - 18 Dec, for both: please look at the new sign-in screen (`signup/Join.tsx`) as my sketch for the look: a car photo banner,
   small see-through cards with icons, a floating white card. Say soon if you would rather have something else.
+- 18 Dec, for Ramya: your file, so please decide. On the branch `partners/signup-web-look` I gave the Partners website
+  sign-in page (`apps/partners-web/src/app/page.tsx`) the same look and the company logo as the app's sign-in screen. Only
+  the look changed, nothing it does. I know the website is frozen until the test launch: merge it now, after 31 Dec, or
+  not at all. It is kept apart from my sign-up branch, so my pull requests don't depend on it.
 - 18 Dec, for Ramya: `Join.tsx` has a few colours of its own (night green, mint, lime), in one place at the top of the file.
   When your design kit is merged, I will switch them to yours. The buttons are still the shared ones.
 - 18 Dec: if the phone can't reach your computer, set the Wi-Fi to Private, allow Node.js through the firewall (and through
