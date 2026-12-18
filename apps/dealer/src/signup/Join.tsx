@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, list, setToken } from '../shared/api';
 import { CallLink, digits, LanguageSwitch } from '../shared/bits';
 import { useLang } from '../shared/i18n';
-import { Banner, Button, Card, Checkbox, colors, Field, Input, Screen, Select, styles, TextLink, Wordmark } from '../shared/ui';
+import { Banner, Button, Card, Checkbox, colors, Field, Input, Screen, Select, styles, TextLink } from '../shared/ui';
 
 interface City {
   slug: string;
@@ -27,6 +27,7 @@ const pics = {
   phone: require('./images/icon-phone.png') as ImageSourcePropType,
   clock: require('./images/icon-clock.png') as ImageSourcePropType,
   shield: require('./images/icon-shield.png') as ImageSourcePropType,
+  logo: require('./images/logo-light.png') as ImageSourcePropType,
 };
 
 /** True when the phone asks for less motion; then everything simply appears. */
@@ -160,7 +161,7 @@ export function Join({ onDone, startWith, message }: { onDone: () => void; start
       <Screen>
         <ImageBackground source={pics.hero} resizeMode="cover" accessible={false} style={{ marginHorizontal: -16, marginTop: -16, paddingHorizontal: 16, paddingTop: insets.top + 12, paddingBottom: 56, gap: 18 }}>
           <View style={[styles.row, { justifyContent: 'space-between' }]}>
-            <Wordmark light />
+            <Image source={pics.logo} accessibilityLabel={t.brand} accessibilityRole="image" resizeMode="contain" style={{ width: 150, height: 47 }} />
             <LanguageSwitch light />
           </View>
           <Rise delay={0} calm={calm}>

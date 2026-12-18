@@ -15,6 +15,9 @@ One entry a day, newest on top.
   small cards (live auctions with a breathing LIVE dot, full report, bid from your phone, free trial), a floating white card
   with a sliding Sign in / Sign up switch, "Call us" as a pill, and three trust lines. Only the look changed: sending and
   checking the code, joining and the saved number work as before
+- **Done:** the company logo (car outline, TRUST DRIVE, tick) at the top of the sign-in screen, in a copy with white letters
+  (`signup/images/logo-light.png`) so it shows on the dark photo. Only on this screen: the shared text logo elsewhere is
+  unchanged. Seen on my iPhone
 - **New words:** `join.live` and `join.trust` in `signup.en.ts` and `signup.ta.ts`
 - **New files:** `signup/images/`: the banner photo (CC0, 57 KB), five icons and `CREDITS.txt`
 - **Checked:** on my iPhone in Expo Go; the words tests (66), the Partners tests, `npx tsc --noEmit` and
